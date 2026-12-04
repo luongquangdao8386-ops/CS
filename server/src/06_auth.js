@@ -601,7 +601,7 @@ function userDirectory_() {
 
 var NAME_FIELDS_ = {
   updated_by: 'updated_by_name', created_by: 'created_by_name', checked_by: 'checked_by_name', reported_by: 'reported_by_name',
-  resolved_by: 'resolved_by_name', recorded_by: 'recorded_by_name', confirmed_by: 'confirmed_by_name'
+  resolved_by: 'resolved_by_name', recorded_by: 'recorded_by_name', confirmed_by: 'confirmed_by_name', reading_user_id: 'reading_user_name'
 };
 
 /** Tên hiển thị của người phụ trách/người sửa gắn vào bản ghi gửi client */

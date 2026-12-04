@@ -45,7 +45,9 @@ export async function bootstrap({ onPage, page1 = null } = {}) {
 /** Khóa chính theo loại hồ sơ (khớp SYNC_ENTITIES_ của máy chủ) */
 export const KEY = {
   AREA: 'area_id', MACHINE: 'machine_id', LIBRARY_ITEM: 'item_id', TEMPLATE: 'template_id', TEMPLATE_ITEM: 'template_item_id',
-  ASSIGNMENT: 'assignment_id', RUN: 'run_id', ABNORMAL: 'abnormal_id', MISSED: 'missed_id', DAY_CONFIRM: 'confirm_id', DOCUMENT: 'document_id'
+  ASSIGNMENT: 'assignment_id', RUN: 'run_id', ABNORMAL: 'abnormal_id', MISSED: 'missed_id', DAY_CONFIRM: 'confirm_id', DOCUMENT: 'document_id',
+  // Điện nước (d1.7): máy chủ gửi từ Phiên 1, màn điện nước có từ Phiên 2
+  METER: 'meter_id', METER_SEGMENT: 'segment_id', METER_READING: 'reading_id'
 };
 
 function keyOf(type, rec) {

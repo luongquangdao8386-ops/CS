@@ -49,6 +49,18 @@ var SHEETS = {
   Documents: { book: 'B', dot: 1, key: 'document_id', c: true,
     cols: 'document_id entity_type entity_id parent_run_id kind drive_file_id mime_type access_scope active managed_folder_id ' +
       'owned_by_app drive_sharing_state sharing_updated_at sharing_error_code size_bytes thumb_drive_file_id item_key' },
+  // ---- Điện nước (d1.7, chuyển từ M&E; schema 1.1.0) ----
+  // Đồng hồ là danh mục riêng của Checksheet (M&E không còn đồng hồ); khu vực lấy từ M&E (Areas). read_freq: SHIFT/DAY/WEEK/MONTH
+  Meters: { book: 'B', dot: 1, key: 'meter_id', c: true, i18n: true,
+    cols: 'meter_id meter_code name_vi name_zh utility_type area_id parent_meter_id current_segment_id serial unit multiplier ' +
+      'read_freq position_vi position_zh qr_key active note' },
+  // Giai đoạn: thay đồng hồ / đặt lại / đổi hệ số mở giai đoạn mới (số đóng, số mở); giai đoạn 1 mở khi thêm đồng hồ
+  MeterSegments: { book: 'B', dot: 1, key: 'segment_id', c: true,
+    cols: 'segment_id meter_id serial start_at end_at opening_value closing_value multiplier event_id status seq_no' },
+  // Chỉ số lũy kế theo giờ đọc thực tế. status: VALID | NEEDS_REVIEW (nhỏ hơn số trước, không dùng để tính) | VOID (đã hủy)
+  MeterReadings: { book: 'B', dot: 1, key: 'reading_id', c: true, i18n: true,
+    cols: 'reading_id meter_id meter_segment_id measured_at cumulative_value multiplier_at_reading reading_user_id status note_vi note_zh ' +
+      'reading_kind event_id edit_reason void_reason' },
   AuditLogs: { book: 'B', dot: 1, key: 'audit_id',
     cols: 'audit_id occurred_at user_id device_id action entity_type entity_id before_json after_json operation_id ' +
       'import_batch_id dataset_epoch reason auth_basis' },
@@ -79,7 +91,10 @@ var TYPE_OVERRIDES_ = {
   std_min: 'NUMBER', std_max: 'NUMBER', std_nominal: 'NUMBER', std_tol_pct: 'NUMBER', warn_lo: 'NUMBER', warn_hi: 'NUMBER',
   active: 'BOOL', owned_by_app: 'BOOL', must_change_pin: 'BOOL', is_system_owner: 'BOOL', builtin: 'BOOL', required: 'BOOL',
   photo_on_fail: 'BOOL', i18n_meta: 'JSON', schema_version: 'STRING', email: 'STRING', note: 'STRING',
-  start_date: 'DATE', work_date: 'DATE'
+  start_date: 'DATE', work_date: 'DATE',
+  // Điện nước
+  multiplier: 'NUMBER', opening_value: 'NUMBER', closing_value: 'NUMBER', cumulative_value: 'NUMBER', multiplier_at_reading: 'NUMBER',
+  seq_no: 'INT', serial: 'STRING'
 };
 
 /** Kiểu cột suy theo tên. */

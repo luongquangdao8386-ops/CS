@@ -75,7 +75,8 @@ var SETTINGS_BOUNDS_ = {
   client_timeout_seconds: [10, 60], client_long_timeout_seconds: [20, 300],
   sync_page_size: [100, 2000], doc_max_bytes: [1048576, 52428800], doc_mobile_upload_max_bytes: [1048576, 52428800],
   photo_max_edge_px: [640, 4096], photo_jpeg_quality: [0.5, 0.95], photo_thumb_edge_px: [120, 1024], backup_hour: [0, 23], backup_keep_count: [2, 52],
-  runs_sync_days: [7, 120], missed_lookback_days: [1, 31], check_backdate_days: [0, 31]
+  runs_sync_days: [7, 120], missed_lookback_days: [1, 31], check_backdate_days: [0, 31],
+  meter_boundary_window_hours: [1, 24], reading_self_edit_hours: [1, 168], meter_sync_days: [7, 120]
 };
 var SETTINGS_ENUMS_ = {
   backup_weekday: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']

@@ -58,7 +58,7 @@ var SUB_MSG = {
   SHIFTS_REQUIRED: ['Kiểm theo ca: chọn ít nhất một ca', '按班点检：至少选择一个班次'],
   ISO_ALL_EXIST: ['Các mẫu đã chọn đều đã được tạo', '所选模板均已创建'],
   ISO_NOTHING_TO_UPDATE: ['Các mẫu đã chọn không còn tiêu chuẩn đề xuất nào để điền', '所选模板没有可填写的建议标准'],
-  MIGRATE_REQUIRED: ['Máy chủ chưa chạy migrateSchema (thiếu cột form_code)', '服务器尚未运行migrateSchema（缺少form_code列）'],
+  MIGRATE_REQUIRED: ['Máy chủ chưa chạy migrateSchema (thiếu sheet/cột mới)', '服务器尚未运行migrateSchema（缺少新的工作表/列）'],
   FORM_CODE_LONG: ['Mã biểu mẫu tối đa 40 ký tự', '表单编号最多40个字符'],
   PURGE_OWNER_ONLY: ['Mẫu đã có lượt kiểm: chỉ chủ hệ thống xóa hẳn được', '模板已有点检记录：只有系统所有者可以彻底删除'],
   CONFIRM_TEXT: ['Gõ chữ XÓA để xác nhận', '请输入 XÓA 以确认'],
@@ -81,7 +81,19 @@ var SUB_MSG = {
   FUTURE_DATE: ['Không xác nhận ngày chưa tới', '不能确认未来日期'],
   ALREADY_CONFIRMED: ['Ngày này đã được xác nhận', '该日已确认'],
   ME_LINK_FAILED: ['Không kết nối được M&E (kiểm tra link /exec và mã kết nối)', '无法连接 M&E（请检查 /exec 链接和连接密钥）'],
-  KEY_FORMAT: ['Mã kết nối phải dài ít nhất 24 ký tự', '连接密钥至少24个字符']
+  KEY_FORMAT: ['Mã kết nối phải dài ít nhất 24 ký tự', '连接密钥至少24个字符'],
+  // Điện nước (d1.7)
+  METER_INACTIVE: ['Đồng hồ đã ngừng dùng', '仪表已停用'],
+  METER_LOOP: ['Đồng hồ tổng không được là nhánh của chính nó', '总表不能是其自身的分表'],
+  METER_PARENT_TYPE: ['Đồng hồ tổng phải cùng loại (điện/nước)', '总表必须为同一类型（电/水）'],
+  METER_TYPE_FIXED: ['Không đổi loại điện/nước của đồng hồ đã thêm', '已添加的仪表不能更改电/水类型'],
+  MULTIPLIER_NEEDS_EVENT: ['Đồng hồ đã có chỉ số: đổi hệ số bằng sự kiện đổi hệ số', '仪表已有读数：请通过倍率变更事件修改倍率'],
+  READING_BEFORE_START: ['Lúc đọc trước khi đồng hồ bắt đầu dùng', '抄表时间早于仪表启用时间'],
+  READING_DUPLICATE: ['Đồng hồ đã có chỉ số đúng lúc đọc này', '该仪表在此抄表时间已有读数'],
+  READING_DECREASED: ['Chỉ số nhỏ hơn lần đọc trước — sửa số hoặc ghi sự kiện thay/đặt lại đồng hồ', '读数小于上次读数，请修改读数或登记换表/归零事件'],
+  READING_FUTURE: ['Lúc đọc chưa tới', '抄表时间尚未到'],
+  EDIT_WINDOW_PASSED: ['Đã quá thời gian tự sửa chỉ số, nhờ trưởng bộ phận sửa', '已超过本人修改读数时限，请由部门主管修改'],
+  SEGMENT_BOUND_FIXED: ['Số mở/chốt của giai đoạn chỉ sửa được giá trị, không hủy, không đổi lúc đọc', '分段起止读数只能修改数值，不能作废或更改时间']
 };
 
 function fmtMsg_(pair, vars) {

@@ -1,6 +1,8 @@
 /* 13_sync: sync.bootstrap, sync.changes, sync.push, sync.getOperationStatus (cùng giao thức như M&E)
  * Lượt kiểm, bất thường, lý do bỏ sót, xác nhận ngày, ảnh chỉ gửi xuống máy trong runs_sync_days ngày gần nhất
- * (bất thường còn mở luôn gửi); tháng cũ hơn xem qua check.month (cần mạng). */
+ * (bất thường còn mở luôn gửi); tháng cũ hơn xem qua check.month (cần mạng).
+ * Điện nước (d1.7): đồng hồ, giai đoạn gửi đủ (theo khu vực); chỉ số chỉ meter_sync_days ngày gần nhất (45) + lần hợp lệ mới nhất của
+ * mỗi đồng hồ (màn nhập offline cần số trước); lịch sử cũ hơn xem qua meter.view. Máy chủ chưa chạy migrateSchema: bỏ qua. */
 
 var SYNC_ENTITIES_ = [
   { type: 'AREA', sheet: 'Areas' },
@@ -13,8 +15,45 @@ var SYNC_ENTITIES_ = [
   { type: 'ABNORMAL', sheet: 'Abnormals', window: true },
   { type: 'MISSED', sheet: 'MissedReasons', window: true },
   { type: 'DAY_CONFIRM', sheet: 'DayConfirms', window: true },
-  { type: 'DOCUMENT', sheet: 'Documents', window: true }
+  { type: 'DOCUMENT', sheet: 'Documents', window: true },
+  { type: 'METER', sheet: 'Meters', meter: true },
+  { type: 'METER_SEGMENT', sheet: 'MeterSegments', meter: true },
+  { type: 'METER_READING', sheet: 'MeterReadings', meter: true, readWindow: true }
 ];
+
+function meterSyncFrom_() {
+  return addDaysIso_(todayVN_(), -Math.max(7, Number(setting_('meter_sync_days') || 45)));
+}
+
+/** reading_id → true: lần đọc hợp lệ mới nhất (theo lúc đọc) của mỗi đồng hồ — giữ trên máy kể cả khi cũ hơn cửa sổ đồng bộ */
+function latestReadingIds_(rows) {
+  var best = {};
+  rows.forEach(function (r) {
+    if (r.archived_at || r.status !== 'VALID') return;
+    var b = best[r.meter_id];
+    if (!b || String(r.measured_at) > String(b.measured_at)) best[r.meter_id] = r;
+  });
+  var out = {};
+  Object.keys(best).forEach(function (k) { out[best[k].reading_id] = true; });
+  return out;
+}
+
+/** Chỉ số để đồng bộ: bảng nhỏ đọc cả bảng qua đệm; bảng lớn đọc vài cột trước rồi chỉ đọc trọn các dòng cần */
+function meterReadingRows_(ent, aux, cursor) {
+  if (sh_(ent.sheet).getLastRow() - 1 <= SYNC_BIG_ROWS_) {
+    var rows = aux.tc.rows(ent.sheet);
+    aux.latestReading = latestReadingIds_(rows);
+    return rows;
+  }
+  var cols = readCols_(ent.sheet, ['meter_id', 'measured_at', 'status', 'sync_revision', 'archived_at']);
+  aux.latestReading = latestReadingIds_(cols);
+  if (!aux.meterFrom) aux.meterFrom = meterSyncFrom_();
+  var nums = cols.filter(function (r) {
+    if (cursor !== null && cursor !== undefined) return Number(r.sync_revision || 0) > cursor;
+    return String(r.measured_at).slice(0, 10) >= aux.meterFrom || aux.latestReading[r.reading_id];
+  }).map(function (r) { return r.__row; });
+  return readRowsByNums_(ent.sheet, nums);
+}
 
 function syncFromDate_() {
   return addDaysIso_(todayVN_(), -Math.max(7, Number(setting_('runs_sync_days') || 40)));
@@ -29,6 +68,7 @@ var SYNC_BIG_ROWS_ = 200;
  * Lọc trước theo vài cột rồi mới đọc trọn dòng → thời gian đồng bộ không tăng theo số lượt kiểm tích lũy.
  */
 function syncRows_(ent, aux, cursor) {
+  if (ent.readWindow) return meterReadingRows_(ent, aux, cursor);
   if (!ent.window || sh_(ent.sheet).getLastRow() - 1 <= SYNC_BIG_ROWS_) return aux.tc.rows(ent.sheet);
   if (cursor !== null && cursor !== undefined) {
     return readRowsWhere_(ent.sheet, ['sync_revision'], function (r) { return Number(r.sync_revision || 0) > cursor; });
@@ -51,11 +91,21 @@ function syncInScope_(ent, row, aux) {
     if (!aux.macArea) { aux.macArea = {}; aux.tc.rows('Machines').forEach(function (m) { aux.macArea[m.machine_id] = m.area_id; }); }
     return aux.macArea[mid];
   };
+  var meterArea = function (mid) {
+    if (!aux.meterArea) { aux.meterArea = {}; aux.tc.rows('Meters').forEach(function (m) { aux.meterArea[m.meter_id] = m.area_id; }); }
+    return aux.meterArea[mid];
+  };
   switch (ent.type) {
     case 'MACHINE': return inArea(row.area_id);
     case 'ASSIGNMENT': case 'RUN': case 'ABNORMAL': case 'MISSED': return inArea(macArea(row.machine_id));
     case 'DAY_CONFIRM': return row.area_id === '*' || inArea(row.area_id);
+    case 'METER': return inArea(row.area_id);
+    case 'METER_SEGMENT': case 'METER_READING': return inArea(meterArea(row.meter_id));
     case 'DOCUMENT': {
+      if (row.entity_type === 'READING') {
+        if (!aux.readMeter) { aux.readMeter = {}; readCols_('MeterReadings', ['meter_id']).forEach(function (r) { aux.readMeter[r.reading_id] = r.meter_id; }); }
+        return inArea(meterArea(aux.readMeter[row.entity_id]));
+      }
       if (!aux.runMac) { aux.runMac = {}; readCols_('Runs', ['machine_id']).forEach(function (r) { aux.runMac[r.run_id] = r.machine_id; }); }
       return inArea(macArea(aux.runMac[row.parent_run_id]));
     }
@@ -78,6 +128,13 @@ function syncProject_(ctx, ent, row, aux) {
       if (row.status !== 'OPEN' && String(row.work_date) < aux.from) return null;
     } else if (String(row.work_date) < aux.from) return null;
   }
+  if (ent.readWindow) {
+    if (!aux.meterFrom) aux.meterFrom = meterSyncFrom_();
+    if (String(row.measured_at).slice(0, 10) < aux.meterFrom) {
+      if (!aux.latestReading) aux.latestReading = latestReadingIds_(readCols_('MeterReadings', ['meter_id', 'measured_at', 'status', 'archived_at']));
+      if (!aux.latestReading[row.reading_id]) return null;
+    }
+  }
   if (!syncInScope_(ent, row, aux)) return null;
   return ent.type === 'DOCUMENT' ? projectDoc_(ctx, row) : projectRow_(ctx, row);
 }
@@ -97,8 +154,10 @@ function syncBootstrap_(ctx) {
   var next = null;
   var t0 = Date.now();
   var budget = Math.max(2000, Math.min(15000, Number(p.budget_ms) || 15000));
+  var meterOk = meterReady_(st);
   for (; ei < ents.length; ei++) {
     var ent = ents[ei];
+    if (ent.meter && !meterOk) continue;
     if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
     var rows = syncRows_(ent, aux, null);
     var list = records[ent.type] = records[ent.type] || [];
@@ -149,7 +208,8 @@ function syncChanges_(ctx) {
   var st = readState_();
   var head = Number(stateGet_(st, 'sync_revision', 0));
   var changes = [];
-  var ents = SYNC_ENTITIES_.filter(function (ent) { return Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
+  var meterOk = meterReady_(st);
+  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
   var tc = ents.length ? tableCache_(ents.map(function (e) { return e.sheet; }).concat(['Templates']), st) : null;
   var aux = { tc: tc, scope: userAreas_(ctx.user) };
   ents.forEach(function (ent) {

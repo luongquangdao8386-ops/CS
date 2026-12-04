@@ -24,8 +24,9 @@ function trashQuietly_(f) {
 }
 
 /**
- * doc.upload {document_id, entity_type: RUN, entity_id: run_id, item_key, kind: PHOTO_CHECK, mime_type, content_b64, thumb_b64}
- * Chạy được từ hàng chờ offline (đi sau lượt kiểm cùng run_id). Người kiểm của lượt hoặc cấp ≥ 3.
+ * doc.upload {document_id, entity_type: RUN | ABNORMAL | READING, entity_id, item_key?, kind: PHOTO_CHECK (lượt kiểm) | PHOTO_METER (chỉ số
+ * đồng hồ), mime_type, content_b64, thumb_b64}. Chạy được từ hàng chờ offline (đi sau lượt kiểm / chỉ số cùng mã).
+ * Người kiểm của lượt, người đọc của chỉ số, hoặc cấp ≥ 3 thuộc khu vực.
  */
 function docUpload_(ctx) {
   var p = ctx.req.payload || {};
@@ -34,16 +35,20 @@ function docUpload_(ctx) {
   var et = DOC_ENTITY_SHEETS_[p.entity_type];
   if (!et) errs.push(fieldError_('entity_type', 'INVALID_VALUE'));
   if (!isUuidV4_(p.entity_id)) errs.push(fieldError_('entity_id', 'ID_INVALID'));
-  if (p.kind !== 'PHOTO_CHECK') errs.push(fieldError_('kind', 'INVALID_VALUE'));
+  if (!et || p.kind !== et.kind) errs.push(fieldError_('kind', 'INVALID_VALUE'));
   if (!DOC_MIME_[p.mime_type]) errs.push(fieldError_('mime_type', 'FILE_TYPE'));
   if (typeof p.content_b64 !== 'string' || !p.content_b64) errs.push(fieldError_('content_b64', 'REQUIRED'));
   if (Number(ctx.req.expected_version || 0) !== 0) errs.push(fieldError_('expected_version', 'INVALID_VALUE'));
   if (errs.length) throw validationError_(errs);
+  if (p.entity_type === 'READING') assertMeterReady_();
   var entity = findOne_(et.sheet, et.key, p.entity_id);
   if (!entity || entity.archived_at) throw validationError_([fieldError_('entity_id', 'NOT_FOUND')]);
-  var owner = entity.checked_by || entity.reported_by;
+  var owner = entity.checked_by || entity.reported_by || entity.reading_user_id;
   if (owner !== ctx.user.user_id && Number(ctx.user.role_level) < 3) throw apiError_('FORBIDDEN');
-  if (owner !== ctx.user.user_id) assertMachineArea_(ctx, findOne_('Machines', 'machine_id', entity.machine_id));
+  if (owner !== ctx.user.user_id) {
+    if (p.entity_type === 'READING') assertMeterArea_(ctx, findOne_('Meters', 'meter_id', entity.meter_id));
+    else assertMachineArea_(ctx, findOne_('Machines', 'machine_id', entity.machine_id));
+  }
 
   // Đã có thao tác này → không tạo thêm file
   var ex = findOne_('Operations', 'operation_id', ctx.req.operation_id);

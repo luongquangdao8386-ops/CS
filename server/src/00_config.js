@@ -5,14 +5,14 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.6';
+var SERVER_VERSION = '1.0.0-d1.7';
 var API_CONTRACT_VERSION = '1.0';
-var SCHEMA_VERSION = '1.0.0';
+var SCHEMA_VERSION = '1.1.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings
 var TZ = 'Asia/Ho_Chi_Minh';
 var TZ_OFFSET_MIN = 7 * 60; // Việt Nam không có giờ mùa hè
 var RELEASED_DOT = 1;
 
-var SCHEMA_DOTS_ = { '1.0.0': 1 };
+var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1 };
 var NAME_PREFIX = 'CS_';    // tên spreadsheet, thư mục Drive
 
 /** Bản ghi do máy chủ tạo thay mặt hệ thống (lấy thiết bị từ M&E, dịch nền, trigger). */
@@ -68,7 +68,11 @@ var SETTINGS_DEFAULTS = [
   ['missed_lookback_days', 'INT', 7, true, 1, 'Số ngày xem lại máy bỏ sót', '回看漏检天数'],
   ['check_backdate_days', 'INT', 7, true, 1, 'Lượt kiểm ghi muộn tối đa (ngày, khi mất mạng)', '离线补交点检最长天数'],
   ['report_logo_file_id', 'STRING', '', false, 1, 'Tệp logo trên báo cáo (Drive)', '报表标志文件（云端硬盘）'],
-  ['report_logo_rev', 'STRING', '', true, 1, 'Phiên bản logo trên báo cáo', '报表标志版本']
+  ['report_logo_rev', 'STRING', '', true, 1, 'Phiên bản logo trên báo cáo', '报表标志版本'],
+  // Điện nước (d1.7, chuyển từ M&E). Đợt 2 = ẩn ở màn Cấu hình tới khi app có màn điện nước (Phiên 2 đổi thành 1); máy chủ vẫn dùng mặc định
+  ['meter_boundary_window_hours', 'INT', 24, true, 2, 'Cửa sổ chốt chỉ số theo kỳ (giờ, tính từ 00:00)', '抄表周期结算时间窗（小时，自00:00起）'],
+  ['reading_self_edit_hours', 'INT', 24, true, 2, 'Thời gian người đọc tự sửa chỉ số của mình (giờ)', '抄表人修改本人读数时限（小时）'],
+  ['meter_sync_days', 'INT', 45, true, 2, 'Số ngày chỉ số đồng hồ giữ trên máy', '本机保留仪表读数天数']
 ];
 
 /** Khóa SystemState ban đầu. Bộ đếm `code_seq.*`, `table_rev.*` thêm khi dùng. */
@@ -95,11 +99,15 @@ var SYSTEM_STATE_INITIAL = [
 /** Mẫu mã hiển thị. yymm: true khi có phần năm-tháng. */
 var CODE_PATTERNS = {
   TEMPLATE: { prefix: 'MS', digits: 4, yymm: false, sheet: 'Templates', col: 'template_code' },
-  REPORT: { prefix: 'BC', digits: 3, yymm: true, sheet: null, col: null }
+  REPORT: { prefix: 'BC', digits: 3, yymm: true, sheet: null, col: null },
+  METER: { prefix: 'DH', digits: 4, yymm: false, sheet: 'Meters', col: 'meter_code' }
 };
 
 /** Loại hồ sơ của ảnh (Documents.entity_type) */
-var DOC_ENTITY_SHEETS_ = { RUN: { sheet: 'Runs', key: 'run_id' }, ABNORMAL: { sheet: 'Abnormals', key: 'abnormal_id' } };
+var DOC_ENTITY_SHEETS_ = {
+  RUN: { sheet: 'Runs', key: 'run_id', kind: 'PHOTO_CHECK' }, ABNORMAL: { sheet: 'Abnormals', key: 'abnormal_id', kind: 'PHOTO_CHECK' },
+  READING: { sheet: 'MeterReadings', key: 'reading_id', kind: 'PHOTO_METER' } // ảnh đồng hồ khi ghi chỉ số (tùy chọn)
+};
 
 /** Trường không dịch tự động. Tên trường gốc (không hậu tố _vi/_zh). */
 var NO_MT_FIELDS = {
@@ -112,3 +120,10 @@ var STD_TYPES_ = ['RANGE', 'MAX', 'MIN', 'TOL', 'NONE'];
 var ITEM_GROUPS_ = ['TEMP', 'PRESS', 'ELEC', 'MECH', 'LEVEL', 'QUALITY', 'VISUAL', 'OTHER'];
 var FREQUENCIES_ = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
 var CHOICE_RESULTS_ = ['OK', 'WARN', 'FAIL'];
+
+/** Điện nước (d1.7) */
+var UTILITY_TYPES_ = ['ELECTRICITY', 'WATER'];
+var UTILITY_UNIT_ = { ELECTRICITY: 'kWh', WATER: 'm³' };
+var METER_READ_FREQS_ = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
+var METER_READ_FREQ_DEFAULT_ = 'DAY';   // người dùng chốt 04/12/2026: mặc định đọc mỗi ngày
+var METER_SCHEMA_ = '1.1.0';            // máy chủ đã chạy migrateSchema có sheet điện nước

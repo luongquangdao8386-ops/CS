@@ -44,6 +44,13 @@ var ACTION_TABLE_ = [
   'assignment.add|3|net|W',
   'machine.sync|3|net|W',
   'i18n.suggest|3|net|R',
+  // Điện nước (d1.7): cấp 3/4 thêm/sửa đồng hồ; cấp 2 Người kiểm ghi chỉ số (offline được) ở khu vực mình, tự sửa/hủy trong
+  // reading_self_edit_hours; cấp 3/4 sửa/hủy chỉ số của người khác (kiểm trong readingEdit_); cấp 1 xem
+  'meter.edit|3|net|W',
+  'reading.create|2|offline|W',
+  'reading.edit|2|net|W',
+  'meter.view|1|net|R',
+  'meter.summary|1|net|R',
   // Báo cáo
   'report.pdf|1|net|R',
   'report.logo.get|1|net|R',
@@ -126,6 +133,11 @@ function areaAllowed_(u, areaId) {
 /** Ghi trên máy ngoài khu vực phụ trách → AREA_FORBIDDEN (app chỉ hiện máy khu vực mình; máy chủ chặn cả khi gửi thẳng) */
 function assertMachineArea_(ctx, mac) {
   if (!areaAllowed_(ctx.user, mac && mac.area_id)) throw validationError_([fieldError_('machine_id', 'AREA_FORBIDDEN')]);
+}
+
+/** Ghi trên đồng hồ ngoài khu vực phụ trách → AREA_FORBIDDEN (đồng hồ không có khu vực: chỉ người không gán khu vực) */
+function assertMeterArea_(ctx, m) {
+  if (!areaAllowed_(ctx.user, m && m.area_id)) throw validationError_([fieldError_('meter_id', 'AREA_FORBIDDEN')]);
 }
 
 /** Đọc dữ liệu một máy ngoài khu vực phụ trách (Bảng tháng, PDF) → FORBIDDEN */

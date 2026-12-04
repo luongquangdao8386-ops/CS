@@ -281,6 +281,65 @@ Người không gán khu vực (owner, quản trị) không đổi gì. Khi M&E 
    (nhật ký in số dòng đã xóa mỗi bảng).
 4. Kiểm lại **Khu vực phụ trách** của từng người (xem lưu ý trên).
 
+## Phần O — Bản 1.0.0-d1.7: Điện nước Phiên 1 — máy chủ đồng hồ và chỉ số (app chưa có màn điện nước)
+
+Điện nước **chuyển hẳn từ M&E sang Checksheet** (M&E đã gỡ ở d4.48; dữ liệu cũ bên M&E là dữ liệu thử đã xóa, Checksheet bắt đầu
+trống). Làm theo 6 phiên; bản này là **Phiên 1: máy chủ**. App **chưa có màn điện nước** (Phiên 2) nên người dùng chưa thấy gì mới;
+kiểm tra hằng ngày chạy như cũ.
+
+**Đã chốt 04/12/2026** (mặc định lấy từ M&E cũ):
+
+| Câu hỏi | Chốt |
+| --- | --- |
+| Đọc đồng hồ mấy lần | **Mỗi ngày** (mỗi đồng hồ chỉnh riêng được: mỗi ca / ngày / tuần / tháng) |
+| Giờ chốt kỳ | 00:00 giờ Việt Nam; số chốt = lần đọc hợp lệ **đầu tiên** trong 24 giờ sau mốc |
+| Ảnh đồng hồ | **Tùy chọn** |
+| Tính tiền (biểu giá) | **Không** — chỉ số lượng kWh / m³ |
+| Ngưỡng thất thoát tổng – nhánh | Điện 3 %, nước 5 % (Phiên 5) |
+| Mã biểu ISO trên báo cáo | BM-CĐ-08-01 (Phiên 4) |
+
+Máy chủ bản này có:
+
+- **3 sheet mới** (thêm bằng `migrateSchema`): `Meters` (đồng hồ), `MeterSegments` (giai đoạn), `MeterReadings` (chỉ số).
+- **Đồng hồ** là danh mục riêng của Checksheet: mã `DH-0001…` (hoặc tự đặt, vd `NT-01`), loại điện (kWh) / nước (m³) — không đổi
+  sau khi thêm, **khu vực** (lấy từ M&E như máy), **đồng hồ tổng** (cùng loại, không vòng), **hệ số nhân** (biến dòng), tần suất đọc,
+  vị trí, số serial, mã tem QR (in tem ở Phiên 2). Ngừng đồng hồ phải ghi lý do, lịch sử giữ nguyên.
+- **Chỉ số lũy kế** ghi đúng **giờ đọc thực tế**; ghi được khi **mất mạng** (gửi sau); ảnh đồng hồ tùy chọn. Lần đọc đầu tiên là
+  **mốc gốc**. Số nhỏ hơn lần trước → **Cần xem lại** (vẫn lưu, không chặn, không dùng để tính). Trùng lúc đọc, giờ ở tương lai bị chặn.
+- **Sửa / hủy chỉ số** luôn bắt lý do, ghi nhật ký trước–sau.
+- **Chốt kỳ (B1)** như M&E: không có số trong 24 giờ sau mốc → *Thiếu số đo* (đầu kỳ / cuối kỳ / cả hai), **không chia đều, không ghi 0**;
+  kỳ chưa hết → *Kỳ chưa kết thúc*. **Tiêu thụ ngày D = lần đọc đầu tiên ngày D+1 − lần đọc đầu tiên ngày D** — chép sổ giấy thì nhập
+  đúng ngày giờ đọc (số đọc sáng ngày 6 ghi ngày 6, không ghi "ngày 5"), nếu không cả biểu đồ lệch một ngày (bài học M&E d4.39).
+  Tổng không cộng đồng hồ tổng với đồng hồ nhánh.
+- **Đồng bộ**: điện thoại giữ chỉ số **45 ngày** gần nhất + số mới nhất của mỗi đồng hồ (màn nhập cần số trước khi mất mạng).
+
+**Quyền** (không thêm vai trò mới):
+
+| Cấp | Điện nước |
+| --- | --- |
+| 1 Tra cứu | Xem đồng hồ, chỉ số, kỳ |
+| 2 Người kiểm | Ghi chỉ số đồng hồ **thuộc khu vực phụ trách**; tự sửa/hủy chỉ số của mình trong **24 giờ** |
+| 3 Trưởng bộ phận, 4 Quản trị | Thêm/sửa/ngừng đồng hồ, sửa/hủy chỉ số của người khác — trong khu vực phụ trách (không gán khu vực = mọi khu vực) |
+
+Cài đặt mới (`meter_boundary_window_hours` = 24, `reading_self_edit_hours` = 24, `meter_sync_days` = 45) máy chủ dùng mặc định;
+**chưa hiện ở màn Cấu hình** tới Phiên 2.
+
+### Cập nhật (CẦN chạy `migrateSchema` — thêm 3 sheet)
+
+Làm **THỬ** (`CS_MayChu_THU`) trước, dùng thử bình thường, rồi **THẬT** (`CS_MayChu_THAT`):
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**.
+2. Trình soạn Apps Script: dán toàn bộ `Code.gs` mới → **Lưu**.
+3. Ô chọn hàm (cạnh nút Chạy) → **`migrateSchema`** → **Chạy**. Nhật ký phải có:
+   `migrateSchema xong. Thêm: Meters; MeterSegments; MeterReadings. schema_version=1.1.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: dòng *Phiên bản schema* = `1.1.0`, **Đạt**.
+6. Xong cả hai máy chủ: nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.7` lên `main` (chỉ thêm chỗ nhận dữ liệu đồng hồ, chưa có
+   màn) → mở app → **Tải lại bản mới**.
+
+Quên bước 3: app vẫn chạy bình thường; Trạng thái hệ thống báo *Phiên bản schema 1.0.0* (cảnh báo); thao tác điện nước báo
+*Máy chủ chưa chạy migrateSchema* — chạy bước 3 là xong (chạy lại nhiều lần không sao).
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

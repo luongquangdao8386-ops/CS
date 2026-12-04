@@ -10,6 +10,8 @@ Bản `1.0.0-d1.4` (05/11/2026, phát hành THẬT): số tiêu chuẩn đề xu
 Bản `1.0.0-d1.5` (14/11/2026, phát hành THẬT 14/11/2026 — máy chủ THẬT/THỬ dán Code.gs theo Phần M): nút *Xóa hẳn mẫu* — mẫu chưa có lượt kiểm: Trưởng bộ phận/Quản trị (PIN); mẫu đã có lượt kiểm: chỉ owner, gõ XÓA + PIN, xóa theo lượt kiểm/bất thường/lý do bỏ sót/ảnh; điện thoại tự bỏ mẫu đã xóa — xem Phần M.
 Bản `1.0.0-d1.6` (26/11/2026, nhánh `claude/friendly-knuth-gsjl8c`, phát hành THẬT 26/11/2026 — máy chủ THẬT/THỬ dán Code.gs theo Phần N): rà soát lỗi — lưu phiếu, đồng bộ, Bảng tháng/PDF, nhật ký không còn chậm dần theo số lượt kiểm; bỏ sót đúng khi ngừng mẫu/máy, gán lại, bớt ca; ghi bù theo Cấu hình; không kiểm trước kỳ chưa bắt đầu; máy chủ giữ khu vực phụ trách (chặn ghi/xem máy khu vực khác, đồng bộ chỉ gửi khu vực mình); tự dọn phiên, nhật ký đăng nhập, thao tác cũ; mục không bắt buộc để trống vẫn Xong; nhắc chụp ảnh khi Không đạt — xem Phần N.
 
+Bản `1.0.0-d1.7` (04/12/2026, nhánh `claude/charming-volta-7dg5l0`): **Điện nước Phiên 1 — máy chủ** (điện nước chuyển từ M&E sang Checksheet): sheet đồng hồ / giai đoạn / chỉ số (cần `migrateSchema`), quyền theo cấp + khu vực, thêm/sửa đồng hồ, ghi chỉ số (offline được), sửa/hủy chỉ số, đồng bộ (chỉ số 45 ngày + số mới nhất), chốt kỳ B1 như M&E. App chưa có màn điện nước (Phiên 2) — xem Phần O.
+
 ## App làm gì
 
 - **Thiết bị và khu vực lấy một chiều từ M&E** (cửa chỉ-đọc `feed.equipment` của M&E, mỗi giờ hoặc bấm *Cập nhật từ M&E*). Thiết bị chỉ sửa ở M&E. Tem QR M&E đang dán trên máy quét được luôn trong Checksheet.
@@ -19,6 +21,7 @@ Bản `1.0.0-d1.6` (26/11/2026, nhánh `claude/friendly-knuth-gsjl8c`, phát hà
 - **Bộ mẫu hằng ngày** (d1.3): nút *Tạo bộ mẫu hằng ngày* tạo sẵn 7 mẫu kiểm mỗi ngày (máy phát điện, phòng điện, máy nén khí, máy sấy lạnh, máy sấy hấp thụ, chiller, bơm chiller; mã HN-01…07, không tạo trùng). Mục "nếu có" máy không có thì bỏ ở *Tiêu chuẩn riêng* của máy (**Máy này không có**).
 - **Màn kiểm**: tiêu chuẩn hiện ngay cạnh ô nhập, gõ tới đâu tô màu tới đó (Đạt / Cần chú ý / Không đạt), Không đạt bắt buộc ghi chú, chụp ảnh. Mất mạng vẫn lưu trên máy, có mạng tự gửi. Máy chủ đánh giá lại khi lưu và lưu kèm tiêu chuẩn lúc kiểm.
 - **Trưởng bộ phận**: mục Không đạt chờ xử lý, máy bỏ sót kỳ kiểm (ghi lý do), xác nhận ngày (khóa sửa). Mỗi người chỉ thấy khu vực mình phụ trách.
+- **Điện nước** (từ d1.7, đang làm theo 6 phiên; chuyển từ M&E): đồng hồ điện/nước theo khu vực, đồng hồ tổng – nhánh, hệ số nhân; chỉ số lũy kế ghi đúng giờ đọc (offline được, ảnh tùy chọn); chốt kỳ B1 (số chốt = lần đọc đầu tiên trong 24 giờ sau 00:00; thiếu thì báo *Thiếu số đo*, không chia đều). Phiên 1 mới có máy chủ.
 - **Bảng tháng** (lịch trên iPhone, bảng như phiếu giấy + biểu đồ xu hướng trên web) và **báo cáo** mỗi máy mỗi tháng: PDF (máy chủ dựng, logo công ty ở đầu trang) và Excel (có logo).
 
 ## Cấu trúc
