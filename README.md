@@ -16,7 +16,7 @@ Bản `1.0.0-d1.8` (05/12/2026, nhánh `claude/confident-hopper-ug3fgo`, phát h
 
 Bản `1.0.0-d1.9` (05/12/2026, nhánh `claude/bold-curie-x31p6k`, phát hành THẬT 05/12/2026 — máy chủ THẬT dán Code.gs + chạy `migrateSchema` theo Phần Q): **Điện nước Phiên 3** — sự kiện đồng hồ (thay / đặt lại / đổi hệ số: người đọc lập, Trưởng bộ phận / Quản trị duyệt có PIN ở Chờ xử lý hoặc trang đồng hồ, mở giai đoạn mới, tiêu thụ cộng theo giai đoạn), sửa nhiều chỉ số một lượt (dời ngày / đặt giờ / hủy, xem trước, PIN), Excel đồng hồ + chỉ số (xuất / mẫu trống, nhập sổ giấy cũ theo thời điểm đọc dù tệp đảo thứ tự, xem trước rồi ghi có PIN; xuất → nhập lại = không đổi); số sớm hơn mốc gốc thành mốc gốc mới — xem Phần Q.
 
-Bản `1.0.0-d1.10` (05/12/2026, nhánh `claude/sharp-carson-jbn8o0` — máy chủ THẬT dán Code.gs theo Phần R, không cần migrate): **Điện nước Phiên 4** — báo cáo tháng điện nước (Báo cáo → thẻ Điện nước): mỗi loại một trang A4 có logo, mã biểu mẫu BM-CĐ-08-01, ô tóm tắt, biểu đồ theo ngày (cột rỗng = thiếu một phần), cân bằng tổng – nhánh (ngưỡng điện 3 % / nước 5 % trong Cấu hình), bảng theo ngày, chi tiết đồng hồ; lọc tháng / loại / khu vực / đồng hồ tổng; PDF (máy chủ) + Excel (trên máy) — xem Phần R.
+Bản `1.0.0-d1.10` (05/12/2026, nhánh `claude/sharp-carson-jbn8o0`, phát hành THẬT 05/12/2026 — máy chủ THẬT dán Code.gs theo Phần R, không cần migrate): **Điện nước Phiên 4** — báo cáo tháng điện nước (Báo cáo → thẻ Điện nước): mỗi loại một trang A4 có logo, mã biểu mẫu BM-CĐ-08-01, ô tóm tắt, biểu đồ theo ngày (cột rỗng = thiếu một phần), cân bằng tổng – nhánh (ngưỡng điện 3 % / nước 5 % trong Cấu hình), bảng theo ngày, chi tiết đồng hồ; lọc tháng / loại / khu vực / đồng hồ tổng; PDF (máy chủ) + Excel (trên máy) — xem Phần R.
 
 ## App làm gì
 
