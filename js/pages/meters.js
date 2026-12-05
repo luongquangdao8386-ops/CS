@@ -14,9 +14,10 @@ import {
   loadFormDraft, saveFormDraft, clearFormDraft, parseNumberInput, unconfirmedAmbiguous, oneLang
 } from '../form.js';
 import { processPhoto, photoUrls } from '../media.js';
+import { mergeEvents, approveRole, pendingEventHtml, wireEventButtons, segmentsHtml, bulkPickable, bulkDialog } from './meter-events.js';
 import {
   UTILITY_TYPES, UNIT, READ_FREQS, MAX_READ_PHOTOS, meterData, readingDue, needsRead, lastValidBefore, firstValidAfter, curMultiplier, useOf,
-  segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs
+  segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs, baselineOf
 } from '../meters.js';
 
 const online = () => navigator.onLine && !app.offline;
@@ -64,6 +65,7 @@ export async function renderMeters(view, ctx) {
   const wide = isWide();
   const c3 = await can('meter.edit');
   const canRead = await can('reading.create');
+  const canX = await can('meter.importCheck');
   shell.setScreen({
     title: 'ut.meters', back: wide ? null : '/',
     actions: !wide && c3 ? [{ icon: 'plus', label: biText('ut.meter_new'), onClick: () => navigate('/meters/new'), disabled: !online() }] : []
@@ -106,6 +108,7 @@ export async function renderMeters(view, ctx) {
       ${c3 || wide ? `<div class="row tools">
         ${c3 && wide ? `<a class="btn small primary${online() ? '' : ' dim'}" href="#/meters/new" id="ml-new">${ICON.plus}<span>${bi('ut.meter_new')}</span></a>` : ''}
         ${c3 && printIds.length ? `<a class="btn small" href="#/meters/print?ids=${printIds.join(',')}" id="ml-print">${ICON.print}<span>${bi('ut.print_n', { N: printIds.length })}</span></a>` : ''}
+        ${canX ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/excel" id="ml-excel">${ICON.excel}<span>${bi('ut.x.btn')}</span></a>` : ''}
       </div>` : ''}
     </div>
     <p class="muted small">${bi('ut.count', { N: list.length })}${nDue ? ` · <span class="t-amber-text">${bi('ut.due_n', { N: nDue })}</span>` : ''}</p>`;
@@ -154,8 +157,10 @@ export async function renderMeters(view, ctx) {
   $('#ml-area', view).addEventListener('change', (e) => { ML.area = e.target.value; again(); });
   $('#ml-show', view).addEventListener('change', (e) => { ML.show = e.target.value; again(); });
   $$('tr[data-href]', view).forEach((tr) => tr.addEventListener('click', (e) => { if (!e.target.closest('a')) navigate(tr.dataset.href); }));
-  const nb = $('#ml-new', view);
-  if (nb) nb.addEventListener('click', (e) => { if (!online()) { e.preventDefault(); toast(bi('sync.need_network'), 'err'); } });
+  for (const id of ['#ml-new', '#ml-excel']) {
+    const nb = $(id, view);
+    if (nb) nb.addEventListener('click', (e) => { if (!online()) { e.preventDefault(); toast(bi('sync.need_network'), 'err'); } });
+  }
 }
 
 /* ======================= Trang đồng hồ ======================= */
@@ -165,6 +170,8 @@ export async function renderMeters(view, ctx) {
  * đổi (sig: bản ghi đồng hồ + chỉ số trên máy, vd vừa đồng bộ chỉ số mới, vừa sửa đồng hồ) thì hỏi lại ngay.
  */
 const full = { id: '', at: 0, sig: '', data: null };
+/** Chế độ chọn nhiều chỉ số của trang đồng hồ đang mở */
+const bulk = { id: '', on: false, picked: new Set() };
 async function meterFull(id, sig = '', fresh = false) {
   if (!online()) return null;
   if (!fresh && full.id === id && full.data && full.sig === sig && Date.now() - full.at < 30000) return full.data;
@@ -209,20 +216,21 @@ function canEditReading(r, m, lvl, uid) {
   return nowMs() - (timeMs(r.created_at) || 0) < selfEditHours() * 3600000;
 }
 
-function readingsHtml(reads, m, docsOf, canEdit, more) {
+function readingsHtml(reads, m, docsOf, canEdit, more, pick = null) {
   if (!reads.length) return `<p class="muted">${bi('ut.no_reading')}</p>`;
-  return `<ul class="list ut-reads">${reads.map((r) => {
+  return `<ul class="list ut-reads${pick ? ' picking' : ''}">${reads.map((r) => {
     const ph = r._local ? [] : docsOf(r.reading_id);
-    const ed = canEdit(r);
+    const ed = !pick && canEdit(r);
+    const pk = pick && bulkPickable(r) ? `<label class="ut-pick"><input type="checkbox" data-pick="${esc(r.reading_id)}"${pick.has(r.reading_id) ? ' checked' : ''} aria-label="${esc(biText('ut.bulk.pick'))}"></label>` : '';
     const bound = r.reading_kind && r.reading_kind !== 'REGULAR';
     const tags = [
       r._local ? `<span class="badge t-navy">${bi('ut.local')}</span>` : (r.status !== 'VALID' ? badge('reading_status.' + r.status) : ''),
-      bound ? `<span class="badge t-grey">${bi('reading_kind.' + r.reading_kind)}</span>` : ''
+      bound ? `<span class="badge t-grey">${bi(r.event_id && r.reading_kind === 'SEGMENT_OPENING' ? 'reading_kind.EVENT_OPENING' : 'reading_kind.' + r.reading_kind)}</span>` : ''
     ].join('');
     const sub = [r.reading_user_name ? esc(r.reading_user_name) : '', r.note_vi || r.note_zh ? biName(r, 'note') : '',
       r.void_reason ? `${bi('ut.reason')}: ${esc(r.void_reason)}` : (r.edit_reason ? `${bi('ut.reason')}: ${esc(r.edit_reason)}` : '')].filter(Boolean).join(' · ');
-    return `<li class="${r.status === 'VOID' ? 'void' : ''}" data-rid="${esc(r.reading_id)}">
-      <div class="ut-read-top"><strong class="num">${fmtNumber(r.cumulative_value)}</strong><span class="muted small">${esc(unitOf(m))}</span>
+    return `<li class="${r.status === 'VOID' ? 'void' : ''}${pick && pick.has(r.reading_id) ? ' picked' : ''}" data-rid="${esc(r.reading_id)}">
+      <div class="ut-read-top">${pk}<strong class="num">${fmtNumber(r.cumulative_value)}</strong><span class="muted small">${esc(unitOf(m))}</span>
         <span class="muted small">${esc(fmtDateTime(r.measured_at))}</span>${tags}</div>
       ${sub ? `<div class="muted small">${sub}</div>` : ''}
       ${ph.length ? `<div class="photos small">${ph.map((dc) => (dc.drive_file_id ? `<a href="${esc(photoUrls(dc.drive_file_id, 1600).lh3)}" target="_blank" rel="noopener noreferrer"><img src="${esc(photoUrls(dc.thumb_drive_file_id || dc.drive_file_id, 200).lh3)}" alt="${esc(biText('ut.photo'))}" loading="lazy" referrerpolicy="no-referrer"></a>` : '')).join('')}</div>` : ''}
@@ -267,6 +275,16 @@ export async function renderMeter(view, ctx) {
   const docsOf = (rid) => [...docs.values()].filter((x) => x.entity_type === 'READING' && x.entity_id === rid && x.active !== false);
   const uid = session.user && session.user.user_id;
   const canRead = await can('reading.create') && m.active !== false;
+  // Sự kiện đồng hồ (Phiên 3): chờ duyệt → thẻ Duyệt/Từ chối; chưa có sự kiện chờ thì người đọc lập được
+  const evs = mergeEvents(d.eventsBy.get(m.meter_id) || [], fd ? fd.events : []);
+  const pend = evs.find((e) => e.status === 'PENDING_APPROVAL');
+  const pendRole = pend ? await approveRole(pend, m) : '';
+  const canEvent = await can('meter.event.create') && m.active !== false && !pend;
+  // Sửa nhiều chỉ số (Trưởng bộ phận, Quản trị; cần mạng)
+  const canBulk = await can('reading.bulk') && online();
+  if (bulk.id !== m.meter_id || !canBulk) Object.assign(bulk, { id: m.meter_id, on: false, picked: new Set() });
+  const pick = bulk.on ? bulk.picked : null;
+  if (pick) for (const id of [...pick]) { const r = reads.find((x) => x.reading_id === id); if (!r || !bulkPickable(r)) pick.delete(id); }
   const kv = (k, v) => (v ? `<div class="kv"><span>${bi(k)}</span><strong>${v}</strong></div>` : '');
   view.innerHTML = `<div class="ut-meter">
     <section class="card ut-head">
@@ -282,8 +300,10 @@ export async function renderMeter(view, ctx) {
         ${canRead ? `<a class="btn primary" href="#/meters/${encodeURIComponent(m.meter_id)}/read" id="mt-read">${ICON.plus}<span>${bi('ut.read')}</span></a>` : ''}
         ${c3 ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/${encodeURIComponent(m.meter_id)}/edit" id="mt-edit">${ICON.edit}<span>${bi('btn.edit')}</span></a>` : ''}
         ${m.qr_key ? `<button type="button" class="btn small" id="mt-qr">${ICON.qr}<span>${bi('ut.qr')}</span></button>` : ''}
+        ${canEvent ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/${encodeURIComponent(m.meter_id)}/event" id="mt-event">${ICON.sync}<span>${bi('ut.event_btn')}</span></a>` : ''}
       </div>
     </section>
+    ${pend ? pendingEventHtml(pend, m, pendRole) : ''}
     <section class="card"><div class="card-head"><h2>${bi('ut.reading_use')}</h2></div><div class="kv-grid">
       ${kv('ut.last_reading', last ? `${qty(last.cumulative_value, unitOf(m))} <span class="muted small">${esc(fmtDateTime(last.measured_at))}</span>${last._local ? ` <span class="badge t-navy">${bi('ut.local')}</span>` : ''}` : bi('ut.no_reading'))}
       ${kv('ut.prev_reading', prev ? `${qty(prev.cumulative_value, unitOf(m))} <span class="muted small">${esc(fmtDateTime(prev.measured_at))}</span>` : '—')}
@@ -292,9 +312,17 @@ export async function renderMeter(view, ctx) {
     </div></section>
     <section class="card"><div class="card-head"><h2>${bi('ut.periods_' + (fd ? fd.period_type : (m.read_freq === 'WEEK' ? 'WEEK' : m.read_freq === 'MONTH' ? 'MONTH' : 'DAY')))}</h2></div>
       <div id="mt-periods">${periodsHtml(fd, m)}</div></section>
-    <section class="card"><div class="card-head"><h2>${bi('ut.readings')}</h2></div>
-      <div id="mt-reads">${readingsHtml(reads, m, docsOf, (r) => canEditReading(r, m, lvl, uid), fd && fd.more)}</div>
+    <section class="card"><div class="card-head"><h2>${bi('ut.readings')}</h2>
+        ${canBulk && !bulk.on && reads.some(bulkPickable) ? `<button type="button" class="btn tiny" id="bk-start">${ICON.checklist}<span>${bi('ut.bulk.start')}</span></button>` : ''}</div>
+      ${bulk.on ? `<p class="muted small">${bi('ut.bulk.help')}</p>
+        <div class="bulk-bar row" id="bk-bar"><span>${bi('ut.bulk.selected')}: <strong id="bk-n">${pick.size}</strong></span>
+          <button type="button" class="btn tiny" id="bk-all">${bi('ut.bulk.all')}</button>
+          <button type="button" class="btn tiny primary" id="bk-shift"${pick.size ? '' : ' disabled'}>${bi('ut.bulk.shift_btn')}</button>
+          <button type="button" class="btn tiny danger" id="bk-void"${pick.size ? '' : ' disabled'}>${bi('ut.bulk.void_btn')}</button>
+          <button type="button" class="btn tiny" id="bk-exit">${bi('ut.bulk.exit')}</button></div>` : ''}
+      <div id="mt-reads">${readingsHtml(reads, m, docsOf, (r) => canEditReading(r, m, lvl, uid), fd && fd.more, pick)}</div>
       <p class="muted small">${bi('ut.edit_window', { N: selfEditHours() })}${fd ? '' : ' · ' + bi('ut.local_history', { N: Number(session.settings.meter_sync_days) || 45 })}</p></section>
+    ${segmentsHtml(segs, evs, m)}
     <details class="card more"${isWide() ? ' open' : ''}><summary>${bi('ut.info')}</summary><div class="kv-grid">
       ${kv('ut.meter_code', `<span class="code">${esc(m.meter_code)}</span>`)}${kv('ut.col.type', `${bi('meter_kind.' + m.utility_type)} (${esc(unitOf(m))})`)}
       ${kv('rpt.area', esc(nameText(area) || '—'))}${kv('ut.read_freq', bi('freq_each.' + (m.read_freq || 'DAY')))}
@@ -306,8 +334,45 @@ export async function renderMeter(view, ctx) {
   const again = () => renderMeter(view, ctx);
   const qb = $('#mt-qr', view);
   if (qb) qb.addEventListener('click', () => qrDialog(m, c3));
-  const eb = $('#mt-edit', view);
-  if (eb) eb.addEventListener('click', (e) => { if (!online()) { e.preventDefault(); toast(bi('sync.need_network'), 'err'); } });
+  for (const id of ['#mt-edit', '#mt-event']) {
+    const eb = $(id, view);
+    if (eb) eb.addEventListener('click', (e) => { if (!online()) { e.preventDefault(); toast(bi('sync.need_network'), 'err'); } });
+  }
+  if (pend) wireEventButtons(view, [{ e: pend, m, role: pendRole }], () => { full.id = ''; if (view.isConnected) renderMeter(view, { ...ctx, fromServer: false }); });
+  // Sửa nhiều chỉ số: chọn → Dời ngày / Hủy (xem trước, PIN)
+  const bs = $('#bk-start', view);
+  if (bs) bs.addEventListener('click', () => { Object.assign(bulk, { id: m.meter_id, on: true, picked: new Set() }); again(); });
+  if (bulk.on) {
+    // Tick không vẽ lại cả trang (bấm nhanh liên tiếp không lạc ô): chỉ đổi số đã chọn và nút
+    const paintBar = () => {
+      $('#bk-n', view).textContent = String(pick.size);
+      $('#bk-shift', view).disabled = !pick.size;
+      $('#bk-void', view).disabled = !pick.size;
+    };
+    $$('[data-pick]', view).forEach((c) => c.addEventListener('change', () => {
+      if (c.checked) pick.add(c.dataset.pick); else pick.delete(c.dataset.pick);
+      const li = c.closest('li');
+      if (li) li.classList.toggle('picked', c.checked);
+      paintBar();
+    }));
+    $('#bk-exit', view).addEventListener('click', () => { bulk.on = false; bulk.picked = new Set(); again(); });
+    $('#bk-all', view).addEventListener('click', () => {
+      const all = reads.filter(bulkPickable).map((r) => r.reading_id);
+      bulk.picked = pick.size === all.length ? new Set() : new Set(all);
+      again();
+    });
+    const go = async (op) => {
+      const list = reads.filter((r) => pick.has(r.reading_id)).sort((a, b) => timeMs(a.measured_at) - timeMs(b.measured_at));
+      if (!list.length) return;
+      const res = await bulkDialog(op, list, m);
+      if (!res) return;
+      bulk.on = false; bulk.picked = new Set(); full.id = '';
+      if (res === 'RELOAD') await afterCommit();
+      if (view.isConnected) renderMeter(view, { ...ctx, fromServer: false });
+    };
+    $('#bk-shift', view).addEventListener('click', () => go('SHIFT'));
+    $('#bk-void', view).addEventListener('click', () => go('VOID'));
+  }
   $$('[data-rd-edit],[data-rd-void],[data-rd-ok]', view).forEach((b) => b.addEventListener('click', async () => {
     const rid = b.dataset.rdEdit || b.dataset.rdVoid || b.dataset.rdOk;
     const rd = reads.find((x) => x.reading_id === rid);
@@ -564,6 +629,7 @@ export async function renderReading(view, ctx) {
       ${mult !== 1 ? `<div class="kv"><span>${bi('ut.multiplier')}</span><strong>× ${fmtNumber(mult)}</strong></div>` : ''}
       <div class="kv ut-use"><span>${bi('ut.use_temp')}</span><strong id="ut-use">—</strong></div>
       <p class="banner warn" id="ut-dec" hidden></p>
+      <p class="banner info" id="ut-base" hidden>${bi('ut.new_baseline_note')}</p>
       <div class="fld" data-field="measured_at"><label for="f-at">${bi('ut.measured_at')} <span class="req">*</span></label>
         <input class="inp" type="datetime-local" id="f-at" value="${esc(v.at)}" max="${esc(vnLocal(nowMs() + 5 * 60000))}"><div class="hint">${bi('ut.at_hint')}</div><div class="ferr" role="alert"></div></div>
       <section class="ut-photos"><div class="photos" id="ut-photos"></div>
@@ -586,6 +652,7 @@ export async function renderReading(view, ctx) {
     const t = atMs() ?? nowMs();
     const prev = lastValidBefore(reads, segs, t);
     const next = firstValidAfter(reads, segs, t);
+    $('#ut-base', form).hidden = !(segs.length && t < timeMs(segs[0].start_at) && baselineOf(reads, segs));
     $('#ut-prev-v', form).innerHTML = prev ? `${qty(prev.cumulative_value, unit)} <span class="muted small">${esc(fmtDateTime(prev.measured_at))}</span>${prev._local ? ` <span class="badge t-navy">${bi('ut.local')}</span>` : ''}` : `<span class="muted">${bi('ut.first_note')}</span>`;
     const n = parseNumberInput(v.value);
     const dec = $('#ut-dec', form), useEl = $('#ut-use', form);
@@ -642,7 +709,12 @@ export async function renderReading(view, ctx) {
       const live = reads.filter((r) => r.status !== 'VOID');
       const seg = segs.length ? segmentAt(segs, t) : null;
       if (live.some((r) => timeMs(r.measured_at) === t && (!seg || !r.meter_segment_id || r.meter_segment_id === seg.segment_id))) errs.push({ field: 'measured_at', key: 'ut.duplicate_time' });
-      else if (live.length && segs.length && !seg) errs.push({ field: 'measured_at', key: 'ut.before_start' });
+      else if (live.length && segs.length && !seg) {
+        // Sớm hơn mốc gốc (chép sổ giấy cũ): thành mốc gốc mới nếu không lớn hơn mốc gốc cũ; giai đoạn do sự kiện: không ghi được
+        const b = t < timeMs(segs[0].start_at) ? baselineOf(reads, segs) : null;
+        if (!b) errs.push({ field: 'measured_at', key: 'ut.before_start' });
+        else if (n.value !== null && !n.error && n.value > Number(b.cumulative_value)) errs.push({ field: 'cumulative_value', key: 'ut.above_baseline', vars: { V: fmtNumber(b.cumulative_value) } });
+      }
     }
     if (errs.length) { showErrors(form, errs); return; }
     busy(btn, true);

@@ -315,5 +315,6 @@ export async function dayLocked(workDate, areaId) {
 export async function pendingCount() {
   if (roleLevel() < 3) return 0;
   const [a, m, d] = [await openAbnormals(), await missedPeriods(), await unconfirmedDays()];
-  return a.length + m.length + d.length;
+  const { pendingMeterEvents } = await import('./meters.js');
+  return a.length + m.length + d.length + (await pendingMeterEvents()).length;
 }

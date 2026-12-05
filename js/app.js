@@ -181,9 +181,11 @@ function registerRoutes() {
   route('/meters', lazy('./pages/meters.js', 'renderMeters'), { nav: 'meters' });
   route('/meters/new', lazy('./pages/meters.js', 'renderMeterForm'), { nav: 'meters' });
   route('/meters/print', lazy('./pages/meters.js', 'renderLabels'), { nav: 'meters' });
+  route('/meters/excel', lazy('./pages/meter-excel.js', 'renderMeterExcel'), { nav: 'meters' });
   route('/meters/:id', lazy('./pages/meters.js', 'renderMeter'), { nav: 'meters' });
   route('/meters/:id/edit', lazy('./pages/meters.js', 'renderMeterForm'), { nav: 'meters' });
   route('/meters/:id/read', lazy('./pages/meters.js', 'renderReading'), { nav: 'meters' });
+  route('/meters/:id/event', lazy('./pages/meter-events.js', 'renderMeterEvent'), { nav: 'meters' });
   route('/reports', lazy('./pages/reports.js', 'renderReports'), { nav: 'reports' });
   route('/account', lazy('./pages/account.js', 'renderAccount'), { nav: 'account' });
   route('/account/drafts', lazy('./pages/drafts.js', 'renderDrafts'), { nav: 'account' });
@@ -248,7 +250,7 @@ window.addEventListener('resize', () => {
 
 // Màn xem (Hôm nay, Bảng tháng, Chờ xử lý, máy) vẽ lại sau khi tự gửi nháp xong.
 // Không vẽ lại màn nhập (kiểm tra, sửa mẫu), khi đang mở hộp thoại hoặc đang gõ.
-const VIEW_PAGE = /^\/(today|history|month|pending|machines|m\/[^/]+|meters(\/(?!new$|print$)[^/]+)?|account(\/drafts)?)?$/;
+const VIEW_PAGE = /^\/(today|history|month|pending|machines|m\/[^/]+|meters(\/(?!new$|print$|excel$)[^/]+)?|account(\/drafts)?)?$/;
 export function refreshAfterSend(r) {
   if (!app.shell) return;
   const path = currentPath();

@@ -9,18 +9,18 @@ import { addDaysIso } from '../judge.js';
 import { navigate } from '../router.js';
 import { stateBadge } from './today.js';
 import { periodLabel } from './check.js';
-import { meterDueList, needsRead } from '../meters.js';
+import { meterDueList, needsRead, pendingMeterEvents } from '../meters.js';
 
 const TODO = ['TODO', 'PARTIAL', 'LOCAL'];
 
 /** Ô "Chờ bạn xử lý" (Trưởng bộ phận, Quản trị) */
 async function pendingHtml() {
   if (roleLevel() < 3) return '';
-  const [abn, missed, days] = [(await openAbnormals()).length, (await missedPeriods()).length, (await unconfirmedDays()).length];
-  if (!abn && !missed && !days) return '';
+  const [abn, missed, days, evs] = [(await openAbnormals()).length, (await missedPeriods()).length, (await unconfirmedDays()).length, (await pendingMeterEvents()).length];
+  if (!abn && !missed && !days && !evs) return '';
   return `<a class="card pend-card" href="#/pending">
     <div class="pend-title">${ICON.alert}<strong>${bi('home.pending_me')}</strong>${ICON.chevron}</div>
-    <div class="pend-rows">${abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: abn })}</span>` : ''}${missed ? `<span>${bi('pend.n_missed', { N: missed })}</span>` : ''}${days ? `<span>${bi('pend.n_days', { N: days })}</span>` : ''}</div></a>`;
+    <div class="pend-rows">${abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: abn })}</span>` : ''}${missed ? `<span>${bi('pend.n_missed', { N: missed })}</span>` : ''}${days ? `<span>${bi('pend.n_days', { N: days })}</span>` : ''}${evs ? `<span class="t-amber-text">${bi('pend.n_events', { N: evs })}</span>` : ''}</div></a>`;
 }
 
 /** Lịch tuần: mỗi ngày số phiếu Đạt / Cần chú ý / Không đạt / bỏ sót; ngày tới: số phiếu phải kiểm */

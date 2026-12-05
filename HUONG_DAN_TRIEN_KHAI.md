@@ -383,7 +383,46 @@ Không có máy chủ thử nên **đừng thêm đồng hồ / chỉ số thử
 1. Trưởng bộ phận / Quản trị: **Điện nước → Thêm đồng hồ** cho từng đồng hồ (nhập chỉ số đang hiện trên đồng hồ làm chỉ số ban đầu).
 2. Danh sách → **In tem QR (N)** → In (Safari hoặc máy tính; app trên Màn hình chính iPhone không in trực tiếp) → dán tem lên đồng hồ.
 3. Người kiểm đi đọc: quét tem → gõ số → **Lưu chỉ số**. Ô Trang chủ hết "cần đọc" là đã đọc đủ mốc hôm nay.
-4. Chép sổ giấy cũ: ghi đúng **ngày giờ đọc** (số đọc sáng ngày 6 ghi ngày 6). Nhập nhiều số một lúc bằng Excel sẽ có ở Phiên 3.
+4. Chép sổ giấy cũ: ghi đúng **ngày giờ đọc** (số đọc sáng ngày 6 ghi ngày 6). Nhập nhiều số một lúc bằng Excel: xem Phần Q.
+
+## Phần Q — Bản 1.0.0-d1.9: Điện nước Phiên 3 — sự kiện đồng hồ, sửa nhiều chỉ số, Excel
+
+- **Sự kiện đồng hồ** (trang đồng hồ → nút **Thay / đặt lại / đổi hệ số**; Người kiểm trở lên, khu vực mình, cần mạng):
+  - *Thay đồng hồ*: số chốt đồng hồ cũ + số mở đồng hồ mới (thường 0), serial mới, hệ số mới (nếu đổi);
+  - *Đặt lại đồng hồ*: số ngay trước và ngay sau khi đặt lại;
+  - *Đổi hệ số* (đổi biến dòng CT): chỉ số lúc đổi + hệ số mới.
+  Gửi xong là **Chờ duyệt**. Trưởng bộ phận / Quản trị khu vực đó duyệt ở **Chờ xử lý → Sự kiện đồng hồ** (Trang chủ báo
+  "N sự kiện đồng hồ chờ duyệt") hoặc ngay trên trang đồng hồ → **Duyệt** (nhập PIN) hoặc **Từ chối** (ghi lý do). Người lập **không
+  tự duyệt**; riêng Quản trị tự duyệt được nhưng phải ghi lý do (ghi vào nhật ký). Duyệt xong: giai đoạn cũ đóng bằng số chốt, giai đoạn mới
+  mở bằng số mở; chỉ số đã ghi sau lúc sự kiện tự chuyển sang giai đoạn mới; tiêu thụ cộng theo từng giai đoạn (mỗi giai đoạn nhân hệ số
+  của nó). Trang đồng hồ có bảng **Giai đoạn đồng hồ** và danh sách sự kiện.
+- **Sửa nhiều chỉ số** (Trưởng bộ phận, Quản trị; cần mạng, PIN): trang đồng hồ → Lịch sử chỉ số → **Sửa nhiều chỉ số** → tick các số →
+  **Dời ngày…** (±1–7 ngày, đặt giờ đọc nếu muốn, xem trước lúc đọc mới) hoặc **Hủy các số đã chọn**; bắt lý do. Có lỗi (trùng ngày,
+  đảo thứ tự số…) thì báo đúng dòng và **không đổi gì**. Dùng khi chép sổ giấy lệch một ngày.
+- **Excel đồng hồ + chỉ số** (Điện nước → nút **Excel**; Trưởng bộ phận, Quản trị):
+  - **Xuất đồng hồ ra Excel** (hoặc **Mẫu trống**): sheet `huong_dan`, `meters` (đồng hồ của khu vực mình), `readings` (trống), `areas`.
+  - Sửa / thêm đồng hồ ở sheet `meters` (để trống mã → tự cấp `DH-…`), chép số từ sổ giấy vào sheet `readings`
+    (mã đồng hồ, **ngày giờ đọc**, chỉ số). Thứ tự dòng không quan trọng. Sổ chỉ ghi ngày → điền ô **Giờ đọc cho dòng chỉ có ngày** (vd 07:00).
+  - **Chọn tệp Excel** → xem trước (thêm / sửa / không đổi / lỗi theo dòng) → **Ghi vào hệ thống** (PIN). Còn lỗi thì không ghi gì.
+    Xuất rồi nhập lại nguyên tệp = không đổi gì; nhập lại số đã có = bỏ qua.
+  - Số sớm hơn mốc gốc của đồng hồ (sổ cũ nhập sau) → thành **mốc gốc mới** (cả khi ghi tay trên app).
+- Đồng hồ đã có chỉ số: đổi hệ số **chỉ** bằng sự kiện *Đổi hệ số* (ô hệ số ở màn Sửa đồng hồ khóa, Excel báo lỗi).
+
+### Cập nhật (chỉ máy chủ THẬT; CẦN chạy `migrateSchema` — thêm sheet `MeterEvents`)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT`: dán toàn bộ `Code.gs` mới → **Lưu**.
+3. Ô chọn hàm (cạnh nút Chạy) → **`migrateSchema`** → **Chạy**. Nhật ký phải có:
+   `migrateSchema xong. Thêm: MeterEvents. schema_version=1.2.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: phiên bản máy chủ `1.0.0-d1.9`, *Phiên bản schema* = `1.2.0`, **Đạt**.
+6. Nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.9` lên `main` → mở app → **Tải lại bản mới**.
+
+Quên bước 3: đồng hồ, ghi chỉ số, sửa nhiều, Excel vẫn chạy; Trạng thái hệ thống cảnh báo *Phiên bản schema 1.1.0*; lập sự kiện đồng hồ
+báo *Máy chủ chưa chạy migrateSchema* — chạy bước 3 là xong (chạy lại nhiều lần không sao).
+
+Không có máy chủ thử nên **đừng nhập Excel / lập sự kiện thử** trên đồng hồ thật: sự kiện đã duyệt không hoàn tác; chỉ số nhập nhầm chỉ
+*Hủy* được (Sửa nhiều chỉ số → Hủy).
 
 ## Lưu ý an toàn
 

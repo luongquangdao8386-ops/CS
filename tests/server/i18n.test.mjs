@@ -11,7 +11,7 @@ const files = [];
 for (const dir of ['js', 'js/pages']) for (const f of fs.readdirSync(path.join(ROOT, dir))) if (f.endsWith('.js') && f !== 'dict.js') files.push(path.join(ROOT, dir, f));
 const actions = new Set([...fs.readFileSync(path.join(ROOT, 'server', 'src', '07_perm.js'), 'utf8').matchAll(/'([a-z]+\.[a-zA-Z.]+)\|/g)].map((m) => m[1]));
 // Chuỗi có dấu chấm nhưng không phải nhãn (tên tệp trong gói xlsx, tiền tố ghép khóa)
-const NOT_LABEL = new Set(['drawing_me1.xml', 'label.check', 'mac.only_', 'shift.name', 'ut.show_', 'ut.periods_']);
+const NOT_LABEL = new Set(['drawing_me1.xml', 'label.check', 'mac.only_', 'shift.name', 'ut.show_', 'ut.periods_', 'ut.x.r_', 'ut.x.act_']);
 
 test('khóa nhãn viết thẳng trong mã đều có trong từ điển', () => {
   const missing = new Set();
@@ -59,7 +59,16 @@ test('họ khóa ghép động đủ thành viên', () => {
     'reading_kind.': ['REGULAR', 'SEGMENT_OPENING', 'SEGMENT_CLOSING'],
     'ut_due.': ['FIRST', 'DUE', 'DONE', 'MISSED', 'IDLE'],
     'ut.show_': ['active', 'due', 'inactive', 'all'],
-    'ut.periods_': ['DAY', 'WEEK', 'MONTH']
+    'ut.periods_': ['DAY', 'WEEK', 'MONTH'],
+    // Điện nước Phiên 3 (d1.9): sự kiện đồng hồ, giai đoạn, Excel
+    'meter_event.': ['REPLACE', 'RESET', 'MULTIPLIER_CHANGE'],
+    'event_status.': ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
+    'segment_status.': ['ACTIVE', 'CLOSED'],
+    'ut.event_type_help.': ['REPLACE', 'RESET', 'MULTIPLIER_CHANGE'],
+    'ut.x.act_': ['ADD', 'UPDATE', 'SAME', 'ERROR'],
+    'ut.x.': ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'utility_type', 'area_code', 'parent_meter_code', 'read_freq', 'multiplier', 'serial',
+      'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'record_version', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'],
+    'ut.x.r_': ['meter_code', 'measured_at', 'cumulative_value', 'note_vi', 'note_zh']
   };
   // Dòng kiểm tra sức khỏe máy chủ (24_system.js add('khóa', …))
   fam['health.'] = [...fs.readFileSync(path.join(ROOT, 'server', 'src', '24_system.js'), 'utf8').matchAll(/\badd\('([a-z_0-9]+)'/g)].map((m) => m[1]);

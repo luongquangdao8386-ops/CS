@@ -101,7 +101,8 @@ export function lastValidBefore(reads, segs, t = Infinity, except = '') {
     const x = ms(r.measured_at);
     if (x === null || x > t) continue;
     if (seg && r.meter_segment_id && r.meter_segment_id !== seg.segment_id) continue;
-    if (!best || x > ms(best.measured_at)) best = r;
+    // Cùng lúc sự kiện: số mở của đồng hồ mới (giai đoạn sau) là số mới nhất, không phải số chốt đồng hồ cũ
+    if (!best || x > ms(best.measured_at) || (x === ms(best.measured_at) && r.reading_kind === 'SEGMENT_OPENING')) best = r;
   }
   return best;
 }
@@ -182,7 +183,34 @@ export async function meterData() {
     add({ ...p, status: 'VALID', reading_kind: 'REGULAR', _local: true, _op: o.operation_id, _state: o.state, reading_user_id: o.user_id, created_at: o.local_created_at });
   }
   for (const l of readsBy.values()) l.sort((a, b) => (ms(a.measured_at) - ms(b.measured_at)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
-  return { meters, byId, segsBy, readsBy, ops };
+  const eventsBy = new Map();
+  for (const e of await recs('METER_EVENT')) {
+    if (e.archived_at) continue;
+    if (!eventsBy.has(e.meter_id)) eventsBy.set(e.meter_id, []);
+    eventsBy.get(e.meter_id).push(e);
+  }
+  for (const l of eventsBy.values()) l.sort((a, b) => (ms(b.event_at) - ms(a.event_at)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return { meters, byId, segsBy, readsBy, eventsBy, ops };
+}
+
+/** Sự kiện đồng hồ (thay / đặt lại / đổi hệ số) chờ duyệt của đồng hồ thuộc khu vực phụ trách: [{e, m}] cũ trước */
+export async function pendingMeterEvents(data = null) {
+  const d = data || await meterData();
+  const out = [];
+  for (const [mid, list] of d.eventsBy) {
+    const m = d.byId.get(mid);
+    if (!m || !inMyAreas(m.area_id)) continue;
+    for (const e of list) if (e.status === 'PENDING_APPROVAL') out.push({ e, m });
+  }
+  return out.sort((a, b) => String(a.e.created_at || '').localeCompare(String(b.e.created_at || '')));
+}
+
+/** Mốc gốc của giai đoạn đầu (số mở không do sự kiện): chỉ số sớm hơn nó thành mốc gốc mới, số không lớn hơn nó (như planReading_) */
+export function baselineOf(reads, segs) {
+  const s = segs && segs.length ? segs[0] : null;
+  if (!s) return null;
+  const b = reads.find((r) => !r._local && r.meter_segment_id === s.segment_id && r.reading_kind === 'SEGMENT_OPENING' && r.status !== 'VOID');
+  return b && !b.event_id ? b : null;
 }
 
 /**

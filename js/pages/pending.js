@@ -6,6 +6,8 @@ import { addDaysIso } from '../judge.js';
 import { writeOnline, writeWithPin, writeFail, oneLang, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { periodLabel } from './check.js';
+import { pendingMeterEvents } from '../meters.js';
+import { approveRole, pendingEventHtml, wireEventButtons } from './meter-events.js';
 
 let tab = 'abn';
 
@@ -34,7 +36,12 @@ export async function renderPending(view, { shell }) {
   const dis = online ? '' : ' disabled';
   const mine = myAreas();
   const again = () => renderPending(view, { shell });
+  // Sự kiện đồng hồ chờ duyệt (điện nước, Phiên 3): chỉ hiện tab khi có
+  const evs = [];
+  for (const x of await pendingMeterEvents()) evs.push({ ...x, role: await approveRole(x.e, x.m) });
   const tabs = [['abn', 'pend.tab_abn', abn.length], ['missed', 'pend.tab_missed', missed.length], ['days', 'pend.tab_days', days.length]];
+  if (evs.length) tabs.push(['ev', 'pend.tab_events', evs.length]);
+  else if (tab === 'ev') tab = 'abn';
   const backLimit = addDaysIso(today(), -backdateDays());
   let body = '';
   if (tab === 'abn') {
@@ -60,6 +67,8 @@ export async function renderPending(view, { shell }) {
         <div class="row"><button type="button" class="btn small" data-reason="${esc(x.asg.assignment_id)}|${esc(x.work_date)}|${esc(x.shift)}"${dis}>${ICON.edit}<span>${bi('pend.write_reason')}</span></button>
           ${x.work_date >= backLimit ? `<a class="btn small" href="#/check/${encodeURIComponent(x.asg.assignment_id)}?d=${x.work_date}${x.shift ? '&s=' + x.shift : ''}">${ICON.checklist}<span>${bi('month.backfill')}</span></a>` : ''}</div>
       </div>`).join('') || `<div class="card empty-state"><p class="muted">${bi('pend.none_missed')}</p></div>`;
+  } else if (tab === 'ev') {
+    body = evs.map((x) => pendingEventHtml(x.e, x.m, x.role, { showMeter: true })).join('');
   } else {
     body = days.map((d) => {
       const miss = missed.filter((x) => x.work_date === d.work_date).length;
@@ -79,6 +88,7 @@ export async function renderPending(view, { shell }) {
     ${tab === 'days' ? `<p class="muted small">${bi('pend.confirm_hint')}</p>` : ''}
     <div class="cards">${body}</div>`;
   $$('[data-tab]', view).forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; again(); }));
+  if (tab === 'ev') wireEventButtons(view, evs, again);
   $$('[data-resolve]', view).forEach((b) => b.addEventListener('click', async () => {
     const a = abn.find((x) => x.abnormal_id === b.dataset.resolve);
     if (!a) return;
