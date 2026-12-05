@@ -340,6 +340,50 @@ Làm **THỬ** (`CS_MayChu_THU`) trước, dùng thử bình thường, rồi **
 Quên bước 3: app vẫn chạy bình thường; Trạng thái hệ thống báo *Phiên bản schema 1.0.0* (cảnh báo); thao tác điện nước báo
 *Máy chủ chưa chạy migrateSchema* — chạy bước 3 là xong (chạy lại nhiều lần không sao).
 
+## Phần P — Bản 1.0.0-d1.8: Điện nước Phiên 2 — màn đồng hồ, ghi chỉ số, tem QR đồng hồ
+
+App có **màn Điện nước** (menu trái trên máy tính; ô **Điện nước** ở Trang chủ; Tài khoản → Công việc):
+
+- **Danh sách đồng hồ** theo khu vực phụ trách: iPhone dạng thẻ (mỗi thẻ có nút **Ghi chỉ số**), máy tính dạng bảng. Tìm theo mã,
+  tên, serial, vị trí; lọc Điện / Nước, khu vực, Đang dùng / Cần đọc / Ngừng dùng.
+- **Trạng thái đọc** mỗi đồng hồ theo tần suất của nó: *Cần đọc* (mốc 00:00 đầu ngày / Thứ Hai / ngày 1 đã tới, chưa có số trong 24 giờ
+  sau mốc), *Đã đọc*, *Quá giờ chốt* (quá 24 giờ chưa đọc → kỳ đó sẽ *Thiếu số đo*), *Chưa đọc lần nào*; đọc **mỗi ca** thì mỗi ca một lần.
+- **Trang chủ**: ô Điện nước hiện **"N cần đọc"**. **Kiểm tra hôm nay** có mục **Đọc đồng hồ** (đếm chung vào *Chưa kiểm* / *Đã kiểm*).
+- **Ghi chỉ số** (iPhone): bàn phím số, hiện **chỉ số trước** và **tiêu thụ tạm** ngay khi gõ (đã nhân hệ số); số nhỏ hơn lần trước thì
+  cảnh báo (vẫn lưu được, ở trạng thái *Cần xem lại*); ngày giờ đọc mặc định lúc bấm Lưu (chép sổ giấy thì sửa đúng ngày giờ đọc);
+  ảnh tùy chọn (tối đa 3); ghi chú. **Mất mạng vẫn lưu**, có mạng tự gửi (xem ở *Nháp chờ gửi*). Lưu xong quay về màn trước.
+- **Trang đồng hồ**: lần đọc gần nhất, chỉ số trước, tiêu thụ giữa hai lần đọc; **các ngày / tuần / tháng gần đây** (chốt kỳ B1, cần mạng);
+  **lịch sử chỉ số** (xem thêm số cũ), ảnh; **sửa / hủy / dùng lại chỉ số** (cần mạng, bắt lý do): người đọc tự sửa trong 24 giờ,
+  Trưởng bộ phận / Quản trị sửa mọi chỉ số trong khu vực mình.
+- **Thêm / sửa đồng hồ** (Trưởng bộ phận, Quản trị; cần mạng): loại điện / nước (không đổi sau khi thêm), tên (một thứ tiếng, máy chủ dịch),
+  mã (để trống → `DH-0001…`), khu vực, đồng hồ tổng (cùng loại), tần suất đọc, hệ số nhân (khóa khi đã có chỉ số), serial, vị trí,
+  ghi chú, **chỉ số ban đầu** (tùy chọn — bỏ trống thì lần đọc đầu là mốc gốc). Ngừng dùng / Dùng lại có lý do.
+- **Tem QR đồng hồ** in từ Checksheet (A4: nhỏ 70 × 37 mm 24 tem, lớn 105 × 74 mm 8 tem; QR + mã + loại + tên Việt/Trung + khu vực):
+  trang đồng hồ → **Tem QR** → **In tem**, hoặc danh sách → **In tem QR (N)** cho cả danh sách đang lọc. Quét tem (nút Quét trong app
+  hoặc Camera iPhone) **mở thẳng màn Ghi chỉ số**; nhập tay mã đồng hồ (vd `DH-0001`) ở màn Quét cũng được. Tem in ở trang **THỬ**
+  mở trang THỬ — tem thật in từ trang THẬT `/CS/`.
+- **Cấu hình** (Quản trị → Cấu hình) hiện 3 cài đặt điện nước: cửa sổ chốt kỳ (giờ, mặc định 24), giờ người đọc tự sửa chỉ số (24),
+  số ngày chỉ số giữ trên điện thoại (45).
+- **Nhật ký thao tác** có nhóm *Đồng hồ* và *Chỉ số đồng hồ*.
+
+### Cập nhật (KHÔNG cần `migrateSchema` nếu máy chủ đã ở d1.7)
+
+Làm **THỬ** (`CS_MayChu_THU`) trước, rồi **THẬT** (`CS_MayChu_THAT`):
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**.
+2. Trình soạn Apps Script: dán toàn bộ `Code.gs` mới → **Lưu**.
+3. Máy chủ **chưa** dán bản d1.7 (Trạng thái hệ thống báo *Phiên bản schema 1.0.0*): chạy thêm **`migrateSchema`** như Phần O bước 3.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: phiên bản máy chủ `1.0.0-d1.8`, schema `1.1.0`.
+6. Xong cả hai máy chủ: nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.8` lên `main` → mở app → **Tải lại bản mới**.
+
+### Bắt đầu dùng điện nước
+
+1. Trưởng bộ phận / Quản trị: **Điện nước → Thêm đồng hồ** cho từng đồng hồ (nhập chỉ số đang hiện trên đồng hồ làm chỉ số ban đầu).
+2. Danh sách → **In tem QR (N)** → In (Safari hoặc máy tính; app trên Màn hình chính iPhone không in trực tiếp) → dán tem lên đồng hồ.
+3. Người kiểm đi đọc: quét tem → gõ số → **Lưu chỉ số**. Ô Trang chủ hết "cần đọc" là đã đọc đủ mốc hôm nay.
+4. Chép sổ giấy cũ: ghi đúng **ngày giờ đọc** (số đọc sáng ngày 6 ghi ngày 6). Nhập nhiều số một lúc bằng Excel sẽ có ở Phiên 3.
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

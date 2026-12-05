@@ -390,7 +390,7 @@ test('đồng bộ: đồng hồ, giai đoạn theo khu vực; chỉ số 45 ng�
   env.g.SYNC_BIG_ROWS_ = 200;
 });
 
-test('máy chủ chưa chạy migrateSchema (dán Code.gs d1.7 lên máy chủ d1.6): app cũ vẫn đồng bộ, thao tác điện nước báo MIGRATE_REQUIRED, kiểm tra hệ thống cảnh báo schema; chạy migrateSchema xong dùng được; cài đặt điện nước chưa hiện ở màn Cấu hình', () => {
+test('máy chủ chưa chạy migrateSchema (dán Code.gs d1.7 lên máy chủ d1.6): app cũ vẫn đồng bộ, thao tác điện nước báo MIGRATE_REQUIRED, kiểm tra hệ thống cảnh báo schema; chạy migrateSchema xong dùng được; cài đặt điện nước hiện và sửa được ở màn Cấu hình (d1.8)', () => {
   const env = freshServer({ now: NOW });
   const owner = ownerClient(env);
   const g = env.g;
@@ -415,10 +415,12 @@ test('máy chủ chưa chạy migrateSchema (dán Code.gs d1.7 lên máy chủ d
   ok(m.r);
   ok(read(owner, m.id, '2026-10-20T07:00', 1).r);
   assert.equal(ok(owner.call('sync.bootstrap', {})).data.records.METER.length, 1);
-  // Cài đặt điện nước: máy chủ dùng mặc định, chưa hiện/sửa ở màn Cấu hình tới khi app có màn điện nước
+  // Cài đặt điện nước: từ d1.8 (app có màn đồng hồ) hiện ở màn Cấu hình, sửa được trong giới hạn
   owner.pin(OWNER_PIN);
   const st = ok(owner.call('system.status', {})).data;
-  assert.ok(!st.settings.some((s) => s.key === 'meter_boundary_window_hours'));
-  assert.equal(errCode(owner.write('settings.edit', { changes: { meter_sync_days: 30 } })), 'INVALID_VALUE');
-  assert.equal(g.setting_('meter_sync_days'), 45);
+  for (const k of ['meter_boundary_window_hours', 'reading_self_edit_hours', 'meter_sync_days']) assert.ok(st.settings.some((s) => s.key === k), k);
+  assert.equal(errCode(owner.write('settings.edit', { changes: { meter_sync_days: 3 } })), 'INVALID_VALUE');
+  ok(owner.write('settings.edit', { changes: { meter_sync_days: 30 } }));
+  g.dbReset_();
+  assert.equal(g.setting_('meter_sync_days'), 30);
 });

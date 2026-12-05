@@ -54,7 +54,7 @@ test('iPhone: trang chủ như M&E (lưới ô, lịch tuần), 5 nút nav; Ki�
     await login(page, OWNER_CODE, OWNER_PIN, { stay: true });
     assert.equal(await page.locator('.bnav > *').count(), 5);
     assert.equal(await page.locator('.home-hero img.brand-logo[src*="cs-tile.svg"]').count(), 1);
-    assert.equal(await page.locator('.grid9 > .tile').count(), 9, 'Quản trị: đủ 9 ô');
+    assert.equal(await page.locator('.grid9 > .tile').count(), 10, 'Quản trị: đủ 10 ô (d1.8 thêm Điện nước)');
     assert.equal(await page.locator('.grid9 [href="#/history"]').count(), 1);
     assert.ok(!(await page.textContent('.grid9')).includes('Quét'), 'không có ô Quét (đã có ở nav)');
     assert.ok((await page.textContent('.grid9')).includes('5 phiếu chưa kiểm'));
@@ -153,7 +153,7 @@ test('web: menu trái, Chờ xử lý — xử lý Không đạt, xác nhận ng
   try {
     const { page } = app;
     await login(page);
-    assert.equal(await page.locator('.side-nav .side-item').count(), 8);
+    assert.equal(await page.locator('.side-nav .side-item').count(), 9, 'menu 9 mục (d1.8 thêm Điện nước)');
     await page.locator('.due-item', { hasText: 'TB-0007' }).click();
     await fillCheck(page, ['52', '97', '5,4', '0,32', '41', '42', '46', '385', '2,1']);
     const notes = page.locator('.ci.st-fail .ci-note textarea');

@@ -5,7 +5,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.7';
+var SERVER_VERSION = '1.0.0-d1.8';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.1.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings
 var TZ = 'Asia/Ho_Chi_Minh';
@@ -69,10 +69,10 @@ var SETTINGS_DEFAULTS = [
   ['check_backdate_days', 'INT', 7, true, 1, 'Lượt kiểm ghi muộn tối đa (ngày, khi mất mạng)', '离线补交点检最长天数'],
   ['report_logo_file_id', 'STRING', '', false, 1, 'Tệp logo trên báo cáo (Drive)', '报表标志文件（云端硬盘）'],
   ['report_logo_rev', 'STRING', '', true, 1, 'Phiên bản logo trên báo cáo', '报表标志版本'],
-  // Điện nước (d1.7, chuyển từ M&E). Đợt 2 = ẩn ở màn Cấu hình tới khi app có màn điện nước (Phiên 2 đổi thành 1); máy chủ vẫn dùng mặc định
-  ['meter_boundary_window_hours', 'INT', 24, true, 2, 'Cửa sổ chốt chỉ số theo kỳ (giờ, tính từ 00:00)', '抄表周期结算时间窗（小时，自00:00起）'],
-  ['reading_self_edit_hours', 'INT', 24, true, 2, 'Thời gian người đọc tự sửa chỉ số của mình (giờ)', '抄表人修改本人读数时限（小时）'],
-  ['meter_sync_days', 'INT', 45, true, 2, 'Số ngày chỉ số đồng hồ giữ trên máy', '本机保留仪表读数天数']
+  // Điện nước (d1.7, chuyển từ M&E). Hiện ở màn Cấu hình từ d1.8 (app có màn đồng hồ, nhập chỉ số — Phiên 2)
+  ['meter_boundary_window_hours', 'INT', 24, true, 1, 'Cửa sổ chốt chỉ số theo kỳ (giờ, tính từ 00:00)', '抄表周期结算时间窗（小时，自00:00起）'],
+  ['reading_self_edit_hours', 'INT', 24, true, 1, 'Thời gian người đọc tự sửa chỉ số của mình (giờ)', '抄表人修改本人读数时限（小时）'],
+  ['meter_sync_days', 'INT', 45, true, 1, 'Số ngày chỉ số đồng hồ giữ trên máy', '本机保留仪表读数天数']
 ];
 
 /** Khóa SystemState ban đầu. Bộ đếm `code_seq.*`, `table_rev.*` thêm khi dùng. */

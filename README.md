@@ -12,6 +12,8 @@ Bản `1.0.0-d1.6` (26/11/2026, nhánh `claude/friendly-knuth-gsjl8c`, phát hà
 
 Bản `1.0.0-d1.7` (04/12/2026, nhánh `claude/charming-volta-7dg5l0`, phát hành THẬT 05/12/2026 — máy chủ dán Code.gs + `migrateSchema` theo Phần O): **Điện nước Phiên 1 — máy chủ** (điện nước chuyển từ M&E sang Checksheet): sheet đồng hồ / giai đoạn / chỉ số (cần `migrateSchema`), quyền theo cấp + khu vực, thêm/sửa đồng hồ, ghi chỉ số (offline được), sửa/hủy chỉ số, đồng bộ (chỉ số 45 ngày + số mới nhất), chốt kỳ B1 như M&E. App chưa có màn điện nước (Phiên 2) — xem Phần O.
 
+Bản `1.0.0-d1.8` (05/12/2026, nhánh `claude/confident-hopper-ug3fgo` — máy chủ dán Code.gs theo Phần P, không cần migrate nếu đã ở d1.7): **Điện nước Phiên 2 — app**: danh sách đồng hồ theo khu vực (iPhone thẻ, web bảng), trang đồng hồ (kỳ gần đây, lịch sử, sửa/hủy chỉ số), thêm/sửa đồng hồ, ghi chỉ số trên iPhone (số trước + tiêu thụ tạm, ảnh, mất mạng vẫn lưu), tem QR đồng hồ in từ Checksheet + quét mở thẳng màn ghi, Trang chủ ô "N cần đọc", Kiểm tra hôm nay có mục Đọc đồng hồ — xem Phần P.
+
 ## App làm gì
 
 - **Thiết bị và khu vực lấy một chiều từ M&E** (cửa chỉ-đọc `feed.equipment` của M&E, mỗi giờ hoặc bấm *Cập nhật từ M&E*). Thiết bị chỉ sửa ở M&E. Tem QR M&E đang dán trên máy quét được luôn trong Checksheet.
@@ -21,7 +23,7 @@ Bản `1.0.0-d1.7` (04/12/2026, nhánh `claude/charming-volta-7dg5l0`, phát hà
 - **Bộ mẫu hằng ngày** (d1.3): nút *Tạo bộ mẫu hằng ngày* tạo sẵn 7 mẫu kiểm mỗi ngày (máy phát điện, phòng điện, máy nén khí, máy sấy lạnh, máy sấy hấp thụ, chiller, bơm chiller; mã HN-01…07, không tạo trùng). Mục "nếu có" máy không có thì bỏ ở *Tiêu chuẩn riêng* của máy (**Máy này không có**).
 - **Màn kiểm**: tiêu chuẩn hiện ngay cạnh ô nhập, gõ tới đâu tô màu tới đó (Đạt / Cần chú ý / Không đạt), Không đạt bắt buộc ghi chú, chụp ảnh. Mất mạng vẫn lưu trên máy, có mạng tự gửi. Máy chủ đánh giá lại khi lưu và lưu kèm tiêu chuẩn lúc kiểm.
 - **Trưởng bộ phận**: mục Không đạt chờ xử lý, máy bỏ sót kỳ kiểm (ghi lý do), xác nhận ngày (khóa sửa). Mỗi người chỉ thấy khu vực mình phụ trách.
-- **Điện nước** (từ d1.7, đang làm theo 6 phiên; chuyển từ M&E): đồng hồ điện/nước theo khu vực, đồng hồ tổng – nhánh, hệ số nhân; chỉ số lũy kế ghi đúng giờ đọc (offline được, ảnh tùy chọn); chốt kỳ B1 (số chốt = lần đọc đầu tiên trong 24 giờ sau 00:00; thiếu thì báo *Thiếu số đo*, không chia đều). Phiên 1 mới có máy chủ.
+- **Điện nước** (từ d1.7, đang làm theo 6 phiên; chuyển từ M&E): đồng hồ điện/nước theo khu vực, đồng hồ tổng – nhánh, hệ số nhân; chỉ số lũy kế ghi đúng giờ đọc (offline được, ảnh tùy chọn); chốt kỳ B1 (số chốt = lần đọc đầu tiên trong 24 giờ sau 00:00; thiếu thì báo *Thiếu số đo*, không chia đều). Có màn đồng hồ, ghi chỉ số, tem QR đồng hồ (d1.8); còn sự kiện đồng hồ + Excel, báo cáo tháng, thất thoát.
 - **Bảng tháng** (lịch trên iPhone, bảng như phiếu giấy + biểu đồ xu hướng trên web) và **báo cáo** mỗi máy mỗi tháng: PDF (máy chủ dựng, logo công ty ở đầu trang) và Excel (có logo).
 
 ## Cấu trúc
@@ -31,7 +33,7 @@ Bản `1.0.0-d1.7` (04/12/2026, nhánh `claude/charming-volta-7dg5l0`, phát hà
 | `index.html`, `config.js`, `sw.js`, `manifest.webmanifest`, `css/`, `js/` | App tĩnh (GitHub Pages, phạm vi `/CS/`, trang thử `/CS-thu/`) |
 | `js/judge.js` | Đánh giá Đạt/Chú ý/Không đạt, ca, kỳ — cùng quy tắc với `server/src/17_judge.js` (test đối chiếu) |
 | `assets/` | Biểu tượng app (bảng kẹp + dấu tick, SVG và PNG 180/192/512), ảnh nền |
-| `vendor/` | jsQR 1.4.0 (quét QR), SheetJS 0.20.3 (Excel) |
+| `vendor/` | jsQR 1.4.0 (quét QR), SheetJS 0.20.3 (Excel), qrcode-generator 2.0.4 (tem QR đồng hồ, MIT) |
 | `server/src/` | Mã máy chủ theo mô-đun |
 | `apps-script/` | `Code.gs` (tạo bằng `npm run build`) và `appsscript.json` để dán vào Apps Script |
 | `i18n/labels.json` | Từ điển nhãn duy nhất [Việt, 中文] → `js/dict.js` và `LABELS` trong `Code.gs` |

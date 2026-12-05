@@ -3,7 +3,7 @@ import { bi, esc, session, resMsg } from './core.js';
 import { getMeta, pullChanges, queueItems, flushQueue, takeWriteChanges, pruneOldEpochDrafts } from './sync.js';
 import { mountShell, isWide } from './shell.js';
 import { route, match, currentPath, queryParams, navigate, back, startRouter, refresh, lastNavKind } from './router.js';
-import { invalidate, boot as bootData, dueList, pendingCount } from './data.js';
+import { invalidate, boot as bootData, dueList, pendingCount, recs, inMyAreas, can } from './data.js';
 import { toast, dialog, reloadFreshHtml, wireReloadFresh, resetListChunks } from './ui.js';
 import { openScanner, parseScan, resolveScan, qrStateText } from './scan.js';
 
@@ -145,12 +145,21 @@ export function scanAndOpen() {
   });
 }
 
-export async function openResolved(r) {
-  if (r.qr_state === 'OK' && r.machine_id) { await openMachine(r.machine_id); return; }
-  if (r.qr_state === 'INACTIVE' && r.machine_id) { navigate('/m/' + encodeURIComponent(r.machine_id)); toast(bi('qr_inactive')); return; }
+/** Mở đồng hồ vừa quét: người đọc được (cấp 2+, khu vực mình) → thẳng màn ghi chỉ số; không thì trang đồng hồ */
+export async function openMeter(meterId, { replace = false } = {}) {
+  const m = (await recs('METER')).find((x) => x.meter_id === meterId);
+  const read = m && m.active !== false && inMyAreas(m.area_id) && await can('reading.create');
+  navigate('/meters/' + encodeURIComponent(meterId) + (read ? '/read' : ''), { replace });
+}
+
+export async function openResolved(r, { replace = false } = {}) {
+  if (r.qr_state === 'OK' && r.machine_id) { await openMachine(r.machine_id, { replace }); return; }
+  if (r.qr_state === 'OK' && r.meter_id) { await openMeter(r.meter_id, { replace }); return; }
+  if (r.qr_state === 'INACTIVE' && r.machine_id) { navigate('/m/' + encodeURIComponent(r.machine_id), { replace }); toast(bi('qr_inactive')); return; }
+  if (r.qr_state === 'INACTIVE' && r.meter_id) { navigate('/meters/' + encodeURIComponent(r.meter_id), { replace }); toast(bi('ut.qr_inactive')); return; }
   await dialog({
     title: bi('nav.scan'),
-    body: `<p>${bi(qrStateText(r.qr_state) || 'qr_unavailable')}</p>${r.qr_state === 'FOREIGN' && r.raw ? `<p class="raw">${esc(r.raw.slice(0, 300))}</p>` : ''}`,
+    body: `<p>${bi(qrStateText(r.qr_state, r) || 'qr_unavailable')}</p>${r.qr_state === 'FOREIGN' && r.raw ? `<p class="raw">${esc(r.raw.slice(0, 300))}</p>` : ''}`,
     actions: [{ label: bi('btn.close'), kind: 'primary', value: true }]
   });
 }
@@ -169,6 +178,12 @@ function registerRoutes() {
   route('/templates/library', lazy('./pages/templates.js', 'renderLibrary'), { nav: 'templates' });
   route('/templates/new', lazy('./pages/templates.js', 'renderTemplateForm'), { nav: 'templates' });
   route('/templates/:id', lazy('./pages/templates.js', 'renderTemplateForm'), { nav: 'templates' });
+  route('/meters', lazy('./pages/meters.js', 'renderMeters'), { nav: 'meters' });
+  route('/meters/new', lazy('./pages/meters.js', 'renderMeterForm'), { nav: 'meters' });
+  route('/meters/print', lazy('./pages/meters.js', 'renderLabels'), { nav: 'meters' });
+  route('/meters/:id', lazy('./pages/meters.js', 'renderMeter'), { nav: 'meters' });
+  route('/meters/:id/edit', lazy('./pages/meters.js', 'renderMeterForm'), { nav: 'meters' });
+  route('/meters/:id/read', lazy('./pages/meters.js', 'renderReading'), { nav: 'meters' });
   route('/reports', lazy('./pages/reports.js', 'renderReports'), { nav: 'reports' });
   route('/account', lazy('./pages/account.js', 'renderAccount'), { nav: 'account' });
   route('/account/drafts', lazy('./pages/drafts.js', 'renderDrafts'), { nav: 'account' });
@@ -181,10 +196,10 @@ function registerRoutes() {
   route('/admin/backup', lazy('./pages/admin.js', 'renderBackup'), { nav: 'account' });
   route('/admin/audit', lazy('./pages/admin.js', 'renderAudit'), { nav: 'account' });
   route('/admin/sample', lazy('./pages/admin.js', 'renderSample'), { nav: 'account' });
-  // Link tem QR M&E mở trong app (vd quét bằng Camera rồi chọn mở bằng Checksheet)
+  // Link tem QR M&E (máy) hoặc tem đồng hồ Checksheet mở trong app (vd quét bằng Camera rồi chọn mở bằng Checksheet)
   route('/r/:key', async (view, ctx) => {
     const r = await resolveScan(parseScan(ctx.params.key, true));
-    if (r.qr_state === 'OK') { await openMachine(r.machine_id, { replace: true }); return; }
+    if (r.qr_state === 'OK' || (r.qr_state === 'INACTIVE' && r.meter_id)) { await openResolved(r, { replace: true }); return; }
     navigate('/', { replace: true });
     await openResolved(r);
   }, { nav: '' });
@@ -233,7 +248,7 @@ window.addEventListener('resize', () => {
 
 // Màn xem (Hôm nay, Bảng tháng, Chờ xử lý, máy) vẽ lại sau khi tự gửi nháp xong.
 // Không vẽ lại màn nhập (kiểm tra, sửa mẫu), khi đang mở hộp thoại hoặc đang gõ.
-const VIEW_PAGE = /^\/(today|history|month|pending|machines|m\/[^/]+|account(\/drafts)?)?$/;
+const VIEW_PAGE = /^\/(today|history|month|pending|machines|m\/[^/]+|meters(\/(?!new$|print$)[^/]+)?|account(\/drafts)?)?$/;
 export function refreshAfterSend(r) {
   if (!app.shell) return;
   const path = currentPath();

@@ -18,6 +18,7 @@ const SIDE = [
   { key: 'month', label: 'nav.month', icon: 'calendar', path: '/month', lvl: 1 },
   { key: 'pending', label: 'nav.pending', icon: 'alert', path: '/pending', lvl: 3 },
   { key: 'machines', label: 'nav.machines', icon: 'equipment', path: '/machines', lvl: 1 },
+  { key: 'meters', label: 'nav.meters', icon: 'utilities', path: '/meters', lvl: 1 },
   { key: 'templates', label: 'nav.templates', icon: 'checklist', path: '/templates', lvl: 3 },
   { key: 'reports', label: 'nav.reports', icon: 'reports', path: '/reports', lvl: 1 },
   { key: 'account', label: 'nav.account', icon: 'user', path: '/account', lvl: 1 }

@@ -19,14 +19,24 @@ function tabOf(o) {
   return 'queued';
 }
 
-function actionLabel(a) { return L['action.' + a] ? bi('action.' + a) : esc(a); }
+/** Nhãn thao tác: ảnh đồng hồ (doc.upload của chỉ số) khác ảnh kiểm tra */
+function actionLabel(a, o) {
+  if (a === 'doc.upload' && o && o.payload && o.payload.entity_type === 'READING') return bi('action.photo_meter');
+  return L['action.' + a] ? bi('action.' + a) : esc(a);
+}
 
-/** "TB-0007 · Máy nén khí 01 · Ca 1 28/10/2026" cho lượt kiểm và ảnh của nó */
+/** "TB-0007 · Máy nén khí 01 · Ca 1 28/10/2026" cho lượt kiểm và ảnh của nó; "DH-0001 · Điện tổng · 12 345 kWh · 05/12/2026 07:30" cho chỉ số */
 async function describer() {
-  const asg = await mapOf('ASSIGNMENT'), macs = await mapOf('MACHINE');
+  const asg = await mapOf('ASSIGNMENT'), macs = await mapOf('MACHINE'), mts = await mapOf('METER');
   const all = await queueItems();
   const runs = new Map(all.filter((o) => o.action === 'check.submit').map((o) => [o.entity_id, o.payload]));
+  const reads = new Map(all.filter((o) => o.action === 'reading.create').map((o) => [o.entity_id, o.payload]));
   return (o) => {
+    const rd = o.action === 'reading.create' ? o.payload : (o.payload && o.payload.entity_type === 'READING' ? reads.get(o.parent_id) : null);
+    if (rd) {
+      const m = mts.get(rd.meter_id);
+      return `${m ? esc(m.meter_code) + ' · ' + esc(nameText(m)) + ' · ' : ''}${esc(fmtNumber(rd.cumulative_value))}${m ? ' ' + esc(m.unit || '') : ''} · ${esc(fmtDateTime(rd.measured_at))}`;
+    }
     const p = o.action === 'check.submit' ? o.payload : runs.get(o.parent_id);
     if (!p) return '';
     const a = asg.get(p.assignment_id);
@@ -65,7 +75,7 @@ export async function renderDrafts(view, { shell }) {
       const n = photoCount(o);
       const left = curTab === 'old' ? Math.max(0, 30 - (daysBetween((o.rejected_at || o.local_created_at || '').slice(0, 10), today()) || 0)) : null;
       return `<div class="card rec-card" data-op="${esc(o.operation_id)}">
-        <div class="rec-top"><strong>${actionLabel(o.action)}</strong>${badge('op_state.' + (o.blocked && o.state === 'QUEUED' ? 'BLOCKED' : (o.state === 'SENDING' ? 'SENDING' : o.state)))}</div>
+        <div class="rec-top"><strong>${actionLabel(o.action, o)}</strong>${badge('op_state.' + (o.blocked && o.state === 'QUEUED' ? 'BLOCKED' : (o.state === 'SENDING' ? 'SENDING' : o.state)))}</div>
         <div class="small">${desc(o)}</div>
         <div class="muted small">${bi('draft.created')}: ${esc(fmtDateTime(o.local_created_at))}</div>
         ${o.blocked && o.state === 'QUEUED' ? `<div class="muted small">${bi('draft.blocked_hint')}</div>` : ''}
@@ -79,7 +89,7 @@ export async function renderDrafts(view, { shell }) {
         </div></div>`;
     }).join('') || `<div class="card empty-state"><p class="muted">${bi('draft.empty')}</p></div>`}</div>
     ${sent.length ? `<h2 class="sent-title">${bi('draft.recent_sent')}</h2><div class="cards" id="dr-sent">${sent.map((o) => `<div class="card rec-card" data-done="${esc(o.operation_id)}">
-        <div class="rec-top"><strong>${actionLabel(o.action)}</strong>${badge('op_state.COMMITTED')}</div>
+        <div class="rec-top"><strong>${actionLabel(o.action, o)}</strong>${badge('op_state.COMMITTED')}</div>
         <div class="muted small">${bi('draft.created')}: ${esc(fmtDateTime(o.local_created_at))} · ${bi('draft.sent_at')}: ${esc(fmtDateTime(o.committed_at))}</div>
         ${o.photo_n ? `<div class="muted small">${bi('draft.photos', { N: o.photo_n })}${o.size_kb ? ` · ${bi('draft.size')}: ${fmtNumber(o.size_kb)} KB` : ''}</div>` : ''}
       </div>`).join('')}</div>` : ''}`;
@@ -104,7 +114,7 @@ export async function renderConflict(view, { shell, params }) {
   const op = (await queueItems()).find((o) => o.operation_id === params.op);
   if (!op || op.state !== 'CONFLICT') { view.innerHTML = `<div class="card">${bi('err.not_found')}</div>`; return; }
   const desc = await describer();
-  view.innerHTML = `<div class="card"><p><strong>${actionLabel(op.action)}</strong> · ${esc(fmtDateTime(op.local_created_at))}</p><p class="small">${desc(op)}</p>
+  view.innerHTML = `<div class="card"><p><strong>${actionLabel(op.action, op)}</strong> · ${esc(fmtDateTime(op.local_created_at))}</p><p class="small">${desc(op)}</p>
     <p class="muted small">${bi('conflict.help_run')}</p>
     <div class="row"><button type="button" class="btn small" id="cf-backup">${bi('btn.export_backup')}</button>
     <button type="button" class="btn small" id="cf-server">${bi('btn.use_server')}</button>

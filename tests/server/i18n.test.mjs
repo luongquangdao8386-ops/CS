@@ -11,7 +11,7 @@ const files = [];
 for (const dir of ['js', 'js/pages']) for (const f of fs.readdirSync(path.join(ROOT, dir))) if (f.endsWith('.js') && f !== 'dict.js') files.push(path.join(ROOT, dir, f));
 const actions = new Set([...fs.readFileSync(path.join(ROOT, 'server', 'src', '07_perm.js'), 'utf8').matchAll(/'([a-z]+\.[a-zA-Z.]+)\|/g)].map((m) => m[1]));
 // Chuỗi có dấu chấm nhưng không phải nhãn (tên tệp trong gói xlsx, tiền tố ghép khóa)
-const NOT_LABEL = new Set(['drawing_me1.xml', 'label.check', 'mac.only_', 'shift.name']);
+const NOT_LABEL = new Set(['drawing_me1.xml', 'label.check', 'mac.only_', 'shift.name', 'ut.show_', 'ut.periods_']);
 
 test('khóa nhãn viết thẳng trong mã đều có trong từ điển', () => {
   const missing = new Set();
@@ -48,8 +48,18 @@ test('họ khóa ghép động đủ thành viên', () => {
     'user_status.': ['ACTIVE', 'DISABLED', 'MUST_CHANGE_PIN'],
     'backup_status.': ['VERIFIED', 'INCONSISTENT', 'FAILED', 'RUNNING'],
     'mac.only_': ['assigned', 'unassigned', 'all', 'inactive'],
-    'audit_grp.': ['check', 'abnormal', 'missed', 'day', 'template', 'library', 'assignment', 'machine', 'user', 'settings', 'me', 'report', 'backup'],
-    'action.': ['check.submit', 'doc.upload']
+    'audit_grp.': ['check', 'abnormal', 'missed', 'day', 'template', 'library', 'assignment', 'machine', 'meter', 'reading', 'user', 'settings', 'me', 'report', 'backup'],
+    'action.': ['check.submit', 'doc.upload', 'reading.create', 'photo_meter'],
+    // Điện nước (d1.8)
+    'utility_type.': ['ELECTRICITY', 'WATER'],
+    'meter_kind.': ['ELECTRICITY', 'WATER'],
+    'utility_status.': ['OK', 'MISSING_READING', 'BASELINE', 'NEEDS_REVIEW', 'OPEN_PERIOD', 'NO_READING'],
+    'missing_side.': ['OPENING', 'CLOSING', 'BOTH'],
+    'reading_status.': ['VALID', 'NEEDS_REVIEW', 'VOID'],
+    'reading_kind.': ['REGULAR', 'SEGMENT_OPENING', 'SEGMENT_CLOSING'],
+    'ut_due.': ['FIRST', 'DUE', 'DONE', 'MISSED', 'IDLE'],
+    'ut.show_': ['active', 'due', 'inactive', 'all'],
+    'ut.periods_': ['DAY', 'WEEK', 'MONTH']
   };
   // Dòng kiểm tra sức khỏe máy chủ (24_system.js add('khóa', …))
   fam['health.'] = [...fs.readFileSync(path.join(ROOT, 'server', 'src', '24_system.js'), 'utf8').matchAll(/\badd\('([a-z_0-9]+)'/g)].map((m) => m[1]);

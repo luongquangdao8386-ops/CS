@@ -5,6 +5,7 @@ import { isWide } from '../shell.js';
 import { dueList, roleLevel, today, currentShift, nowMs, shifts, openAbnormals, missedPeriods, unconfirmedDays, users, userName } from '../data.js';
 import { periodSpan } from '../judge.js';
 import { scanAndOpen } from '../app.js';
+import { meterDueList, needsRead } from '../meters.js';
 
 let filter = 'todo';
 
@@ -69,6 +70,12 @@ export async function renderToday(view, { shell }) {
   };
   if (!pick[filter]) filter = 'todo';
   const shown = (filter === 'all' ? list : due).filter(pick[filter]);
+  // Đọc đồng hồ điện nước đến hạn (người kiểm trở lên): cần đọc vào "Chưa kiểm", đã đọc vào "Đã kiểm"
+  const mAll = lvl >= 2 ? await meterDueList() : [];
+  const mPick = { todo: (x) => needsRead(x.due), fail: () => false, done: (x) => x.due.state === 'DONE', all: () => true };
+  const mShown = mAll.filter(mPick[filter]);
+  const mDue = mAll.filter((x) => needsRead(x.due)).length;
+  const mDone = mAll.filter((x) => x.due.state === 'DONE').length;
   // Nhóm theo khu vực
   const groups = new Map();
   for (const d of shown) {
@@ -85,7 +92,13 @@ export async function renderToday(view, { shell }) {
       <div class="due-name">${esc(nameText(d.mac))}</div>
       <div class="muted small">${esc(nameText(d.tpl))} · ${freqText(d.tpl, d.items)}${sub}</div></div>${ICON.chevron}</a>`;
   };
-  const chips = [['todo', 'home.f_todo', n.todo], ['fail', 'home.f_fail', n.fail], ['done', 'home.f_done', n.done], ['all', 'home.f_all', list.length]];
+  const chips = [['todo', 'home.f_todo', n.todo + mDue], ['fail', 'home.f_fail', n.fail], ['done', 'home.f_done', n.done + mDone], ['all', 'home.f_all', list.length + mAll.length]];
+  const { icoOf, dueBadge, dueHint } = mAll.length ? await import('./meters.js') : {};
+  const mItem = (x) => `<a class="due-item ut-due st-${x.due.state.toLowerCase()}" href="#/meters/${encodeURIComponent(x.m.meter_id)}${needsRead(x.due) ? '/read' : ''}">
+      ${icoOf(x.m.utility_type)}<div class="due-main"><div class="due-top"><span class="code">${esc(x.m.meter_code)}</span>${dueBadge(x.m, x.due)}</div>
+      <div class="due-name">${esc(nameText(x.m))}</div>
+      <div class="muted small">${bi('freq_each.' + (x.m.read_freq || 'DAY'))}${dueHint(x.m, x.due) ? ' · ' + dueHint(x.m, x.due) : ''}</div></div>${ICON.chevron}</a>`;
+  const meterHtml = mShown.length ? `<div class="area-head ut-today-head"><h3><a href="#/meters">${ICON.utilities}${bi('ut.today_title')}</a></h3>${mDue ? `<span class="muted small">${bi('ut.due_n', { N: mDue })}</span>` : ''}</div><div class="due-list">${mShown.map(mItem).join('')}</div>` : '';
   const shiftCard = `<section class="card shift-card">
       <div class="shift-head"><h2>${cs.def ? `${bi('shift.name' + cs.shift)} <span class="muted">${esc(cs.def.start)} – ${esc(cs.def.end)}</span>` : bi('home.no_shift')}</h2>
         ${span ? `<span class="muted small">${esc(leftText(span.end - nowMs()))}</span>` : ''}</div>
@@ -96,6 +109,7 @@ export async function renderToday(view, { shell }) {
           <div class="kc red"><strong>${n.fail}</strong><span>${bi('home.c_fail')}</span></div>
           <div class="kc amber"><strong>${n.warn}</strong><span>${bi('home.c_warn')}</span></div>
         </div></div>
+      ${mDue ? `<a class="ut-shift-line small" href="#/meters">${ICON.utilities}<span>${bi('ut.today_due', { N: mDue })}</span></a>` : ''}
     </section>`;
   const pendCard = pend && (pend.abn || pend.missed || pend.days) ? `<a class="card pend-card" href="#/pending">
       <div class="pend-title">${ICON.alert}<strong>${bi('home.pending_me')}</strong>${ICON.chevron}</div>
@@ -105,8 +119,9 @@ export async function renderToday(view, { shell }) {
       const left = g.items.filter((d) => d.period && ['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length;
       return `<div class="area-head"><h3>${g.area ? esc(nameText(g.area)) : bi('home.no_area')}</h3>${left ? `<span class="muted small">${bi('home.left_n', { N: left })}</span>` : ''}</div>
         <div class="due-list">${g.items.map(item).join('')}</div>`;
-    }).join('') || `<div class="card empty-state"><p class="muted">${bi(list.length ? (filter === 'todo' ? 'home.all_done' : 'home.none_filter') : (lvl >= 3 ? 'home.no_assign_c3' : 'home.no_assign'))}</p>
-      ${!list.length && lvl >= 3 ? `<a class="btn small primary" href="#/machines">${bi('nav.machines')}</a>` : ''}</div>`}
+    }).join('') || (meterHtml ? '' : `<div class="card empty-state"><p class="muted">${bi(list.length ? (filter === 'todo' ? 'home.all_done' : 'home.none_filter') : (lvl >= 3 ? 'home.no_assign_c3' : 'home.no_assign'))}</p>
+      ${!list.length && lvl >= 3 ? `<a class="btn small primary" href="#/machines">${bi('nav.machines')}</a>` : ''}</div>`)}
+    ${meterHtml}
     ${off.length && filter !== 'all' ? `<p class="muted small">${bi('home.off_shift_n', { N: off.length })}</p>` : ''}`;
   const scanBtn = `<button type="button" class="scan-big" id="h-scan">${ICON.scan}<span>${bi('home.scan')}</span></button>`;
   view.innerHTML = isWide()

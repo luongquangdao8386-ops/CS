@@ -1,4 +1,4 @@
-// Quét QR bằng camera (jsQR khi không có BarcodeDetector, như M&E) hoặc nhập mã máy
+// Quét QR bằng camera (jsQR khi không có BarcodeDetector, như M&E) hoặc nhập mã máy / mã đồng hồ
 import { bi, biText, esc } from './core.js';
 import { getRecords } from './sync.js';
 import { h, $, ICON } from './ui.js';
@@ -11,7 +11,8 @@ export function normalizeKey(s) {
 
 /**
  * Phân loại chuỗi quét/nhập. Tem QR M&E đang dán trên máy: link …/ME/#/r/<mã> (hoặc /ME-thu/) — Checksheet đọc mã QR đó.
- * Nhập tay: mã QR 20 ký tự hoặc mã thiết bị (TB-0007).
+ * Tem đồng hồ điện nước in từ Checksheet (d1.8): link …/CS/#/r/<mã> cùng dạng.
+ * Nhập tay: mã QR 20 ký tự, mã thiết bị (TB-0007) hoặc mã đồng hồ (DH-0001).
  */
 export function parseScan(raw, manual = false) {
   const s = String(raw || '').trim();
@@ -27,17 +28,22 @@ export function parseScan(raw, manual = false) {
   return { kind: 'foreign', raw: s };
 }
 
-/** Tìm máy trong dữ liệu đã tải trên máy (dùng được khi mất mạng) */
+/** Tìm máy (tem M&E) hoặc đồng hồ điện nước (tem Checksheet) trong dữ liệu đã tải trên máy (dùng được khi mất mạng) */
 export async function resolveScan(p) {
   if (p.kind === 'foreign') return { qr_state: 'FOREIGN', raw: p.raw };
   const list = await getRecords('MACHINE');
   const hit = list.find((x) => (p.kind === 'qr' ? x.qr_key === p.key : x.machine_code === p.code));
-  if (!hit) return { qr_state: 'UNAVAILABLE' };
-  if (!hit.active) return { qr_state: 'INACTIVE', machine_id: hit.machine_id };
-  return { qr_state: 'OK', machine_id: hit.machine_id, code: hit.machine_code };
+  if (hit) {
+    if (!hit.active) return { qr_state: 'INACTIVE', machine_id: hit.machine_id };
+    return { qr_state: 'OK', machine_id: hit.machine_id, code: hit.machine_code };
+  }
+  const mt = (await getRecords('METER')).find((x) => !x.archived_at && (p.kind === 'qr' ? x.qr_key === p.key : x.meter_code === p.code));
+  if (!mt) return { qr_state: 'UNAVAILABLE' };
+  return { qr_state: mt.active === false ? 'INACTIVE' : 'OK', meter_id: mt.meter_id, code: mt.meter_code };
 }
 
-export function qrStateText(st) {
+export function qrStateText(st, r = {}) {
+  if (st === 'INACTIVE' && r.meter_id) return 'ut.qr_inactive';
   return { FOREIGN: 'qr_foreign', UNAVAILABLE: 'qr_unavailable', INACTIVE: 'qr_inactive' }[st];
 }
 
@@ -51,7 +57,7 @@ export function openScanner({ onResult, onClose }) {
       <h2>${bi('scan')}</h2></div>
     <div class="scanner-view"><video id="sc-video" playsinline muted autoplay></video><div class="scanner-frame" aria-hidden="true"></div></div>
     <p class="scanner-status" id="sc-status">${bi('scan_hint')}</p>
-    <form class="scanner-manual" id="sc-form"><input id="sc-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-0007" aria-label="${esc(biText('manual_code'))}">
+    <form class="scanner-manual" id="sc-form"><input id="sc-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-0007 / DH-0001" aria-label="${esc(biText('manual_code'))}">
       <button type="submit" class="btn primary small">${bi('manual_code')}</button></form>
   </div>`);
   document.body.appendChild(el);

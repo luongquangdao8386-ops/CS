@@ -1320,3 +1320,66 @@ a.day { display: block; text-decoration: none; color: inherit; }
 .purge-row.purge-hist { border-left: 3px solid var(--red); }
 .purge-backup { margin-top: 12px; }
 .purge-backup p { margin: 4px 0; }
+
+/* ---- Điện nước (d1.8): đồng hồ, nhập chỉ số ---- */
+.tile .t-amber-text { color: var(--amber); font-weight: 700; }
+.ut-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; vertical-align: middle; }
+.ut-ico svg { width: 22px; height: 22px; }
+.ut-ico.tone-elec { background: #FDEBE1; color: #eb6834; }
+.ut-ico.tone-water { background: #E3EEFA; color: #2a78d6; }
+.ut-ico.tone-elec svg { fill: #eb6834; stroke: #eb6834; }
+.ut-ico.tone-water svg { fill: #2a78d6; stroke: #2a78d6; }
+.tbl .ut-ico, .seg .ut-ico { width: 24px; height: 24px; border-radius: 6px; margin-right: 4px; }
+.tbl .ut-ico svg, .seg .ut-ico svg { width: 16px; height: 16px; }
+.seg .ut-ico { display: inline-flex; }
+.ut-types .seg { flex: 0 1 auto; min-width: 72px; }
+.ut-page .toolbar .sel { flex: 1 1 150px; }
+.ut-page .tools { gap: 8px; }
+.meter-card { padding: 0; overflow: hidden; border-left: 4px solid var(--line); }
+.meter-card.st-due, .meter-card.st-first { border-left-color: var(--amber); }
+.meter-card.st-done { border-left-color: var(--green); }
+.meter-card.st-missed { border-left-color: var(--red); }
+.meter-card.st-off { opacity: 0.75; }
+.mc-main { display: flex; gap: 10px; align-items: flex-start; padding: 12px; text-decoration: none; color: var(--text); }
+a.mc-main:active { background: #EEF2F6; }
+.mc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--bg); }
+.mc-foot .btn { flex: none; }
+#ml-list > .meter-card { margin-bottom: 8px; }
+.ut-head .mac-name { margin: 2px 0; font-size: 1.0625rem; }
+.ut-head .row { margin-top: 10px; }
+.ut-hint { margin: 8px 0 0; color: var(--graphite); }
+.ut-reads { list-style: none; margin: 0; padding: 0; }
+.ut-reads li { padding: 8px 0; border-bottom: 1px solid var(--bg); }
+.ut-reads li.void .ut-read-top strong { text-decoration: line-through; color: var(--muted); }
+.ut-read-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ut-read-top strong { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.ut-reads .row { margin-top: 6px; gap: 6px; }
+.ut-reads .photos.small { margin: 6px 0 0; gap: 6px; }
+.ut-reads .photos.small img { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; }
+.ut-periods td, .ut-periods th { white-space: nowrap; }
+.ut-read { max-width: 560px; margin: 0 auto; }
+.ut-val-row { display: flex; align-items: center; gap: 8px; }
+.ut-val-row .inp.big { flex: 1; min-width: 0; font-size: 1.75rem; font-weight: 700; min-height: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+.ut-unit { font-weight: 700; color: var(--graphite); min-width: 40px; }
+.ut-prev strong, .ut-use strong { font-variant-numeric: tabular-nums; }
+.ut-use strong { font-size: 1.125rem; color: var(--navy); }
+.ut-photos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.ut-photos .photos { margin: 0; width: 100%; }
+.ut-photos .photos:empty { display: none; }
+.ut-photos .photo, .ut-photos .photo img { width: 110px; }
+.ut-photos .photo img { height: 82px; }
+.ut-form .segs .seg { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ut-due .ut-ico { width: 32px; height: 32px; }
+.ut-due.st-due, .ut-due.st-first { border-left-color: var(--amber); }
+.ut-due.st-missed { border-left-color: var(--red); }
+.ut-today-head h3 a { color: inherit; text-decoration: none; }
+.ut-today-head h3 svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
+.ut-shift-line { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--bg); color: var(--amber); font-weight: 600; text-decoration: none; }
+.ut-shift-line svg { width: 18px; height: 18px; }
+.print-tools .row { margin-top: 8px; gap: 12px; }
+@media print {
+  .print-tools { display: none !important; }
+}
+.ut-table td:last-child .btn { white-space: nowrap; }

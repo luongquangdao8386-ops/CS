@@ -41,7 +41,7 @@ function noteColdStart(ms, timedOut) {
 function rememberTarget() {
   const h = location.hash || '';
   // Cả link tem QR M&E (#/r/<mã>) mở bằng Camera khi chưa đăng nhập: đăng nhập xong vào thẳng máy đó
-  if (/^#\/(m|check|month|r)\//.test(h)) ss.set('pending_route', h);
+  if (/^#\/(m|check|month|r|meters)\//.test(h)) ss.set('pending_route', h);
 }
 function takeTarget() {
   const h = ss.get('pending_route');

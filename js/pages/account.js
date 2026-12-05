@@ -82,6 +82,7 @@ export async function renderAccount(view, { shell }) {
   <section class="card acc-links"><h2>${bi('account.work')}</h2>
     ${lvl >= 3 ? link('nav.pending', '/pending', pend ? `<span class="nav-badge inline">${pend}</span>` : '') : ''}
     ${link('nav.machines', '/machines')}
+    ${link('nav.meters', '/meters')}
     ${lvl >= 3 ? link('nav.templates', '/templates') : ''}
     ${link('nav.reports', '/reports')}
   </section>

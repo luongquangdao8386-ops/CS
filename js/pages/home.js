@@ -9,6 +9,7 @@ import { addDaysIso } from '../judge.js';
 import { navigate } from '../router.js';
 import { stateBadge } from './today.js';
 import { periodLabel } from './check.js';
+import { meterDueList, needsRead } from '../meters.js';
 
 const TODO = ['TODO', 'PARTIAL', 'LOCAL'];
 
@@ -57,19 +58,23 @@ async function gridHtml(due) {
   const from7 = addDaysIso(today(), -6);
   const runs7 = (await recs('RUN')).filter((r) => r.work_date >= from7).length;
   const pend = lvl >= 3 ? (await openAbnormals()).length + (await missedPeriods()).length + (await unconfirmedDays()).length : 0;
+  // Điện nước: ô chỉ hiện khi có đồng hồ ở khu vực mình (Trưởng bộ phận, Quản trị luôn thấy để thêm đồng hồ)
+  const mts = await meterDueList();
+  const mDue = lvl >= 2 ? mts.filter((x) => needsRead(x.due)).length : 0;
   const tiles = [
     { key: 'today', icon: 'checklist', href: '/today', tail: left ? bi('home.left_n', { N: left }) : (due.length ? bi('home.all_done_short') : ''), red: fail ? bi('home.fail_n', { N: fail }) : '' },
     { key: 'month', icon: 'calendar', href: '/month' },
     { key: 'history', icon: 'file', href: '/history', tail: runs7 ? bi('hist.n7', { N: runs7 }) : '' },
     { key: 'pending', icon: 'alert', href: '/pending', lvl: 3, red: pend ? bi('pend.count', { N: pend }) : '', tail: pend ? '' : bi('home.none_pending') },
     { key: 'machines', icon: 'equipment', href: '/machines', tail: macs ? bi('mac.count', { N: macs }) : '' },
+    { key: 'meters', icon: 'utilities', href: '/meters', show: lvl >= 3 || mts.length > 0, amber: mDue ? bi('ut.due_n', { N: mDue }) : '', tail: mDue ? '' : (mts.length ? bi('ut.count', { N: mts.length }) : '') },
     { key: 'templates', icon: 'work', href: '/templates', lvl: 3, tail: tpls ? bi('tpl.count', { N: tpls }) : '' },
     { key: 'library', icon: 'library', href: '/templates/library', lvl: 3, tail: lib ? bi('home.items_n', { N: lib }) : '' },
     { key: 'reports', icon: 'reports', href: '/reports' },
     { key: 'drafts', icon: 'sync', href: '/account/drafts', tail: q ? bi('sync.queued_count', { N: q }) : bi('home.none_drafts') }
-  ].filter((x) => !x.lvl || lvl >= x.lvl);
+  ].filter((x) => (!x.lvl || lvl >= x.lvl) && x.show !== false);
   return `<section class="grid9" aria-label="${esc(biText('menu.title'))}">${tiles.map((x) => {
-    return `<a class="tile" href="#${x.href}">${ICON[x.icon]}<span class="tile-label">${bi('tile.' + x.key)}</span>${x.red ? `<span class="tile-count t-red-text">${x.red}</span>` : ''}${x.tail ? `<span class="tile-count">${x.tail}</span>` : ''}</a>`;
+    return `<a class="tile" href="#${x.href}">${ICON[x.icon]}<span class="tile-label">${bi('tile.' + x.key)}</span>${x.red ? `<span class="tile-count t-red-text">${x.red}</span>` : ''}${x.amber ? `<span class="tile-count t-amber-text">${x.amber}</span>` : ''}${x.tail ? `<span class="tile-count">${x.tail}</span>` : ''}</a>`;
   }).join('')}</section>`;
 }
 
