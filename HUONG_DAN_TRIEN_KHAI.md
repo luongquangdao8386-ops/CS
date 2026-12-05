@@ -455,6 +455,49 @@ Không có máy chủ thử nên **đừng nhập Excel / lập sự kiện th�
 Chưa dán Code.gs mà app đã lên bản mới: thẻ Điện nước ở Báo cáo báo *Không có quyền* — dán Code.gs (bước 2–3) là xong.
 Báo cáo chỉ đọc, không ghi dữ liệu (chỉ cấp số báo cáo khi tải PDF) nên xem thử trên THẬT không sao.
 
+## Phần S — Bản 1.0.0-d1.11: Biểu kiểm tra & bảo dưỡng – Phiên 1 (lịch ngày nghỉ, ký hiệu như biểu, 12 biểu)
+
+Dựng từ 12 biểu Excel năm 2027 (phần **kiểm tra hằng ngày** của 11 thiết bị + **biểu chạy thử hằng tuần máy phát**). Phần **bảo dưỡng
+định kỳ theo Kế hoạch năm** (các mã trên lịch Word) là Phiên 2; **PDF/Excel bảng tháng giống biểu giấy** là Phiên 3.
+
+- **Bộ mẫu mới**: Mẫu checksheet → **Tạo bộ biểu kiểm tra & bảo dưỡng** → chọn (mặc định cả 12) → PIN. Mã mẫu `KB-01` … `KB-12`:
+  01 máy nén khí · 02 máy sấy hấp thụ · 03 máy sấy lạnh · 04 bình tích khí · 05 chiller · 06 tháp giải nhiệt, bơm nước chiller ·
+  07 máy hút ẩm · 08 máy phát (hằng ngày) · **09 máy phát chạy thử hằng tuần (theo tuần, có số đo điện áp, tần số, áp nhớt…)** ·
+  10 xử lý khí thải · 11 thang máy · 12 tủ điện hạ thế, tụ bù.
+  Tạo xong **chưa gán máy** → mở từng mẫu → **Gán máy**.
+- **Ghi ký hiệu như biểu**: mỗi mục có 6 nút to **✓ Đạt · ✗ Không đạt · △ Đã điều chỉnh, sửa · ○ Đã vệ sinh · ● Đã thay linh kiện ·
+  B Máy dừng** (biểu chạy thử máy phát: **MĐ** = đã chạy khi mất điện ≥ 15 phút thay cho B). ✗ bắt ghi chú (giá trị đo / hiện tượng) và
+  báo Trưởng bộ phận như Không đạt; △ tính *Cần chú ý*; ○ ● B tính Đạt. Bảng tháng và PDF in đúng ký hiệu trong ô.
+- **Điền nhanh**: nút **Tất cả ✓** (điền ✓ cho mục còn trống) và **Máy dừng (B)** (điền B cho mục còn trống) — mục đã chọn không bị đè;
+  mục khác chạm để đổi. Số đo vẫn nhập tay.
+- **Cách kiểm tra và xử lý khi không đạt** lấy từ trang *HD kiểm tra* của từng biểu: chạm **Cách kiểm** dưới mục để mở. Phần tiếng Trung
+  chỉ có chữ phương pháp (目视, 看屏…) ở các biểu mà trang hướng dẫn gốc chỉ viết tiếng Việt — sửa ở Sửa mẫu nếu cần.
+  Đã bỏ mật khẩu màn hình máy có trong hướng dẫn gốc của chiller.
+- **Lịch ngày nghỉ** (Tài khoản → Quản trị → **Lịch ngày nghỉ**): nghỉ hằng tuần (mặc định **Chủ nhật**) + ngày lễ, nghỉ Tết theo năm.
+  Sẵn năm 2027: lễ 01/01, 16/04 (Giỗ Tổ), 30/04, 01/05, 02/09, 03/09, 24/11 và **Tết 01/02 – 14/02**. Chạm ngày trên lịch 12 tháng để
+  đánh *Nghỉ lễ* / *Nghỉ Tết* / *Bỏ đánh dấu*, hoặc chọn khoảng ngày → **Đánh cả khoảng**; lưu cần PIN. **Sang năm nhớ đánh lịch năm mới.**
+- **Mẫu "Nghỉ theo lịch công ty"** (ô mới ở Sửa mẫu, chỉ mẫu theo ca/ngày; 11 biểu KB đã bật sẵn): ngày nghỉ **không phải kiểm, không báo
+  bỏ sót**, Kiểm tra hôm nay ghi *1 phiếu hôm nay nghỉ*, lịch tuần trang chủ có thẻ xám *Nghỉ/Lễ/Tết*, bảng tháng và PDF **ô xám**.
+  Máy vẫn chạy ngày nghỉ thì vẫn kiểm và lưu như thường (màn kiểm báo *Hôm nay là ngày nghỉ*). Mẫu cũ không bật ô này vẫn kiểm mọi ngày.
+- **Sửa mẫu**: lựa chọn có ô **Ký hiệu** (tối đa 3 ký tự) — mẫu khác cũng dùng được ký hiệu; ô *Cách kiểm* thành ô nhiều dòng (600 ký tự).
+
+### Cập nhật (chỉ máy chủ THẬT; CẦN chạy `migrateSchema` — thêm cột, schema 1.3.0)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT`: dán toàn bộ `Code.gs` mới → **Lưu**.
+3. Ô chọn hàm (cạnh nút Chạy) → **`migrateSchema`** → **Chạy**. Nhật ký phải có:
+   `migrateSchema xong. Thêm: Templates(off_days,plan_json); TemplateItems(cycle). schema_version=1.3.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: phiên bản máy chủ `1.0.0-d1.11`, *Phiên bản schema* = `1.3.0`, **Đạt**;
+   bảng cài đặt có *Ngày nghỉ hằng tuần* = `7` và *Ngày lễ, nghỉ Tết* = `21 ngày`.
+6. Nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.11` lên `main` → mở app → **Tải lại bản mới**.
+7. Quản trị → **Lịch ngày nghỉ**: soát lại lễ, Tết 2027 của công ty (sửa nếu công ty nghỉ khác) → Lưu.
+8. Mẫu checksheet → **Tạo bộ biểu kiểm tra & bảo dưỡng** → PIN → mở từng mẫu KB → **Gán máy** (máy bên M&E đã có tem QR thì quét là
+   ra biểu). Mẫu hằng ngày cũ (HN-xx) của cùng máy: ngừng dùng nếu thay bằng biểu KB, tránh kiểm hai lần.
+
+Quên bước 3: tạo bộ biểu báo *Máy chủ chưa chạy migrateSchema 1.3.0*, ô "Nghỉ theo lịch" báo *Máy chủ chưa chạy migrateSchema*; mẫu và
+lượt kiểm khác vẫn chạy — chạy bước 3 là xong (chạy lại nhiều lần không sao).
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.
