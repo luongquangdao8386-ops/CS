@@ -5,7 +5,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.9';
+var SERVER_VERSION = '1.0.0-d1.10';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.2.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents
 var TZ = 'Asia/Ho_Chi_Minh';
@@ -72,7 +72,11 @@ var SETTINGS_DEFAULTS = [
   // Điện nước (d1.7, chuyển từ M&E). Hiện ở màn Cấu hình từ d1.8 (app có màn đồng hồ, nhập chỉ số — Phiên 2)
   ['meter_boundary_window_hours', 'INT', 24, true, 1, 'Cửa sổ chốt chỉ số theo kỳ (giờ, tính từ 00:00)', '抄表周期结算时间窗（小时，自00:00起）'],
   ['reading_self_edit_hours', 'INT', 24, true, 1, 'Thời gian người đọc tự sửa chỉ số của mình (giờ)', '抄表人修改本人读数时限（小时）'],
-  ['meter_sync_days', 'INT', 45, true, 1, 'Số ngày chỉ số đồng hồ giữ trên máy', '本机保留仪表读数天数']
+  ['meter_sync_days', 'INT', 45, true, 1, 'Số ngày chỉ số đồng hồ giữ trên máy', '本机保留仪表读数天数'],
+  // Báo cáo tháng điện nước (d1.10, Phiên 4): mã biểu ISO in trên PDF/Excel; ngưỡng chênh lệch tổng – nhánh chung theo loại (%)
+  ['utility_form_code', 'STRING', 'BM-CĐ-08-01', true, 1, 'Mã biểu mẫu ISO của báo cáo điện nước', '水电报表ISO表单编号'],
+  ['meter_loss_tol_elec', 'NUMBER', 3, true, 1, 'Ngưỡng chênh lệch đồng hồ tổng – nhánh: điện (%)', '总表与分表差异允许范围：电（%）'],
+  ['meter_loss_tol_water', 'NUMBER', 5, true, 1, 'Ngưỡng chênh lệch đồng hồ tổng – nhánh: nước (%)', '总表与分表差异允许范围：水（%）']
 ];
 
 /** Khóa SystemState ban đầu. Bộ đếm `code_seq.*`, `table_rev.*` thêm khi dùng. */

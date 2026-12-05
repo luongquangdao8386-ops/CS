@@ -76,7 +76,8 @@ var SETTINGS_BOUNDS_ = {
   sync_page_size: [100, 2000], doc_max_bytes: [1048576, 52428800], doc_mobile_upload_max_bytes: [1048576, 52428800],
   photo_max_edge_px: [640, 4096], photo_jpeg_quality: [0.5, 0.95], photo_thumb_edge_px: [120, 1024], backup_hour: [0, 23], backup_keep_count: [2, 52],
   runs_sync_days: [7, 120], missed_lookback_days: [1, 31], check_backdate_days: [0, 31],
-  meter_boundary_window_hours: [1, 24], reading_self_edit_hours: [1, 168], meter_sync_days: [7, 120]
+  meter_boundary_window_hours: [1, 24], reading_self_edit_hours: [1, 168], meter_sync_days: [7, 120],
+  meter_loss_tol_elec: [0, 50], meter_loss_tol_water: [0, 50]
 };
 var SETTINGS_ENUMS_ = {
   backup_weekday: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
@@ -118,6 +119,7 @@ function parseSettingInput_(def, v) {
   var s = trimStr_(v);
   if (key === 'app_base_url' && s && !/^https:\/\/[^\s]+\/$/.test(s)) throw bad();
   if (key === 'min_client_version' && !/^\d+\.\d+\.\d+$/.test(s)) throw bad();
+  if (key === 'utility_form_code' && s.length > 40) throw bad();
   if (s.length > 500) throw bad();
   return s;
 }

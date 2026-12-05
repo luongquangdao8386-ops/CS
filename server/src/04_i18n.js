@@ -58,6 +58,7 @@ var SUB_MSG = {
   SHIFTS_REQUIRED: ['Kiểm theo ca: chọn ít nhất một ca', '按班点检：至少选择一个班次'],
   ISO_ALL_EXIST: ['Các mẫu đã chọn đều đã được tạo', '所选模板均已创建'],
   ISO_NOTHING_TO_UPDATE: ['Các mẫu đã chọn không còn tiêu chuẩn đề xuất nào để điền', '所选模板没有可填写的建议标准'],
+  NO_DATA: ['Không có đồng hồ nào có số liệu trong tháng và bộ lọc này', '该月份及筛选条件下没有任何有数据的计量表'],
   MIGRATE_REQUIRED: ['Máy chủ chưa chạy migrateSchema (thiếu sheet/cột mới)', '服务器尚未运行migrateSchema（缺少新的工作表/列）'],
   FORM_CODE_LONG: ['Mã biểu mẫu tối đa 40 ký tự', '表单编号最多40个字符'],
   PURGE_OWNER_ONLY: ['Mẫu đã có lượt kiểm: chỉ chủ hệ thống xóa hẳn được', '模板已有点检记录：只有系统所有者可以彻底删除'],

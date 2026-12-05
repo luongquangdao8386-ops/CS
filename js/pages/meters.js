@@ -105,8 +105,9 @@ export async function renderMeters(view, ctx) {
         <select class="inp sel" id="ml-area" aria-label="${esc(biText('rpt.area'))}"><option value="">${esc(biText('mac.all_areas'))}</option>${usedAreas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === ML.area ? ' selected' : ''}>${esc(nameText(a))}</option>`).join('')}</select>
         <select class="inp sel" id="ml-show">${['active', 'due', 'inactive', 'all'].map((k) => `<option value="${k}"${ML.show === k ? ' selected' : ''}>${esc(biText('ut.show_' + k))}</option>`).join('')}</select>
       </div>
-      ${c3 || wide ? `<div class="row tools">
+      ${c3 || wide || mine.length ? `<div class="row tools">
         ${c3 && wide ? `<a class="btn small primary${online() ? '' : ' dim'}" href="#/meters/new" id="ml-new">${ICON.plus}<span>${bi('ut.meter_new')}</span></a>` : ''}
+        ${mine.length ? `<a class="btn small${online() ? '' : ' dim'}" href="#/reports/utilities?t=${encodeURIComponent(ML.type)}&a=${encodeURIComponent(ML.area)}&m=" id="ml-report">${ICON.reports}<span>${bi('mr.btn')}</span></a>` : ''}
         ${c3 && printIds.length ? `<a class="btn small" href="#/meters/print?ids=${printIds.join(',')}" id="ml-print">${ICON.print}<span>${bi('ut.print_n', { N: printIds.length })}</span></a>` : ''}
         ${canX ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/excel" id="ml-excel">${ICON.excel}<span>${bi('ut.x.btn')}</span></a>` : ''}
       </div>` : ''}
@@ -301,6 +302,7 @@ export async function renderMeter(view, ctx) {
         ${c3 ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/${encodeURIComponent(m.meter_id)}/edit" id="mt-edit">${ICON.edit}<span>${bi('btn.edit')}</span></a>` : ''}
         ${m.qr_key ? `<button type="button" class="btn small" id="mt-qr">${ICON.qr}<span>${bi('ut.qr')}</span></button>` : ''}
         ${canEvent ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/${encodeURIComponent(m.meter_id)}/event" id="mt-event">${ICON.sync}<span>${bi('ut.event_btn')}</span></a>` : ''}
+        <a class="btn small${online() ? '' : ' dim'}" href="#/reports/utilities?t=${encodeURIComponent(m.utility_type)}&a=${kids.length ? '' : encodeURIComponent(m.area_id || '')}&m=${kids.length ? encodeURIComponent(m.meter_id) : ''}" id="mt-report">${ICON.reports}<span>${bi('mr.btn')}</span></a>
       </div>
     </section>
     ${pend ? pendingEventHtml(pend, m, pendRole) : ''}

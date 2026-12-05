@@ -18,7 +18,7 @@ function lab_(key, vars) {
 
 var REPORT_LOGO_MAX_BYTES_ = 1048576;
 var PDF_C_ = {
-  navy: '#17324F', ink: '#1F2933', muted: '#5B6875', line: '#C9D3DF', head: '#E6ECF3', zebra: '#F7F9FC', tile: '#F1F5F9', white: '#FFFFFF',
+  navy: '#17324F', ink: '#1F2933', muted: '#5B6875', line: '#C9D3DF', head: '#E6ECF3', zebra: '#F7F9FC', tile: '#F1F5F9', white: '#FFFFFF', grid: '#AFBCCC',
   good: '#1E7B4A', bad: '#B42318', bar: '#2A78D6', elec: '#EB6834', water: '#2A78D6', elecLight: '#F6C1AA', waterLight: '#AFCBEF'
 };
 var PDF_STYLE_BUDGET_MS_ = 12000;

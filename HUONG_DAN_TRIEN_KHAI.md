@@ -424,6 +424,37 @@ báo *Máy chủ chưa chạy migrateSchema* — chạy bước 3 là xong (ch�
 Không có máy chủ thử nên **đừng nhập Excel / lập sự kiện thử** trên đồng hồ thật: sự kiện đã duyệt không hoàn tác; chỉ số nhập nhầm chỉ
 *Hủy* được (Sửa nhiều chỉ số → Hủy).
 
+## Phần R — Bản 1.0.0-d1.10: Điện nước Phiên 4 — báo cáo tháng điện nước
+
+- **Mở báo cáo**: menu **Báo cáo** → thẻ **Điện nước** (cạnh thẻ *Thiết bị*); hoặc Điện nước → nút **Báo cáo**; hoặc trang một đồng hồ
+  → **Báo cáo** (đồng hồ tổng thì mở thẳng báo cáo lọc đồng hồ đó). Mọi cấp xem được (chỉ đồng hồ khu vực mình); **cần mạng** (máy chủ tính).
+- **Bộ lọc**: tháng (‹ ›), loại (*Điện và nước* / Điện / Nước), khu vực (khi phụ trách nhiều khu vực), **đồng hồ tổng** (xem đồng hồ đó +
+  các nhánh, thêm *Phân bổ theo nhánh* và *Cân bằng theo ngày*).
+- **Mỗi loại một trang A4** (như bản in): logo công ty, tiêu đề Việt · 中文, **mã biểu mẫu BM-CĐ-08-01**, ô tóm tắt (tiêu thụ tháng, trung bình
+  ngày, ngày cao nhất, số ngày đủ số, tháng trước, thất thoát), **biểu đồ theo ngày** (điện cam, nước xanh; cột rỗng = thiếu số một phần
+  hoặc chưa chốt; dấu tròn = ngày chưa đủ số), **cân bằng tổng – nhánh** (tổng, cộng nhánh, chênh lệch %, ngưỡng, kết luận), **bảng theo
+  ngày** kẻ khung từng ô (ít đồng hồ thì hai nửa 1–16 | 17–31), chi tiết từng đồng hồ (số đầu/cuối kỳ, giờ đọc, hệ số, tiêu thụ, trạng thái),
+  chú thích, ô ký Người lập / Trưởng bộ phận.
+- **Tải PDF**: máy chủ dựng PDF A4 (mỗi loại một trang, kèm ảnh biểu đồ, số báo cáo `BC-YYMM-nnn`) → **Mở / lưu tệp**.
+  **Tải Excel**: dựng ngay trên máy, có logo — sheet *Tóm tắt*, *Theo ngày* (chỉ số đầu ngày + tiêu thụ từng đồng hồ), *Đồng hồ*,
+  *Cân bằng* (và *Cân bằng ngày* khi lọc một đồng hồ tổng).
+- **Cách tính** (như M&E): tiêu thụ ngày D = lần đọc đầu tiên ngày D+1 − lần đọc đầu tiên ngày D; tổng của loại chỉ cộng đồng hồ không có
+  đồng hồ tổng trong báo cáo (không cộng trùng nhánh); thiếu số thì để trống/—, **không chia đều, không ghi 0**.
+- **Cài đặt mới** (Quản trị → Cấu hình): *Mã biểu mẫu ISO của báo cáo điện nước* (mặc định `BM-CĐ-08-01`), *Ngưỡng chênh lệch đồng hồ
+  tổng – nhánh: điện (%)* 3, *… nước (%)* 5 (chung cho mọi đồng hồ tổng; ngưỡng riêng từng đồng hồ + báo ở Chờ xử lý là Phiên 5).
+- Logo dùng chung với báo cáo thiết bị (Quản trị → **Logo trên báo cáo**); chưa có logo thì báo cáo vẫn xuất, có dòng nhắc.
+
+### Cập nhật (chỉ máy chủ THẬT; KHÔNG cần `migrateSchema` — không thêm sheet/cột)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT`: dán toàn bộ `Code.gs` mới → **Lưu**.
+3. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+4. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: phiên bản máy chủ `1.0.0-d1.10`, **Đạt**.
+5. Nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.10` lên `main` → mở app → **Tải lại bản mới**.
+
+Chưa dán Code.gs mà app đã lên bản mới: thẻ Điện nước ở Báo cáo báo *Không có quyền* — dán Code.gs (bước 2–3) là xong.
+Báo cáo chỉ đọc, không ghi dữ liệu (chỉ cấp số báo cáo khi tải PDF) nên xem thử trên THẬT không sao.
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

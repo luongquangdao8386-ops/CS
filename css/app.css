@@ -983,37 +983,29 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
   .paper { border: 0; box-shadow: none; padding: 0; max-height: none !important; overflow: visible !important; }
 }
 
-/* Biểu đồ: cột mảnh ≤ 24 px, đầu bo 4 px, lưới mảnh, một trục; màu theo đối tượng (điện cam, nước xanh) — đã kiểm bảng màu */
-.vz { --vz-c: #2a78d6; margin: 6px 0 0; }
+/* Biểu đồ (d1.10, lấy từ M&E d4.22): SVG vẽ theo bề rộng khung (cột ≤ 24 px đầu bo 4 px, lưới mảnh, đường trung bình ngày, dải nhạt Chủ nhật);
+   chú giải nổi khi rê/chạm/phím; ký hiệu và "Bảng số liệu" bên dưới. Màu theo đối tượng (điện cam, nước xanh) — đã kiểm bảng màu */
+.vz { --vz-c: #2a78d6; margin: 8px 0 0; }
 .vz.tone-elec { --vz-c: #eb6834; }
 .vz.tone-water { --vz-c: #2a78d6; }
-.vz-title { font-weight: 700; color: var(--navy); font-size: 0.9375rem; margin-bottom: 6px; }
-.vz-body { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 6px; padding-top: 16px; }
-.vz-axis { position: relative; height: 160px; font-size: 0.6875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.vz-axis span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
-.vz-plot { position: relative; height: 160px; }
-.vz-grid i { position: absolute; left: 0; right: 0; height: 1px; background: #E8EBEF; }
-.vz-grid i:first-child { background: #C3C9D2; }
-.vz-cols { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-around; gap: 2px; }
-.vz-col { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; outline: none; cursor: default; min-width: 0; }
-.vz-col:focus-visible { box-shadow: inset 0 0 0 2px var(--navy); border-radius: 6px; }
-.vz-bar { position: relative; width: 60%; max-width: 24px; min-width: 6px; background: var(--vz-c); border-radius: 4px 4px 0 0; }
-.vz-bar.hollow { background: color-mix(in srgb, var(--vz-c) 10%, #fff); box-shadow: inset 0 0 0 1.5px var(--vz-c); }
-.vz-col.on .vz-bar { filter: brightness(1.1); }
-.vz-val { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 0.71875rem; font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.vz-none { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B8BFC9; margin-bottom: -4px; }
-.vz-x { display: flex; justify-content: space-around; margin-left: 42px; gap: 2px; font-size: 0.6875rem; color: var(--graphite); margin-top: 4px; }
-.vz-x span { flex: 1 1 0; text-align: center; white-space: nowrap; min-width: 0; }
-.vz-tip { position: absolute; top: -8px; transform: translate(-50%, -100%); background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(23,50,79,0.12); padding: 6px 10px; font-size: 0.78125rem; pointer-events: none; z-index: 3; display: flex; flex-direction: column; min-width: 120px; }
+.vz-title { font-weight: 700; color: var(--navy); font-size: 0.875rem; margin-bottom: 4px; }
+.vz-svg { position: relative; width: 100%; min-height: 120px; outline: none; touch-action: pan-y; }
+.vz-svg svg { display: block; width: auto; height: auto; max-width: none; fill: none; stroke: none; stroke-width: 1; } /* bỏ kiểu biểu tượng chung (svg 22 px, nét) */
+.vz-svg:focus-visible { box-shadow: 0 0 0 2px var(--navy); border-radius: 6px; }
+.vz-tip { position: absolute; top: 2px; transform: translate(-50%, -100%); background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(23,50,79,0.12); padding: 6px 10px; font-size: 0.78125rem; pointer-events: none; z-index: 3; display: flex; flex-direction: column; min-width: 120px; }
 .vz-tip[hidden] { display: none; }
-.vz-tip strong { font-size: 0.875rem; color: var(--text); }
+.vz-tip strong { font-size: 0.875rem; color: var(--text); font-variant-numeric: tabular-nums; }
 .vz-tip span { color: var(--graphite); }
 .vz-tip em { color: var(--amber); font-style: normal; }
-.vz-key { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
-.vz-key-hollow { display: inline-block; width: 12px; height: 12px; border-radius: 3px 3px 0 0; box-shadow: inset 0 0 0 1.5px var(--vz-c); background: color-mix(in srgb, var(--vz-c) 10%, #fff); flex: none; }
-.vz-key-none { display: inline-block; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B8BFC9; flex: none; }
+.vz-tip em:empty { display: none; }
+.vz-keys { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; }
+.vz-keys:empty { display: none; }
+.vz-key { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--graphite); }
+.vz-key-avg { display: inline-block; width: 16px; height: 0; border-top: 1.5px dashed #3E4C59; flex: none; }
+.vz-key-hollow { display: inline-block; width: 12px; height: 12px; border-radius: 3px 3px 0 0; box-shadow: inset 0 0 0 1.5px var(--vz-c); background: color-mix(in srgb, var(--vz-c) 12%, #fff); flex: none; }
+.vz-key-none { display: inline-block; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #A7B0BC; flex: none; }
 .vz-note { margin: 4px 0 0; }
-.vz-table { margin-top: 6px; }
+.vz-table { margin-top: 4px; }
 .vz-table summary { cursor: pointer; font-size: 0.8125rem; color: var(--navy); min-height: 36px; display: flex; align-items: center; }
 .vz-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .vz-rows li { display: grid; grid-template-columns: minmax(80px, 40%) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 0.8125rem; outline: none; }
@@ -1022,7 +1014,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .vz-hfill { display: block; height: 100%; background: var(--vz-c); border-radius: 0 4px 4px 0; }
 .vz-num { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vz-lbl { overflow-wrap: anywhere; }
-@media print { .vz-table { display: none; } }
+@media print { .vz-table, .vz-tip { display: none; } }
 
 /* Đợt 4 — Xóa sạch dữ liệu (SYS-RESET-01..03): nút đỏ có tiết chế, các bước tiến độ, trang riêng ngoài khung app */
 .btn.danger-solid { background: var(--red, #B42318); border-color: var(--red, #B42318); color: #fff; }
@@ -1400,3 +1392,45 @@ a.mc-main:active { background: #EEF2F6; }
   .print-tools { display: none !important; }
 }
 .ut-table td:last-child .btn { white-space: nowrap; }
+
+/* Báo cáo tháng điện nước (d1.10, lấy từ M&E d4.22–d4.26): mỗi loại (Điện, Nước) một trang A4; bảng theo ngày hai nửa (1–16 | 17–31)
+   kẻ khung từng ô, cột Ngày nền nhạt, Chủ nhật chữ nhạt, ngày cao nhất đậm; cân bằng tổng – nhánh: chênh lệch vượt ngưỡng chữ đỏ */
+.paper-set { display: flex; flex-direction: column; gap: 16px; }
+.paper-a4 { width: 100%; max-width: 880px; margin: 0 auto; }
+.paper-a4 .paper-title { min-width: 0; }
+.paper-a4 .pt-sub { display: block; font-size: 0.9375rem; margin-top: 2px; }
+.paper-a4 .pt-sub .vi, .paper-a4 .pt-sub .zh { display: inline; font-size: inherit; margin: 0; }
+.paper-a4 .pt-sub.tone-elec { color: #B4461A; }
+.paper-a4 .pt-sub.tone-water { color: #1F5FAE; }
+.paper-a4 .paper-tbl td:not(.num) { white-space: normal; min-width: 64px; }
+.paper-a4 .paper-tbl th { white-space: normal; }
+.paper-a4 .paper-tile .pt-note { display: block; font-size: 0.6875rem; color: #5B6875; }
+.paper-tile.tone-red { box-shadow: inset 3px 0 0 var(--red); }
+.paper-tile.tone-red strong { color: var(--red); }
+.paper-tile.tone-green { box-shadow: inset 3px 0 0 var(--green); }
+.paper-notes { margin: 6px 0 0; line-height: 1.45; }
+.dd-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 14px; }
+@media (min-width: 560px) { .dd-split.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.paper .dd-tbl { font-size: 0.75rem; }
+.paper .dd-tbl th, .paper .dd-tbl td { padding: 3px 6px; white-space: nowrap; border: 1px solid #AFBCCC; }
+.paper .dd-tbl tbody td:first-child { background: #F1F5F9; }
+@media (hover: hover) { .paper .dd-tbl tbody tr:hover td { background: #E3EEFA; } }
+.dd-tbl thead th .vi, .dd-tbl thead th .zh { display: block; }
+.dd-tbl tr.sun td:first-child { color: #8A95A3; }
+.dd-tbl tr.peak td:last-child { font-weight: 700; color: var(--navy); }
+.bal-tbl td { vertical-align: middle; }
+.bal-tbl tr.bal-over .bal-loss, .bal-tbl tr.bal-under .bal-loss, .dd-tbl tr.bal-bad .bal-loss { color: var(--red); font-weight: 700; }
+.bal-share { margin-top: 8px; }
+.mr-seg { margin: 0 0 8px; }
+a.seg { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+.paper-tile.tone-amber { box-shadow: inset 3px 0 0 var(--amber); }
+.mr-seg .seg { flex: 0 0 auto; min-width: 110px; }
+@media (max-width: 899px) { .mr-seg { width: 100%; } .mr-seg .seg { flex: 1 1 0; } }
+.mr-filters { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.mr-filters .sel { flex: 1 1 200px; min-width: 0; }
+@media (max-width: 899px) { .mr-filters .month-nav, .mr-filters > .row { flex: 1 1 100%; } .mr-filters .month-nav { justify-content: center; } .mr-filters > .row .btn { flex: 1 1 0; } }
+@media print {
+  .mr-seg, .mr-filters { display: none !important; }
+  .paper-a4 { max-width: none; break-after: page; }
+  .paper-a4:last-child { break-after: auto; }
+}

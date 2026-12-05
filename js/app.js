@@ -187,6 +187,7 @@ function registerRoutes() {
   route('/meters/:id/read', lazy('./pages/meters.js', 'renderReading'), { nav: 'meters' });
   route('/meters/:id/event', lazy('./pages/meter-events.js', 'renderMeterEvent'), { nav: 'meters' });
   route('/reports', lazy('./pages/reports.js', 'renderReports'), { nav: 'reports' });
+  route('/reports/utilities', lazy('./pages/meter-report.js', 'renderMeterReport'), { nav: 'reports' });
   route('/account', lazy('./pages/account.js', 'renderAccount'), { nav: 'account' });
   route('/account/drafts', lazy('./pages/drafts.js', 'renderDrafts'), { nav: 'account' });
   route('/account/conflict/:op', lazy('./pages/drafts.js', 'renderConflict'), { nav: 'account' });

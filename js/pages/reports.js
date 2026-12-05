@@ -11,8 +11,15 @@ import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, sc
 
 const f = { m: '', ym: '', t: '', shift: '' };
 
+/** Hai thẻ đầu màn Báo cáo: Thiết bị (phiếu kiểm tra tháng của một máy) · Điện nước (báo cáo tháng điện nước, d1.10) */
+export function reportTabs(active) {
+  const tab = (k, href, label) => `<a class="seg${active === k ? ' on' : ''}" href="${href}" role="tab" aria-selected="${active === k}" id="rpt-tab-${k}">${bi(label)}</a>`;
+  return `<div class="segs mr-seg" role="tablist">${tab('mac', '#/reports', 'mr.nav_machines')}${tab('ut', '#/reports/utilities', 'mr.nav')}</div>`;
+}
+
 export async function renderReports(view, { shell, query }) {
   shell.setScreen({ title: 'nav.reports', wide: true });
+  const tabs = (await recs('METER')).length ? reportTabs('mac') : '';
   if (query.m) f.m = query.m;
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) f.ym = query.ym;
   if (!f.ym) f.ym = ymOf(today());
@@ -21,10 +28,10 @@ export async function renderReports(view, { shell, query }) {
   const macs = (await recs('MACHINE')).filter((m) => withAsg.has(m.machine_id) && inMyAreas(m.area_id))
     .sort((a, b) => String(a.machine_code).localeCompare(String(b.machine_code)));
   if (!f.m || !macs.some((m) => m.machine_id === f.m)) f.m = macs.length ? macs[0].machine_id : '';
-  if (!f.m) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
+  if (!f.m) { view.innerHTML = `${tabs}<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const again = () => renderReports(view, { shell, query: {} });
   const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id));
-  const head = `<div class="toolbar rp-filters">
+  const head = `${tabs}<div class="toolbar rp-filters">
       <select class="inp sel" id="rp-m" aria-label="${esc(biText('rpt.machine'))}">${macs.map((m) => `<option value="${esc(m.machine_id)}"${m.machine_id === f.m ? ' selected' : ''}>${esc(m.machine_code)} · ${esc(nameText(m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="rp-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
         <strong>${bi('period.month', { M: ymLabel(f.ym) })}</strong>
@@ -117,7 +124,7 @@ export async function renderReports(view, { shell, query }) {
 }
 
 /** Tệp đã sẵn sàng: iPhone chỉ mở bảng Chia sẻ trong một lần chạm mới, nên đưa nút "Mở / lưu tệp" */
-function offerFile(file, titleHtml) {
+export function offerFile(file, titleHtml) {
   dialog({
     title: titleHtml,
     body: `<p class="muted small">${esc(file.name)}</p><button type="button" class="btn primary block" id="of-open">${ICON.download}<span>${bi('rp.open_file')}</span></button>`,

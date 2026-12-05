@@ -44,6 +44,8 @@ var HANDLERS_ = {
   'reading.bulk': function (ctx) { return readingBulk_(ctx); },
   'meter.importCheck': function (ctx) { return meterImportCheck_(ctx); },
   'meter.import': function (ctx) { return meterImport_(ctx); },
+  'meter.report': function (ctx) { return meterReport_(ctx); },
+  'meter.reportPdf': function (ctx) { return meterReportPdf_(ctx); },
   'report.pdf': function (ctx) { return reportPdfAction_(ctx); },
   'report.logo.get': function (ctx) { return reportLogoGet_(ctx); },
   'report.logo.set': function (ctx) { return reportLogoSet_(ctx); },

@@ -58,6 +58,9 @@ var ACTION_TABLE_ = [
   'reading.bulk|3|pin|W',
   'meter.importCheck|3|net|R',
   'meter.import|3|pin|W',
+  // Điện nước Phiên 4 (d1.10): báo cáo tháng (xem trước + Excel trên máy; PDF máy chủ dựng, mỗi loại một trang A4) — mọi cấp, khu vực mình
+  'meter.report|1|net|R',
+  'meter.reportPdf|1|net|R',
   // Báo cáo
   'report.pdf|1|net|R',
   'report.logo.get|1|net|R',

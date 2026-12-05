@@ -357,7 +357,7 @@ function makeDocumentApp(drive) {
   const HorizontalAlignment = enumOf('LEFT', 'CENTER', 'RIGHT', 'JUSTIFY');
   const VerticalAlignment = enumOf('BOTTOM', 'CENTER', 'TOP');
   const ParagraphHeading = enumOf('NORMAL', 'HEADING1', 'HEADING2', 'HEADING3', 'HEADING4', 'HEADING5', 'HEADING6', 'TITLE', 'SUBTITLE');
-  const ElementType = enumOf('BODY_SECTION', 'HEADER_SECTION', 'FOOTER_SECTION', 'PARAGRAPH', 'TABLE', 'TABLE_ROW', 'TABLE_CELL', 'TEXT', 'INLINE_IMAGE', 'HORIZONTAL_RULE');
+  const ElementType = enumOf('BODY_SECTION', 'HEADER_SECTION', 'FOOTER_SECTION', 'PARAGRAPH', 'TABLE', 'TABLE_ROW', 'TABLE_CELL', 'TEXT', 'INLINE_IMAGE', 'HORIZONTAL_RULE', 'PAGE_BREAK');
   const fail = (m) => { throw new Error('DocumentApp (giả lập): ' + m); };
   const num = (v, what, { int = false, min = 0 } = {}) => {
     if (typeof v !== 'number' || !isFinite(v) || v < min || (int && !Number.isInteger(v))) fail(what + ' không hợp lệ: ' + v);
@@ -499,6 +499,7 @@ function makeDocumentApp(drive) {
       Object.assign(s, {
         setMarginTop: m('MARGIN_TOP'), setMarginBottom: m('MARGIN_BOTTOM'), setMarginLeft: m('MARGIN_LEFT'), setMarginRight: m('MARGIN_RIGHT'),
         setPageWidth: m('PAGE_WIDTH'), setPageHeight: m('PAGE_HEIGHT'),
+        appendPageBreak: () => { const pb = { kind: 'pb', getType: () => ElementType.PAGE_BREAK, getText: () => '' }; s.children.push(pb); return pb; },
         appendImage: (blob) => { const im = makeImage(blob); const p = makePara(''); p.images.push(im); s.children.push(p); return im; }
       });
     }
@@ -510,6 +511,7 @@ function makeDocumentApp(drive) {
     const out = [];
     const walk = (x) => {
       if (x.kind === 'p') { x.images.forEach(() => out.push('[IMAGE]')); out.push(x.text); return; }
+      if (x.kind === 'pb') { out.push('[PAGE]'); return; }
       if (x.kind === 'table') { x.rows.forEach((r) => out.push(r.cells.map((c) => c.children.map((ch) => (ch.kind === 'p' ? ch.text : ch.getText())).join('\n')).join(' | '))); return; }
     };
     sec.children.forEach(walk);
