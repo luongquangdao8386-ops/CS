@@ -1434,3 +1434,11 @@ a.seg { display: flex; flex-direction: column; align-items: center; justify-cont
   .paper-a4 { max-width: none; break-after: page; }
   .paper-a4:last-child { break-after: auto; }
 }
+/* d1.11 Lịch ngày nghỉ (mẫu "Nghỉ theo lịch"): ô xám như biểu giấy */
+.day.off { background: #F1F3F5; }
+.day-item.wk-off { background: #D9D9D9; color: #52606D; font-weight: 600; }
+.day-item.wk-off .sep, .day-item.wk-off .zh { display: none; }
+.mgrid .gc-h.off, .mgrid .gc.off { background: #D9D9D9; color: #52606D; }
+.per-cell.st-offday { background: #D9D9D9; color: #52606D; }
+.dot.st-offday { background: #D9D9D9; }
+.cal-cell.st-offday { background: #D9D9D9; color: #52606D; }

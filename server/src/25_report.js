@@ -400,12 +400,14 @@ function pdfSign_(pd, preparedName) {
 /* ---------------- PDF bảng tháng của một máy ---------------- */
 
 var PDF_CELL_C_ = {
-  WARN: { bg: '#FFF4D6', fg: '#7A4D00' }, FAIL: { bg: '#FDECEA', fg: '#9B2C20' }, MISS: { bg: '#EEF1F4', fg: '#52606D' }, OKMARK: { fg: '#1E7B4A' }
+  WARN: { bg: '#FFF4D6', fg: '#7A4D00' }, FAIL: { bg: '#FDECEA', fg: '#9B2C20' }, MISS: { bg: '#EEF1F4', fg: '#52606D' }, OKMARK: { fg: '#1E7B4A' },
+  OFF: { bg: '#D9D9D9', fg: '#52606D' } // ngày nghỉ theo lịch (mẫu có "Nghỉ theo lịch") — ô xám như biểu giấy
 };
 
 /** Chữ ngắn trong ô bảng tháng */
 function gridCellText_(r) {
   if (!r || r.result === 'EMPTY') return '';
+  if (r.sym) return r.sym;
   if (r.input_type === 'NUMBER') return fmtNumVi_(r.value);
   if (r.input_type === 'THREE_PHASE') return Array.isArray(r.values) ? fmtNumVi_(Math.max.apply(null, r.values.filter(function (x) { return x !== null; }))) : '';
   if (r.result === 'OK') return '✓';
@@ -444,10 +446,12 @@ function monthGrid_(md, tpl, shift, people) {
     var run = runBy[per.key] || null;
     var started = sp.start <= nowMs, ended = sp.end <= nowMs;
     var inScope = !asg || !asg.start_date || per.last >= asg.start_date;
+    // Ngày nghỉ theo lịch (d1.11): không phải kiểm, không bỏ sót, ô xám
+    var off = !!tplOffDay_(tpl, per.date);
     // Bỏ sót chỉ khi gán mẫu, mẫu và máy đều còn dùng (như Chờ xử lý và Bảng tháng trên app)
-    var due = ended && inScope && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
+    var due = ended && inScope && !off && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
     if (run) { counts.due++; counts.done++; counts.fail += run.fail_count || 0; counts.warn += run.warn_count || 0; } else if (due) counts.due++;
-    return { run: run, miss: !run && due, excused: !!missedBy[per.key], future: !started };
+    return { run: run, miss: !run && due, excused: !!missedBy[per.key], future: !started, off: off };
   });
   var head = ['#', lab_('rpt.col_item'), lab_('rpt.col_std')].concat(periods.map(function (p) { return p.label; }));
   var rows = [], colors = [];
@@ -459,7 +463,7 @@ function monthGrid_(md, tpl, shift, people) {
         var x = (st.run.results_json || []).filter(function (y) { return y.item_key === k.key; })[0];
         row.push(gridCellText_(x));
         col.push(x && (x.result === 'WARN' || x.result === 'FAIL') ? PDF_CELL_C_[x.result] : (x && x.result === 'OK' && gridCellText_(x) === '✓' ? PDF_CELL_C_.OKMARK : null));
-      } else if (st.miss) { row.push('–'); col.push(PDF_CELL_C_.MISS); } else { row.push(''); col.push(null); }
+      } else if (st.miss) { row.push('–'); col.push(PDF_CELL_C_.MISS); } else { row.push(''); col.push(st.off ? PDF_CELL_C_.OFF : null); }
     });
     rows.push(row); colors.push(col);
   });
@@ -470,7 +474,7 @@ function monthGrid_(md, tpl, shift, people) {
     if (st.run) {
       if (!people.map[st.run.checked_by]) { people.list.push(st.run.checked_by); people.map[st.run.checked_by] = people.list.length; }
       who.push(String(people.map[st.run.checked_by])); wc.push(null);
-    } else { who.push(st.miss ? '–' : ''); wc.push(st.miss ? PDF_CELL_C_.MISS : null); }
+    } else { who.push(st.miss ? '–' : ''); wc.push(st.miss ? PDF_CELL_C_.MISS : (st.off ? PDF_CELL_C_.OFF : null)); }
     var per = periods[j];
     var ok = (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') && dayLocked_(per.date, md.machine.area_id, md.confirms);
     conf.push(ok ? '✓' : ''); cc.push(ok ? PDF_CELL_C_.OKMARK : null);

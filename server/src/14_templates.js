@@ -3,7 +3,7 @@
 
 var TPL_ITEM_SIG_ = ['item_key', 'group_key', 'name_vi', 'name_zh', 'input_type', 'unit', 'std_type', 'std_min', 'std_max', 'std_nominal',
   'std_tol_pct', 'warn_lo', 'warn_hi', 'choices_json', 'extra_json', 'std_text_vi', 'std_text_zh', 'how_vi', 'how_zh', 'required',
-  'photo_on_fail', 'library_item_id'];
+  'photo_on_fail', 'library_item_id', 'cycle'];
 var TPL_ITEM_I18N_ = ['name', 'std_text', 'how'];
 var MAX_TEMPLATE_ITEMS_ = 60;
 
@@ -32,8 +32,14 @@ function normShifts_(v) {
   return list.join(',');
 }
 
+/** Đã chạy migrateSchema 1.3.0 (d1.11): Templates có off_days, plan_json; TemplateItems có cycle */
+function formMigrated_() {
+  return hdr_('Templates').cols.indexOf('off_days') >= 0 && hdr_('TemplateItems').cols.indexOf('cycle') >= 0;
+}
+
 /**
- * template.edit {template_id, name_vi|name_zh, frequency, shifts, note_vi|note_zh, form_code, items:[…]} (expected_version khi sửa)
+ * template.edit {template_id, name_vi|name_zh, frequency, shifts, note_vi|note_zh, form_code, off_days, items:[…]} (expected_version khi sửa)
+ * off_days (d1.11): mẫu theo ca/ngày nghỉ theo lịch công ty; không gửi = giữ. Hạng mục có cycle (chu kỳ in trên biểu); không gửi = giữ.
  * Mẫu mới: template_id là UUID do app tạo. Hạng mục: item_key có sẵn (giữ khi sửa) hoặc để trống (hạng mục mới).
  */
 function templateEdit_(ctx) {
@@ -50,6 +56,9 @@ function templateEdit_(ctx) {
   // Mã biểu mẫu ISO in trên PDF (vd. BM-CĐ-07-02); không gửi = giữ nguyên
   var formCode = p.form_code !== undefined ? trimStr_(p.form_code) : null;
   if (formCode && formCode.length > 40) errs.push(fieldError_('form_code', 'FORM_CODE_LONG'));
+  var offDays = p.off_days !== undefined ? p.off_days === true : null;
+  var migrated = formMigrated_();
+  if (offDays === true && !migrated) errs.push(fieldError_('off_days', 'MIGRATE_REQUIRED'));
   var curItems = cur ? templateItems_(id, cur.revision) : [];
   var byKey = {};
   curItems.forEach(function (r) { byKey[r.item_key] = r; });
@@ -79,7 +88,8 @@ function templateEdit_(ctx) {
     var tr = applyTranslations_('TemplateItems', TPL_ITEM_I18N_, n.x, n.old);
     return Object.assign({}, n.std, tr.values, {
       item_key: n.key, step_no: i + 1, required: n.x.required === undefined ? true : !!n.x.required, photo_on_fail: !!n.x.photo_on_fail,
-      library_item_id: trimStr_(n.x.library_item_id), i18n_meta: tr.meta
+      library_item_id: trimStr_(n.x.library_item_id), i18n_meta: tr.meta,
+      cycle: n.x.cycle !== undefined ? trimStr_(n.x.cycle).slice(0, 20) : (n.old ? n.old.cycle || '' : '')
     });
   }) : null;
   return executeWrite_(ctx, {
@@ -100,6 +110,7 @@ function templateEdit_(ctx) {
       delete row.__row;
       if (p.active !== undefined) row.active = !!p.active; else if (!now) row.active = true;
       if (formCode !== null) row.form_code = formCode; else if (!now) row.form_code = '';
+      if (offDays !== null) row.off_days = offDays; else if (!now) row.off_days = false;
       var writes = [];
       if (!now) {
         row.template_code = allocCode_(st, su, 'TEMPLATE');
@@ -123,7 +134,7 @@ function templateEdit_(ctx) {
         record_version: row.record_version,
         audit: {
           entity_type: 'TEMPLATE', entity_id: id, before_json: now ? { revision: now.revision, name_vi: now.name_vi, frequency: now.frequency } : null,
-          after_json: { revision: row.revision, name_vi: row.name_vi, frequency: row.frequency, shifts: row.shifts, form_code: row.form_code || '', items: items ? items.length : nowItems.length }
+          after_json: { revision: row.revision, name_vi: row.name_vi, frequency: row.frequency, shifts: row.shifts, form_code: row.form_code || '', off_days: row.off_days === true, items: items ? items.length : nowItems.length }
         }
       };
     }

@@ -136,7 +136,11 @@ function normStd_(p, errs, prefix) {
       if (!CHOICE_CODE_RE_.test(code) || seen[code] || (!vi && !zh)) bad = true;
       seen[code] = true;
       if (res === 'OK') okN++;
-      return { code: code, vi: vi, zh: zh, result: res };
+      // Ký hiệu ghi biểu (d1.11, vd ✓ ✗ △ ○ ● B): hiện trên nút chọn, Bảng tháng, PDF; không có thì không thêm khóa (giữ chữ ký hạng mục cũ)
+      var sym = trimStr_(c.sym).slice(0, 3);
+      var o = { code: code, vi: vi, zh: zh, result: res };
+      if (sym) o.sym = sym;
+      return o;
     });
     if (bad || !okN) errs.push(fieldError_(prefix + 'choices_json', 'CHOICES_REQUIRED'));
     it.choices_json = out;

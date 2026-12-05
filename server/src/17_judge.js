@@ -198,6 +198,42 @@ function isoWeekKey_(iso) {
   return y + '-W' + (w < 10 ? '0' : '') + w;
 }
 
+/* ---------------- Lịch ngày nghỉ (d1.11) ---------------- */
+
+/**
+ * Lịch nghỉ từ Settings: {wd: {1..7: true}, dates: {'YYYY-MM-DD': 'HOLIDAY'|'TET'}}. off_weekdays "7" = Chủ nhật (1 = Thứ Hai).
+ * Cùng quy tắc với offCal()/offDayKind() của app (js/judge.js); tests/server/judge.test.mjs so hai bản.
+ */
+function offCal_() {
+  var wdRaw = setting_('off_weekdays'), dRaw = setting_('off_dates_json');
+  var sig = String(wdRaw) + '|' + JSON.stringify(dRaw || []);
+  if (offCal_.memo && offCal_.memo.sig === sig) return offCal_.memo.cal;
+  var cal = { wd: {}, dates: {} };
+  String(wdRaw === null || wdRaw === undefined ? '' : wdRaw).split(',').forEach(function (x) {
+    var n = Number(String(x).trim());
+    if (n >= 1 && n <= 7 && Math.floor(n) === n) cal.wd[n] = true;
+  });
+  (Array.isArray(dRaw) ? dRaw : []).forEach(function (o) {
+    if (o && isDateStr_(String(o.d)) && OFF_DATE_KINDS_.indexOf(o.t) >= 0) cal.dates[String(o.d)] = o.t;
+  });
+  offCal_.memo = { sig: sig, cal: cal };
+  return cal;
+}
+
+/** Loại ngày nghỉ của một ngày: 'TET' | 'HOLIDAY' | 'WEEKLY' | '' (ngày làm việc). Lễ/Tết ưu tiên hơn nghỉ hằng tuần. */
+function offDayKind_(iso) {
+  var cal = offCal_();
+  if (cal.dates[iso]) return cal.dates[iso];
+  var d = new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
+  return cal.wd[d] ? 'WEEKLY' : '';
+}
+
+/** Ngày nghỉ của mẫu: chỉ mẫu theo ca / theo ngày có "Nghỉ theo lịch" (off_days); trả loại ngày nghỉ hoặc '' */
+function tplOffDay_(tpl, iso) {
+  if (!tpl || tpl.off_days !== true || (tpl.frequency !== 'DAY' && tpl.frequency !== 'SHIFT')) return '';
+  return offDayKind_(iso);
+}
+
 /** Khóa kỳ từ tần suất, ngày làm việc và ca */
 function periodKey_(freq, workDate, shift) {
   if (freq === 'SHIFT') return workDate + '#' + shift;

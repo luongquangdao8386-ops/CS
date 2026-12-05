@@ -28,11 +28,14 @@ var SHEETS = {
     cols: 'machine_id machine_code name_vi name_zh area_id me_status category_vi category_zh model qr_key active source synced_at' },
   LibraryItems: { book: 'B', dot: 1, key: 'item_id', c: true, i18n: true,
     cols: 'item_id ' + STD_COLS_ + ' sort_order active builtin' },
+  // off_days (d1.11): mẫu theo ca/ngày nghỉ theo lịch công ty (Settings off_weekdays, off_dates_json) — ngày nghỉ không phải kiểm.
+  // plan_json (d1.11, dùng từ Phiên 2 bảo dưỡng theo kế hoạch năm): lịch {ngày: [STT hạng mục]} của mẫu theo kế hoạch.
   Templates: { book: 'B', dot: 1, key: 'template_id', c: true, i18n: true,
-    cols: 'template_id template_code name_vi name_zh frequency shifts revision active note_vi note_zh form_code' },
+    cols: 'template_id template_code name_vi name_zh frequency shifts revision active note_vi note_zh form_code off_days plan_json' },
   // Mỗi lần sửa mẫu = một phiên bản mới (đủ các dòng); item_key giữ nguyên qua các phiên bản (tiêu chuẩn riêng theo máy dựa vào đó)
+  // cycle (d1.11): chu kỳ in trên biểu (tuần/tháng/quý/6 tháng/năm) của hạng mục bảo dưỡng định kỳ
   TemplateItems: { book: 'B', dot: 1, key: 'template_item_id', c: true, i18n: true,
-    cols: 'template_item_id template_id revision item_key step_no ' + STD_COLS_ + ' required photo_on_fail library_item_id' },
+    cols: 'template_item_id template_id revision item_key step_no ' + STD_COLS_ + ' required photo_on_fail library_item_id cycle' },
   Assignments: { book: 'B', dot: 1, key: 'assignment_id', c: true,
     cols: 'assignment_id machine_id template_id active overrides_json start_date note' },
   // Một lượt kiểm = một dòng (kết quả từng hạng mục và tiêu chuẩn lúc kiểm nằm trong results_json)
@@ -95,7 +98,7 @@ var TYPE_OVERRIDES_ = {
   filled_count: 'INT', total_count: 'INT', fail_count: 'INT', warn_count: 'INT',
   std_min: 'NUMBER', std_max: 'NUMBER', std_nominal: 'NUMBER', std_tol_pct: 'NUMBER', warn_lo: 'NUMBER', warn_hi: 'NUMBER',
   active: 'BOOL', owned_by_app: 'BOOL', must_change_pin: 'BOOL', is_system_owner: 'BOOL', builtin: 'BOOL', required: 'BOOL',
-  photo_on_fail: 'BOOL', i18n_meta: 'JSON', schema_version: 'STRING', email: 'STRING', note: 'STRING',
+  photo_on_fail: 'BOOL', off_days: 'BOOL', i18n_meta: 'JSON', schema_version: 'STRING', email: 'STRING', note: 'STRING',
   start_date: 'DATE', work_date: 'DATE',
   // Điện nước
   multiplier: 'NUMBER', opening_value: 'NUMBER', closing_value: 'NUMBER', cumulative_value: 'NUMBER', multiplier_at_reading: 'NUMBER',

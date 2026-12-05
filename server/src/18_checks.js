@@ -19,7 +19,7 @@ function valueText_(it, r) {
   }
   if (it.input_type === 'CHOICE') {
     var c = (it.choices_json || []).filter(function (x) { return x.code === r.choice; })[0];
-    return c ? (c.vi || c.zh) + (c.zh && c.vi ? ' · ' + c.zh : '') : '';
+    return c ? (c.sym ? c.sym + ' ' : '') + (c.vi || c.zh) + (c.zh && c.vi ? ' · ' + c.zh : '') : '';
   }
   if (it.input_type === 'PASS_FAIL') return r.pass === true ? 'Đạt · 合格' : (r.pass === false ? 'Không đạt · 不合格' : '');
   return trimStr_(r.text);
@@ -65,6 +65,11 @@ function evaluateRun_(items, overrides, inputs) {
     STD_FIELDS_.forEach(function (f) { if (it[f] !== null && it[f] !== undefined && it[f] !== '') r.std[f] = it[f]; });
     ['value', 'values', 'choice', 'pass', 'text'].forEach(function (f) { if (inp[f] !== undefined) r[f] = inp[f]; });
     if (j.imb !== undefined) r.imb = j.imb;
+    // Ký hiệu của lựa chọn (✓ ✗ △ ○ ● B…) lưu kèm để Bảng tháng, PDF in đúng ký hiệu như biểu giấy
+    if (it.input_type === 'CHOICE' && inp.choice) {
+      var ch = (it.choices_json || []).filter(function (x) { return x.code === inp.choice; })[0];
+      if (ch && ch.sym) r.sym = ch.sym;
+    }
     r.value_text = valueText_(it, r);
     if (it.overridden) r.overridden = true;
     c.total++;

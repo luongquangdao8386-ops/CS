@@ -1,9 +1,9 @@
 // Bảng tháng của một máy: iPhone là lịch + chi tiết ngày; web là bảng như phiếu giấy (hạng mục × kỳ), biểu đồ xu hướng,
 // bất thường trong tháng. Tháng còn trên máy đọc ngay (cả khi mất mạng); tháng cũ hơn hỏi máy chủ (check.month).
-import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText } from '../core.js';
+import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } from '../core.js';
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName } from '../data.js';
+import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay } from '../data.js';
 import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts } from '../judge.js';
 import { stateBadge } from './today.js';
 
@@ -52,12 +52,13 @@ export async function monthData(machineId, ym) {
   };
 }
 
-/** Trạng thái ô của một kỳ: FAIL · WARN · DONE · PARTIAL · MISSED (bỏ sót) · REASON (bỏ sót có lý do) · '' (chưa tới/chưa gán)
- * — cùng quy tắc với bảng của PDF (25_report.js): bỏ sót khi kỳ đã hết, gán mẫu, mẫu và máy còn dùng, kỳ không trước ngày gán */
-function cellState(run, missedRec, span, asg, per, tpl, mac) {
+/** Trạng thái ô của một kỳ: FAIL · WARN · DONE · PARTIAL · MISSED (bỏ sót) · REASON (bỏ sót có lý do) · '' (chưa tới/chưa gán/ngày nghỉ)
+ * — cùng quy tắc với bảng của PDF (25_report.js): bỏ sót khi kỳ đã hết, gán mẫu, mẫu và máy còn dùng, kỳ không trước ngày gán,
+ * không phải ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch") */
+function cellState(run, missedRec, span, asg, per, tpl, mac, off) {
   if (run) return run.status === 'PARTIAL' ? 'PARTIAL' : run.fail_count ? 'FAIL' : run.warn_count ? 'WARN' : 'DONE';
   if (missedRec) return 'REASON';
-  if (span.end > nowMs()) return '';
+  if (off || span.end > nowMs()) return '';
   if (!asg || !asg.active || !tpl || !tpl.active || !mac || !mac.active || (asg.start_date && per.last < asg.start_date)) return '';
   return 'MISSED';
 }
@@ -85,7 +86,8 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
         const run = runByKey.get(p.key) || null;
         const missed = missByKey.get(p.key) || null;
         const span = periodSpan(tpl.frequency, p, s, sh);
-        return { ...p, shift: s, run, missed, state: cellState(run, missed, span, asg, p, tpl, d.machine) };
+        const off = offDay(tpl, p.date); // 'WEEKLY' | 'HOLIDAY' | 'TET' | ''
+        return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off) };
       });
       // Dòng: hạng mục phiên bản hiện tại, thêm hạng mục chỉ có trong lượt cũ
       const rows = [];
@@ -112,6 +114,7 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
 /** Chữ trong một ô của bảng */
 export function cellText(res) {
   if (!res) return '';
+  if (res.sym) return res.sym; // ký hiệu như biểu giấy (✓ ✗ △ ○ ● B)
   if (res.input_type === 'PASS_FAIL') return res.pass === true ? '✓' : res.pass === false ? '✗' : '';
   if (res.input_type === 'NUMBER') return res.value === null || res.value === undefined ? '' : fmtNumVi(res.value);
   if (res.input_type === 'THREE_PHASE') return Array.isArray(res.values) ? res.values.map(fmtNumVi).join('/') : '';
@@ -124,20 +127,20 @@ export function cellText(res) {
 export function gridHtml(g, { clickable = true } = {}) {
   const resBy = g.cols.map((c) => new Map(((c.run && c.run.results_json) || []).map((r) => [r.item_key, r])));
   const t = today();
-  const tdHead = g.cols.map((c) => `<th class="gc-h${weekday(c.date) === 7 && g.tpl.frequency !== 'WEEK' && g.tpl.frequency !== 'MONTH' ? ' sun' : ''}${c.date <= t && c.last >= t ? ' today' : ''}">${esc(c.label)}</th>`).join('');
+  const tdHead = g.cols.map((c) => `<th class="gc-h${weekday(c.date) === 7 && g.tpl.frequency !== 'WEEK' && g.tpl.frequency !== 'MONTH' ? ' sun' : ''}${c.off ? ' off' : ''}${c.date <= t && c.last >= t ? ' today' : ''}"${c.off ? ` title="${esc(biText('off.' + c.off))}"` : ''}>${esc(c.label)}</th>`).join('');
   const rowHtml = (row) => `<tr${clickable && (row.input_type === 'NUMBER' || row.input_type === 'THREE_PHASE') ? ` class="trend-row" data-item="${esc(row.item_key)}"` : ''}>
     <th class="gc-item"><span class="vi">${esc(row.name_vi || row.name_zh)}</span>${row.name_zh && row.name_vi ? `<span class="zh">${esc(row.name_zh)}</span>` : ''}</th>
     <td class="gc-std">${esc(row.std_vi || '')}</td>
     ${g.cols.map((c, k) => {
       const r = resBy[k].get(row.item_key);
-      if (!r) return `<td class="gc st-${c.state ? c.state.toLowerCase() : 'none'}">${c.state === 'MISSED' ? '–' : c.state === 'REASON' ? '·' : ''}</td>`;
+      if (!r) return `<td class="gc st-${c.state ? c.state.toLowerCase() : 'none'}${!c.run && c.off ? ' off' : ''}">${c.state === 'MISSED' ? '–' : c.state === 'REASON' ? '·' : ''}</td>`;
       const cls = r.result === 'FAIL' ? 'res-fail' : r.result === 'WARN' ? 'res-warn' : r.result === 'OK' ? 'res-ok' : '';
       return `<td class="gc ${cls}" title="${esc((r.value_text || '') + (r.note ? ' — ' + r.note : ''))}">${esc(cellText(r))}</td>`;
     }).join('')}</tr>`;
   return `<div class="table-wrap grid-wrap"><table class="tbl mgrid">
     <thead><tr><th class="gc-item">${bi('rpt.col_item')}</th><th class="gc-std">${bi('rpt.col_std')}</th>${tdHead}</tr></thead>
     <tbody>${g.rows.map(rowHtml).join('')}
-      <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_checker')}</th>${g.cols.map((c) => `<td class="gc">${c.run ? esc(initials(c.run.__by || '')) : ''}</td>`).join('')}</tr>
+      <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_checker')}</th>${g.cols.map((c) => `<td class="gc${!c.run && c.off ? ' off' : ''}">${c.run ? esc(initials(c.run.__by || '')) : ''}</td>`).join('')}</tr>
     </tbody></table></div>`;
 }
 function initials(name) {
@@ -314,6 +317,8 @@ export async function renderMonth(view, { shell, query }) {
       byDay.set(c.date, x);
     }
   }
+  // Ngày nghỉ theo lịch của các mẫu theo ca/ngày đang gán (lễ, Tết, nghỉ hằng tuần): ô xám
+  const offOf = (iso) => { for (const g of model) { const c = g.cols.find((z) => z.date === iso && z.off); if (c && (g.tpl.frequency === 'SHIFT' || g.tpl.frequency === 'DAY')) return c.off; } return ''; };
   const y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7));
   const n = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const lead = weekday(ym + '-01') - 1;
@@ -323,7 +328,8 @@ export async function renderMonth(view, { shell, query }) {
   for (let k = 1; k <= n; k++) {
     const iso = `${ym}-${String(k).padStart(2, '0')}`;
     const x = byDay.get(iso);
-    const st = x ? x.worst.toLowerCase() : (iso > t ? 'future' : 'none');
+    const offK = offOf(iso);
+    const st = x ? x.worst.toLowerCase() : offK ? 'offday' : (iso > t ? 'future' : 'none');
     const dots = x ? x.list.filter((e) => e.c.shift).map((e) => `<i class="dot st-${e.c.state.toLowerCase()}"></i>`).join('') : '';
     cells.push(`<button type="button" class="cal-cell st-${st}${iso === state.day ? ' sel' : ''}${iso === t ? ' today' : ''}" data-day="${iso}"><span class="cal-n">${k}</span><span class="cal-dots">${dots}</span></button>`);
   }
@@ -347,9 +353,9 @@ export async function renderMonth(view, { shell, query }) {
   view.innerHTML = head + srcNote + `<section class="card cal-card">
       <div class="cal-grid cal-head">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<span>${bi('wd_short.' + w)}</span>`).join('')}</div>
       <div class="cal-grid">${cells.join('')}</div>
-      <div class="cal-legend small"><span><i class="dot st-done"></i>${bi('res.OK')}</span><span><i class="dot st-warn"></i>${bi('res.WARN')}</span><span><i class="dot st-fail"></i>${bi('res.FAIL')}</span><span><i class="dot st-missed"></i>${bi('state.MISSED')}</span></div>
+      <div class="cal-legend small"><span><i class="dot st-done"></i>${bi('res.OK')}</span><span><i class="dot st-warn"></i>${bi('res.WARN')}</span><span><i class="dot st-fail"></i>${bi('res.FAIL')}</span><span><i class="dot st-missed"></i>${bi('state.MISSED')}</span>${model.some((g) => g.cols.some((c) => c.off)) ? `<span><i class="dot st-offday"></i>${bi('off.legend')}</span>` : ''}</div>
     </section>
-    <section class="card"><h2>${bi('weekday.' + weekday(state.day))} ${esc(fmtDate(state.day))}</h2>${dayRows || `<p class="muted">${bi('month.day_none')}</p>`}</section>
+    <section class="card"><h2>${bi('weekday.' + weekday(state.day))} ${esc(fmtDate(state.day))}${offOf(state.day) ? ' ' + badge('off.' + offOf(state.day)) : ''}</h2>${dayRows || `<p class="muted">${bi(offOf(state.day) ? 'month.day_off' : 'month.day_none')}</p>`}</section>
     ${longer}${abnHtml}`;
   wireHead();
   $$('[data-day]', view).forEach((b) => b.addEventListener('click', () => go({ day: b.dataset.day })));

@@ -5,18 +5,29 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.10';
+var SERVER_VERSION = '1.0.0-d1.11';
 var API_CONTRACT_VERSION = '1.0';
-var SCHEMA_VERSION = '1.2.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents
+var SCHEMA_VERSION = '1.3.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
+                               // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
 var TZ = 'Asia/Ho_Chi_Minh';
 var TZ_OFFSET_MIN = 7 * 60; // Việt Nam không có giờ mùa hè
 var RELEASED_DOT = 1;
 
-var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1, '1.2.0': 1 };
+var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1, '1.2.0': 1, '1.3.0': 1 };
 var NAME_PREFIX = 'CS_';    // tên spreadsheet, thư mục Drive
 
 /** Bản ghi do máy chủ tạo thay mặt hệ thống (lấy thiết bị từ M&E, dịch nền, trigger). */
 var SYSTEM_USER = 'SYSTEM';
+
+/**
+ * Lịch nghỉ mặc định năm 2027 (theo biểu kiểm tra & bảo dưỡng người dùng gửi 05/12/2026): lễ Việt Nam và nghỉ Tết công ty
+ * 01/02–14/02. Sửa ở Cấu hình → Lịch ngày nghỉ. Mẫu có "Nghỉ theo lịch" (Templates.off_days) không phải kiểm những ngày này.
+ */
+var OFF_DATES_DEFAULT_ = ['2027-01-01', '2027-04-16', '2027-04-30', '2027-05-01', '2027-09-02', '2027-09-03', '2027-11-24']
+  .map(function (d) { return { d: d, t: 'HOLIDAY' }; })
+  .concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(function (n) { return { d: '2027-02-' + (n < 10 ? '0' : '') + n, t: 'TET' }; }))
+  .sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+var OFF_DATE_KINDS_ = ['HOLIDAY', 'TET'];
 
 /** Ca mặc định: ca 3 qua nửa đêm tính vào ngày bắt đầu ca */
 var DEFAULT_SHIFTS_ = [{ no: 1, start: '06:00', end: '14:00' }, { no: 2, start: '14:00', end: '22:00' }, { no: 3, start: '22:00', end: '06:00' }];
@@ -67,6 +78,9 @@ var SETTINGS_DEFAULTS = [
   ['runs_sync_days', 'INT', 40, true, 1, 'Số ngày lượt kiểm giữ trên máy', '本机保留点检记录天数'],
   ['missed_lookback_days', 'INT', 7, true, 1, 'Số ngày xem lại máy bỏ sót', '回看漏检天数'],
   ['check_backdate_days', 'INT', 7, true, 1, 'Lượt kiểm ghi muộn tối đa (ngày, khi mất mạng)', '离线补交点检最长天数'],
+  // Lịch ngày nghỉ (d1.11): mẫu có "Nghỉ theo lịch" (theo ca, theo ngày) không phải kiểm, không tính bỏ sót, ô xám trên bảng tháng
+  ['off_weekdays', 'STRING', '7', true, 1, 'Ngày nghỉ hằng tuần (1 = Thứ Hai … 7 = Chủ nhật)', '每周休息日（1=周一…7=周日）'],
+  ['off_dates_json', 'JSON', OFF_DATES_DEFAULT_, true, 1, 'Ngày lễ, nghỉ Tết', '节假日、春节休假'],
   ['report_logo_file_id', 'STRING', '', false, 1, 'Tệp logo trên báo cáo (Drive)', '报表标志文件（云端硬盘）'],
   ['report_logo_rev', 'STRING', '', true, 1, 'Phiên bản logo trên báo cáo', '报表标志版本'],
   // Điện nước (d1.7, chuyển từ M&E). Hiện ở màn Cấu hình từ d1.8 (app có màn đồng hồ, nhập chỉ số — Phiên 2)
@@ -123,6 +137,7 @@ var INPUT_TYPES_ = ['NUMBER', 'THREE_PHASE', 'CHOICE', 'PASS_FAIL', 'TEXT'];
 var STD_TYPES_ = ['RANGE', 'MAX', 'MIN', 'TOL', 'NONE'];
 var ITEM_GROUPS_ = ['TEMP', 'PRESS', 'ELEC', 'MECH', 'LEVEL', 'QUALITY', 'VISUAL', 'OTHER'];
 var FREQUENCIES_ = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
+var FORM_SCHEMA_ = '1.3.0';             // Templates.off_days, plan_json; TemplateItems.cycle (d1.11)
 var CHOICE_RESULTS_ = ['OK', 'WARN', 'FAIL'];
 
 /** Điện nước (d1.7) */

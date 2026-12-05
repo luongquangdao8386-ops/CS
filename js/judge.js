@@ -201,6 +201,41 @@ export function isoWeekKey(iso) {
   return y + '-W' + (w < 10 ? '0' : '') + w;
 }
 
+/* Lịch ngày nghỉ (d1.11) — như offCal_/offDayKind_/tplOffDay_ của máy chủ. settings: off_weekdays "7" (1 = Thứ Hai … 7 = Chủ nhật),
+ * off_dates_json [{d:'2027-01-01', t:'HOLIDAY'|'TET'}]. Thiếu cài đặt (máy chủ cũ) = không có ngày nghỉ. */
+export const OFF_DATE_KINDS = ['HOLIDAY', 'TET'];
+let offMemo = null;
+
+export function offCal(settings) {
+  const wdRaw = settings ? settings.off_weekdays : '', dRaw = settings ? settings.off_dates_json : [];
+  const sig = String(wdRaw === null || wdRaw === undefined ? '' : wdRaw) + '|' + JSON.stringify(dRaw || []);
+  if (offMemo && offMemo.sig === sig) return offMemo.cal;
+  const cal = { wd: {}, dates: {} };
+  String(wdRaw === null || wdRaw === undefined ? '' : wdRaw).split(',').forEach((x) => {
+    const n = Number(String(x).trim());
+    if (n >= 1 && n <= 7 && Math.floor(n) === n) cal.wd[n] = true;
+  });
+  (Array.isArray(dRaw) ? dRaw : []).forEach((o) => {
+    if (o && /^\d{4}-\d{2}-\d{2}$/.test(String(o.d)) && OFF_DATE_KINDS.includes(o.t)) cal.dates[String(o.d)] = o.t;
+  });
+  offMemo = { sig, cal };
+  return cal;
+}
+
+/** Loại ngày nghỉ: 'TET' | 'HOLIDAY' | 'WEEKLY' | '' (ngày làm việc); lễ/Tết ưu tiên hơn nghỉ hằng tuần */
+export function offDayKind(iso, settings) {
+  const cal = offCal(settings);
+  if (cal.dates[iso]) return cal.dates[iso];
+  const d = new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
+  return cal.wd[d] ? 'WEEKLY' : '';
+}
+
+/** Ngày nghỉ của mẫu: chỉ mẫu theo ca / theo ngày có "Nghỉ theo lịch" (off_days) */
+export function tplOffDay(tpl, iso, settings) {
+  if (!tpl || tpl.off_days !== true || (tpl.frequency !== 'DAY' && tpl.frequency !== 'SHIFT')) return '';
+  return offDayKind(iso, settings);
+}
+
 export function periodKey(freq, workDate, shift) {
   if (freq === 'SHIFT') return workDate + '#' + shift;
   if (freq === 'DAY') return workDate;

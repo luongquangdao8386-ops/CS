@@ -499,19 +499,27 @@ function isoUuid_(key) {
   return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-' + '89ab'[parseInt(h.charAt(16), 16) % 4] + h.slice(17, 20) + '-' + h.slice(20, 32);
 }
 
-/** Bộ mẫu soạn sẵn: ISO = theo biểu BM-CĐ (27_iso), DAILY = hằng ngày cho 7 loại máy (28_daily) */
+/** Bộ mẫu soạn sẵn: ISO = theo biểu BM-CĐ (27_iso), DAILY = hằng ngày cho 7 loại máy (28_daily),
+ * FORMS = biểu kiểm tra & bảo dưỡng 2027 của người dùng (36_forms, d1.11) */
 function presetSet_(set) {
-  return set === 'DAILY' ? DAILY_TEMPLATES_ : ISO_TEMPLATES_;
+  return set === 'DAILY' ? DAILY_TEMPLATES_ : (set === 'FORMS' ? FORM_TEMPLATES_ : ISO_TEMPLATES_);
+}
+function presetSetName_(set) {
+  return set === 'DAILY' || set === 'FORMS' ? set : 'ISO';
+}
+/** Mọi mẫu của mọi bộ (khóa không trùng giữa các bộ) */
+function presetAll_() {
+  return ISO_TEMPLATES_.concat(DAILY_TEMPLATES_, FORM_TEMPLATES_);
 }
 
-/** Danh sách mẫu của một bộ cho app chọn: {key, set, form_code, name, frequency, items, template_id, exists, updatable} */
+/** Danh sách mẫu của một bộ cho app chọn: {key, set, form_code, name, frequency, off_days, items, template_id, exists, updatable} */
 function isoTemplateList_(set) {
-  set = set === 'DAILY' ? 'DAILY' : 'ISO';
+  set = presetSetName_(set);
   var have = {};
   readRows_('Templates').forEach(function (t) { have[t.template_id] = t; });
   return presetSet_(set).map(function (t) {
     var id = isoUuid_(t.key), cur = have[id];
-    return { key: t.key, set: set, form_code: t.form_code || '', name_vi: t.name_vi, name_zh: t.name_zh, frequency: t.frequency, items: t.items.length,
+    return { key: t.key, set: set, form_code: t.form_code || '', name_vi: t.name_vi, name_zh: t.name_zh, frequency: t.frequency, off_days: t.off_days === true, items: t.items.length,
       template_id: id, exists: !!cur, template_code: cur ? cur.template_code : '', active: cur ? cur.active !== false : null,
       updatable: cur ? presetFill_(t, templateItems_(id, cur.revision)).length : 0 };
   });
@@ -569,10 +577,11 @@ function isoMigrated_() {
   return hdr_('Templates').cols.indexOf('form_code') >= 0;
 }
 
-/** template.isoList {set?: 'ISO'|'DAILY'}: danh sách mẫu của bộ (mặc định ISO) và mẫu nào đã tạo; trả kèm set để app biết máy chủ đã có bộ đó */
+/** template.isoList {set?: 'ISO'|'DAILY'|'FORMS'}: danh sách mẫu của bộ (mặc định ISO) và mẫu nào đã tạo; trả kèm set để app biết máy chủ
+ * đã có bộ đó. migrated: đã chạy migrateSchema đủ cho bộ này (FORMS cần schema 1.3.0 — cột off_days). */
 function templateIsoList_(ctx) {
-  var set = (ctx.req.payload || {}).set === 'DAILY' ? 'DAILY' : 'ISO';
-  return { set: set, templates: isoTemplateList_(set), migrated: isoMigrated_() };
+  var set = presetSetName_((ctx.req.payload || {}).set);
+  return { set: set, templates: isoTemplateList_(set), migrated: isoMigrated_() && (set !== 'FORMS' || formMigrated_()) };
 }
 
 /**
@@ -582,9 +591,11 @@ function templateIsoList_(ctx) {
 function templateIsoSeed_(ctx) {
   var p = ctx.req.payload || {};
   var keys = Array.isArray(p.keys) ? p.keys.map(String) : [];
-  var defs = ISO_TEMPLATES_.concat(DAILY_TEMPLATES_).filter(function (t) { return keys.indexOf(t.key) >= 0; });
+  var defs = presetAll_().filter(function (t) { return keys.indexOf(t.key) >= 0; });
   if (!defs.length) throw validationError_([fieldError_('keys', 'REQUIRED')]);
   if (!isoMigrated_()) throw validationError_([fieldError_('keys', 'MIGRATE_REQUIRED')]);
+  // Mẫu nghỉ theo lịch / hạng mục có chu kỳ cần cột mới (schema 1.3.0): chưa migrate thì không tạo (mất cờ nghỉ theo lịch)
+  if (defs.some(function (t) { return t.off_days === true; }) && !formMigrated_()) throw validationError_([fieldError_('keys', 'MIGRATE_REQUIRED')]);
   var allShifts = shiftsCfg_().map(function (s) { return String(s.no); }).join(',');
   return executeWrite_(ctx, {
     entity_type: 'TEMPLATE', entity_id: '',
@@ -600,7 +611,7 @@ function templateIsoSeed_(ctx) {
         var row = cNew_(ctx, {
           template_id: id, template_code: allocCode_(st, su, 'TEMPLATE'), name_vi: t.name_vi, name_zh: t.name_zh, frequency: t.frequency,
           shifts: t.frequency === 'SHIFT' ? allShifts : '', revision: 1, active: true, note_vi: t.note_vi || '', note_zh: t.note_zh || '',
-          form_code: t.form_code || '', i18n_meta: human(['name', 'note'])
+          form_code: t.form_code || '', off_days: t.off_days === true, plan_json: null, i18n_meta: human(['name', 'note'])
         });
         writes.push({ sheet: 'Templates', mode: 'insert', row: row });
         t.items.forEach(function (it, i) {
@@ -609,8 +620,9 @@ function templateIsoSeed_(ctx) {
           if (errs.length) throw apiError_('INTERNAL_ERROR', 'ISO ' + t.key + ' #' + (i + 1) + ' ' + errs[0].code);
           var r = Object.assign(std, {
             template_item_id: uuid_(), template_id: id, revision: 1, item_key: uuid_(), step_no: i + 1, library_item_id: '',
-            name_vi: it.name_vi, name_zh: it.name_zh, std_text_vi: it.std_text_vi || '', std_text_zh: it.std_text_zh || '', how_vi: '', how_zh: '',
-            required: it.required !== false, photo_on_fail: false, i18n_meta: human(['name', 'std_text'])
+            name_vi: it.name_vi, name_zh: it.name_zh, std_text_vi: it.std_text_vi || '', std_text_zh: it.std_text_zh || '',
+            how_vi: it.how_vi || '', how_zh: it.how_zh || '', cycle: it.cycle || '',
+            required: it.required !== false, photo_on_fail: false, i18n_meta: human(it.how_vi || it.how_zh ? ['name', 'std_text', 'how'] : ['name', 'std_text'])
           });
           writes.push({ sheet: 'TemplateItems', mode: 'insert', row: cNew_(ctx, r) });
         });
@@ -634,7 +646,7 @@ function templateIsoSeed_(ctx) {
 function templateIsoUpdate_(ctx) {
   var p = ctx.req.payload || {};
   var keys = Array.isArray(p.keys) ? p.keys.map(String) : [];
-  var defs = ISO_TEMPLATES_.concat(DAILY_TEMPLATES_).filter(function (t) { return keys.indexOf(t.key) >= 0; });
+  var defs = presetAll_().filter(function (t) { return keys.indexOf(t.key) >= 0; });
   if (!defs.length) throw validationError_([fieldError_('keys', 'REQUIRED')]);
   return executeWrite_(ctx, {
     entity_type: 'TEMPLATE', entity_id: '',

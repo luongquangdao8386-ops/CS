@@ -113,6 +113,19 @@ function parseSettingInput_(def, v) {
       if (!shiftsOk_(arr)) throw bad();
       return arr.map(function (s) { return { no: Number(s.no), start: String(s.start), end: String(s.end) }; });
     }
+    // Ngày lễ, nghỉ Tết (d1.11): [{d: 'YYYY-MM-DD', t: 'HOLIDAY'|'TET'}], tối đa 400 ngày, mỗi ngày một lần, sắp theo ngày
+    if (key === 'off_dates_json') {
+      if (!Array.isArray(arr) || arr.length > 400) throw bad();
+      var seenD = {};
+      var outD = arr.map(function (o) {
+        o = o || {};
+        var d = String(o.d || ''), t = String(o.t || '');
+        if (!isDateStr_(d) || OFF_DATE_KINDS_.indexOf(t) < 0 || seenD[d]) throw bad();
+        seenD[d] = true;
+        return { d: d, t: t };
+      });
+      return outD.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+    }
     if (!Array.isArray(arr)) throw bad();
     return arr;
   }
@@ -120,6 +133,12 @@ function parseSettingInput_(def, v) {
   if (key === 'app_base_url' && s && !/^https:\/\/[^\s]+\/$/.test(s)) throw bad();
   if (key === 'min_client_version' && !/^\d+\.\d+\.\d+$/.test(s)) throw bad();
   if (key === 'utility_form_code' && s.length > 40) throw bad();
+  // Ngày nghỉ hằng tuần: "7" (Chủ nhật), "6,7"… hoặc trống (không nghỉ hằng tuần); chuẩn hóa thành dãy tăng, không trùng
+  if (key === 'off_weekdays') {
+    var parts = s ? s.split(',').map(function (x) { return x.trim(); }) : [];
+    if (parts.some(function (x) { return !/^[1-7]$/.test(x); })) throw bad();
+    return parts.filter(function (x, i, a) { return a.indexOf(x) === i; }).sort().join(',');
+  }
   if (s.length > 500) throw bad();
   return s;
 }

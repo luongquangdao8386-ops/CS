@@ -38,9 +38,11 @@ async function weekHtml() {
         ? (x.due ? `<span class="day-item wk-plan" title="${esc(biText('home.wk_plan'))}">${x.due} ${bi('home.ring_unit')}</span>` : '')
         : chip('ok', x.ok, 'res.OK') + chip('warn', x.warn + x.partial, 'res.WARN') + chip('fail', x.fail, 'res.FAIL') + chip('missed', x.missed, 'state.MISSED')
           + (x.date === t && x.pending ? `<span class="day-item wk-plan">${bi('home.wk_left', { N: x.pending })}</span>` : '');
+      // Ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch"): thẻ xám, không tính phải kiểm
+      const offTag = x.off ? `<span class="day-item wk-off" title="${esc(biText('off.' + x.offKind))}">${bi('off_short.' + x.offKind)}</span>` : '';
       const tag = x.date === t ? 'a' : 'div';
-      return `<${tag} class="day${x.date === t ? ' today' : ''}"${x.date === t ? ' href="#/today"' : ''}><div class="day-head"><span>${bi('wd_short.' + weekday(x.date))}</span><span class="day-num">${esc(x.date.slice(8, 10))}/${esc(x.date.slice(5, 7))}</span></div>
-        <div class="day-items">${items}</div></${tag}>`;
+      return `<${tag} class="day${x.date === t ? ' today' : ''}${x.off && !x.due ? ' off' : ''}"${x.date === t ? ' href="#/today"' : ''}><div class="day-head"><span>${bi('wd_short.' + weekday(x.date))}</span><span class="day-num">${esc(x.date.slice(8, 10))}/${esc(x.date.slice(5, 7))}</span></div>
+        <div class="day-items">${items}${offTag}</div></${tag}>`;
     }).join('')}</div>
     <div class="cal-legend small"><span>✓ ${bi('state_short.DONE')}</span><span>! ${bi('state_short.WARN')}</span><span>✕ ${bi('state_short.FAIL')}</span><span>– ${bi('state.MISSED')}</span></div></section>`;
 }
@@ -81,7 +83,7 @@ async function gridHtml(due) {
 /** Bảng Phiếu kỳ này (web): máy phải kiểm kỳ đang chạy, chưa kiểm và Không đạt lên trước */
 async function todayTableHtml(due) {
   const um = await users();
-  const rank = { FAIL: 0, TODO: 1, PARTIAL: 2, LOCAL: 3, WARN: 4, DONE: 5 };
+  const rank = { FAIL: 0, TODO: 1, PARTIAL: 2, LOCAL: 3, WARN: 4, DONE: 5, OFFDAY: 6 };
   const rows = due.filter((d) => d.period).sort((a, b) => (rank[a.state.key] - rank[b.state.key]) || String(a.mac.machine_code).localeCompare(String(b.mac.machine_code)));
   return `<section class="card home-today"><div class="card-head"><h2>${bi('home.today_table')}</h2><a class="btn tiny" href="#/today">${ICON.checklist}<span>${bi('tile.today')}</span></a></div>
     ${rows.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr>

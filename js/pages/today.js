@@ -11,6 +11,7 @@ let filter = 'todo';
 
 /** Nhãn trạng thái một phiếu kỳ này */
 export function stateBadge(st) {
+  if (st.key === 'OFFDAY') return badge('off.' + st.kind);
   if (st.key === 'PARTIAL') return badge('state.PARTIAL', { N: st.filled, M: st.total });
   if (st.key === 'FAIL' || st.key === 'WARN') return badge('state.' + st.key, { N: st.n });
   return badge('state.' + st.key);
@@ -48,8 +49,10 @@ export async function renderToday(view, { shell }) {
   const lvl = roleLevel();
   const list = await dueList();
   const um = await users();
-  const due = list.filter((d) => d.period);
+  // Ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch", chưa kiểm): không phải kiểm — chỉ hiện ở "Tất cả", vẫn mở kiểm được
+  const due = list.filter((d) => d.period && d.state.key !== 'OFFDAY');
   const off = list.filter((d) => !d.period);
+  const offDay = list.filter((d) => d.state.key === 'OFFDAY');
   const n = {
     done: due.filter((d) => !['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length,
     todo: due.filter((d) => ['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length,
@@ -87,7 +90,7 @@ export async function renderToday(view, { shell }) {
   const item = (d) => {
     const href = d.period ? '#/check/' + encodeURIComponent(d.asg.assignment_id) : '#/m/' + encodeURIComponent(d.mac.machine_id);
     const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}` : lastText(d.last, null));
-    return `<a class="due-item st-${d.state.key.toLowerCase()}${d.period ? '' : ' dim'}" href="${href}">
+    return `<a class="due-item st-${d.state.key.toLowerCase()}${d.period && d.state.key !== 'OFFDAY' ? '' : ' dim'}" href="${href}">
       <div class="due-main"><div class="due-top"><span class="code">${esc(d.mac.machine_code)}</span>${d.period ? stateBadge(d.state) : badge('state.OFF_SHIFT')}</div>
       <div class="due-name">${esc(nameText(d.mac))}</div>
       <div class="muted small">${esc(nameText(d.tpl))} · ${freqText(d.tpl, d.items)}${sub}</div></div>${ICON.chevron}</a>`;
@@ -119,10 +122,11 @@ export async function renderToday(view, { shell }) {
       const left = g.items.filter((d) => d.period && ['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length;
       return `<div class="area-head"><h3>${g.area ? esc(nameText(g.area)) : bi('home.no_area')}</h3>${left ? `<span class="muted small">${bi('home.left_n', { N: left })}</span>` : ''}</div>
         <div class="due-list">${g.items.map(item).join('')}</div>`;
-    }).join('') || (meterHtml ? '' : `<div class="card empty-state"><p class="muted">${bi(list.length ? (filter === 'todo' ? 'home.all_done' : 'home.none_filter') : (lvl >= 3 ? 'home.no_assign_c3' : 'home.no_assign'))}</p>
+    }).join('') || (meterHtml ? '' : `<div class="card empty-state"><p class="muted">${filter === 'todo' && !due.length && offDay.length ? bi('home.offday_all', { K: biText('off.' + offDay[0].state.kind) }) : bi(list.length ? (filter === 'todo' ? 'home.all_done' : 'home.none_filter') : (lvl >= 3 ? 'home.no_assign_c3' : 'home.no_assign'))}</p>
       ${!list.length && lvl >= 3 ? `<a class="btn small primary" href="#/machines">${bi('nav.machines')}</a>` : ''}</div>`)}
     ${meterHtml}
-    ${off.length && filter !== 'all' ? `<p class="muted small">${bi('home.off_shift_n', { N: off.length })}</p>` : ''}`;
+    ${off.length && filter !== 'all' ? `<p class="muted small">${bi('home.off_shift_n', { N: off.length })}</p>` : ''}
+    ${offDay.length && filter !== 'all' ? `<p class="muted small">${bi('home.offday_n', { N: offDay.length, K: biText('off.' + offDay[0].state.kind) })}</p>` : ''}`;
   const scanBtn = `<button type="button" class="scan-big" id="h-scan">${ICON.scan}<span>${bi('home.scan')}</span></button>`;
   view.innerHTML = isWide()
     ? `<div class="home-web"><div class="home-web-main">${listHtml}</div><aside class="home-web-side">${shiftCard}${scanBtn}${pendCard}</aside></div>`

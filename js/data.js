@@ -2,7 +2,7 @@
 // danh sách máy phải kiểm kỳ này, việc chờ Trưởng bộ phận (bất thường, bỏ sót, xác nhận ngày)
 import { session, todayVN } from './core.js';
 import { getRecords, getMeta, queueItems, KEY } from './sync.js';
-import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts } from './judge.js';
+import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind } from './judge.js';
 
 export { KEY };
 
@@ -73,6 +73,9 @@ export function inMyAreas(areaId) {
 }
 
 export function shifts() { return shiftsFrom(session.settings); }
+
+/** Ngày nghỉ theo lịch của mẫu (mẫu có "Nghỉ theo lịch"): 'WEEKLY' | 'HOLIDAY' | 'TET' | '' */
+export function offDay(tpl, iso) { return tplOffDay(tpl, iso, session.settings); }
 
 /* ---------------- Ngày (giờ Việt Nam) ---------------- */
 
@@ -149,13 +152,13 @@ async function runIndex() {
   return m;
 }
 
-/** Trạng thái của một lượt: TODO · LOCAL · PARTIAL · FAIL · WARN · DONE */
-export function runState(run, queued) {
+/** Trạng thái của một lượt: TODO · OFFDAY (ngày nghỉ theo lịch, chưa kiểm — không phải kiểm) · LOCAL · PARTIAL · FAIL · WARN · DONE */
+export function runState(run, queued, off = '') {
   if (queued && queued.state !== 'COMMITTED') {
     const p = queued.payload || {};
     return { key: 'LOCAL', filled: (p.results || []).length };
   }
-  if (!run) return { key: 'TODO' };
+  if (!run) return off ? { key: 'OFFDAY', kind: off } : { key: 'TODO' };
   if (run.status === 'PARTIAL') return { key: 'PARTIAL', filled: run.filled_count, total: run.total_count };
   if (run.fail_count) return { key: 'FAIL', n: run.fail_count };
   if (run.warn_count) return { key: 'WARN', n: run.warn_count };
@@ -199,9 +202,10 @@ export async function dueList({ all = false } = {}) {
     const run = period ? runIdx.get(k) || null : null;
     const q = period ? queued.get(k) || null : null;
     const last = lastBy.get(a.assignment_id) || null;
+    const off = period ? offDay(tpl, period.work_date) : '';
     out.push({
-      asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q,
-      state: runState(run, q), last: last && (!run || last.run_id !== run.run_id) ? last : null
+      asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q, off,
+      state: runState(run, q, off), last: last && (!run || last.run_id !== run.run_id) ? last : null
     });
   }
   out.sort((x, y) => String(x.mac.machine_code).localeCompare(String(y.mac.machine_code)) || String(x.tpl.template_code).localeCompare(String(y.tpl.template_code)));
@@ -210,7 +214,8 @@ export async function dueList({ all = false } = {}) {
 
 /**
  * Tóm tắt từng ngày cho lịch tuần của trang chủ (mẫu theo ca và theo ngày, khu vực phụ trách):
- * [{date, due, ok, warn, fail, partial, missed, excused, pending}] — pending: kỳ chưa hết, chưa kiểm
+ * [{date, due, ok, warn, fail, partial, missed, excused, pending, off}] — pending: kỳ chưa hết, chưa kiểm;
+ * off: số kỳ rơi vào ngày nghỉ theo lịch mà không kiểm (không tính phải kiểm, không bỏ sót); offKind: loại ngày nghỉ của ngày
  */
 export async function weekSummary(from, days = 7) {
   const sh = shifts();
@@ -224,14 +229,16 @@ export async function weekSummary(from, days = 7) {
   const out = [];
   for (let i = 0; i < days; i++) {
     const d = addDaysIso(from, i);
-    const x = { date: d, due: 0, ok: 0, warn: 0, fail: 0, partial: 0, missed: 0, excused: 0, pending: 0 };
+    const x = { date: d, due: 0, ok: 0, warn: 0, fail: 0, partial: 0, missed: 0, excused: 0, pending: 0, off: 0, offKind: offDayKind(d, session.settings) };
     for (const a of asgs) {
       if (a.start_date && d < a.start_date) continue;
       const t = tpls.get(a.template_id);
+      const off = !!offDay(t, d);
       for (const s of t.frequency === 'SHIFT' ? tplShifts(t, sh) : ['']) {
         const k = a.assignment_id + '|' + periodKey(t.frequency, d, s);
-        x.due++;
         const r = runIdx.get(k);
+        if (off && !r) { x.off++; continue; } // ngày nghỉ: kiểm thì tính, không kiểm thì thôi
+        x.due++;
         if (r) {
           if (r.status === 'PARTIAL') x.partial++;
           else if (r.fail_count) x.fail++;
@@ -274,7 +281,7 @@ export async function missedPeriods() {
     if (!tpl || !mac || !tpl.active || !mac.active || !inMyAreas(mac.area_id)) continue;
     for (const p of endedPeriods(tpl, now, days, sh, a.start_date || '')) {
       const k = a.assignment_id + '|' + p.period_key;
-      if (runIdx.has(k) || reasons.has(k) || queued.has(k)) continue;
+      if (runIdx.has(k) || reasons.has(k) || queued.has(k) || offDay(tpl, p.work_date)) continue;
       out.push({ asg: a, tpl, mac, ...p });
     }
   }
