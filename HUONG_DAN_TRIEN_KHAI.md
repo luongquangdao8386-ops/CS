@@ -360,22 +360,23 @@ App có **màn Điện nước** (menu trái trên máy tính; ô **Điện nư�
   ghi chú, **chỉ số ban đầu** (tùy chọn — bỏ trống thì lần đọc đầu là mốc gốc). Ngừng dùng / Dùng lại có lý do.
 - **Tem QR đồng hồ** in từ Checksheet (A4: nhỏ 70 × 37 mm 24 tem, lớn 105 × 74 mm 8 tem; QR + mã + loại + tên Việt/Trung + khu vực):
   trang đồng hồ → **Tem QR** → **In tem**, hoặc danh sách → **In tem QR (N)** cho cả danh sách đang lọc. Quét tem (nút Quét trong app
-  hoặc Camera iPhone) **mở thẳng màn Ghi chỉ số**; nhập tay mã đồng hồ (vd `DH-0001`) ở màn Quét cũng được. Tem in ở trang **THỬ**
-  mở trang THỬ — tem thật in từ trang THẬT `/CS/`.
+  hoặc Camera iPhone) **mở thẳng màn Ghi chỉ số**; nhập tay mã đồng hồ (vd `DH-0001`) ở màn Quét cũng được. In tem từ trang THẬT `/CS/`.
 - **Cấu hình** (Quản trị → Cấu hình) hiện 3 cài đặt điện nước: cửa sổ chốt kỳ (giờ, mặc định 24), giờ người đọc tự sửa chỉ số (24),
   số ngày chỉ số giữ trên điện thoại (45).
 - **Nhật ký thao tác** có nhóm *Đồng hồ* và *Chỉ số đồng hồ*.
 
-### Cập nhật (KHÔNG cần `migrateSchema` nếu máy chủ đã ở d1.7)
+### Cập nhật (chỉ máy chủ THẬT; KHÔNG cần `migrateSchema` — THẬT đã ở d1.7)
 
-Làm **THỬ** (`CS_MayChu_THU`) trước, rồi **THẬT** (`CS_MayChu_THAT`):
+Từ 05/12/2026 chỉ dùng **THẬT** (`CS_MayChu_THAT`, trang `/CS/`); máy chủ THỬ và trang `/CS-thu/` không cập nhật nữa.
 
-1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**.
-2. Trình soạn Apps Script: dán toàn bộ `Code.gs` mới → **Lưu**.
-3. Máy chủ **chưa** dán bản d1.7 (Trạng thái hệ thống báo *Phiên bản schema 1.0.0*): chạy thêm **`migrateSchema`** như Phần O bước 3.
-4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
-5. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: phiên bản máy chủ `1.0.0-d1.8`, schema `1.1.0`.
-6. Xong cả hai máy chủ: nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.8` lên `main` → mở app → **Tải lại bản mới**.
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT`: dán toàn bộ `Code.gs` mới → **Lưu**.
+3. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+4. App → Tài khoản → Quản trị → **Trạng thái hệ thống**: phiên bản máy chủ `1.0.0-d1.8`, schema `1.1.0`.
+5. Nói **"phát hành Checksheet"** để đẩy app `1.0.0-d1.8` lên `main` → mở app → **Tải lại bản mới**.
+
+Không có máy chủ thử nên **đừng thêm đồng hồ / chỉ số thử**: đồng hồ đã thêm chỉ *Ngừng dùng* được (không xóa), chỉ số chỉ *Hủy*
+được (vẫn còn trong lịch sử, gạch ngang). Thêm luôn đồng hồ thật.
 
 ### Bắt đầu dùng điện nước
 

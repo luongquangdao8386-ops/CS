@@ -12,7 +12,7 @@ Bản `1.0.0-d1.6` (26/11/2026, nhánh `claude/friendly-knuth-gsjl8c`, phát hà
 
 Bản `1.0.0-d1.7` (04/12/2026, nhánh `claude/charming-volta-7dg5l0`, phát hành THẬT 05/12/2026 — máy chủ dán Code.gs + `migrateSchema` theo Phần O): **Điện nước Phiên 1 — máy chủ** (điện nước chuyển từ M&E sang Checksheet): sheet đồng hồ / giai đoạn / chỉ số (cần `migrateSchema`), quyền theo cấp + khu vực, thêm/sửa đồng hồ, ghi chỉ số (offline được), sửa/hủy chỉ số, đồng bộ (chỉ số 45 ngày + số mới nhất), chốt kỳ B1 như M&E. App chưa có màn điện nước (Phiên 2) — xem Phần O.
 
-Bản `1.0.0-d1.8` (05/12/2026, nhánh `claude/confident-hopper-ug3fgo` — máy chủ dán Code.gs theo Phần P, không cần migrate nếu đã ở d1.7): **Điện nước Phiên 2 — app**: danh sách đồng hồ theo khu vực (iPhone thẻ, web bảng), trang đồng hồ (kỳ gần đây, lịch sử, sửa/hủy chỉ số), thêm/sửa đồng hồ, ghi chỉ số trên iPhone (số trước + tiêu thụ tạm, ảnh, mất mạng vẫn lưu), tem QR đồng hồ in từ Checksheet + quét mở thẳng màn ghi, Trang chủ ô "N cần đọc", Kiểm tra hôm nay có mục Đọc đồng hồ — xem Phần P.
+Bản `1.0.0-d1.8` (05/12/2026, nhánh `claude/confident-hopper-ug3fgo` — máy chủ THẬT dán Code.gs theo Phần P, không cần migrate; từ 05/12/2026 chỉ dùng THẬT, không cập nhật THỬ nữa): **Điện nước Phiên 2 — app**: danh sách đồng hồ theo khu vực (iPhone thẻ, web bảng), trang đồng hồ (kỳ gần đây, lịch sử, sửa/hủy chỉ số), thêm/sửa đồng hồ, ghi chỉ số trên iPhone (số trước + tiêu thụ tạm, ảnh, mất mạng vẫn lưu), tem QR đồng hồ in từ Checksheet + quét mở thẳng màn ghi, Trang chủ ô "N cần đọc", Kiểm tra hôm nay có mục Đọc đồng hồ — xem Phần P.
 
 ## App làm gì
 
