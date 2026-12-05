@@ -18,7 +18,9 @@ var SYNC_ENTITIES_ = [
   { type: 'DOCUMENT', sheet: 'Documents', window: true },
   { type: 'METER', sheet: 'Meters', meter: true },
   { type: 'METER_SEGMENT', sheet: 'MeterSegments', meter: true },
-  { type: 'METER_READING', sheet: 'MeterReadings', meter: true, readWindow: true }
+  { type: 'METER_READING', sheet: 'MeterReadings', meter: true, readWindow: true },
+  // Sự kiện đồng hồ (d1.9, schema 1.2.0): gửi đủ theo khu vực (ít dòng; Chờ xử lý cần sự kiện chờ duyệt)
+  { type: 'METER_EVENT', sheet: 'MeterEvents', meter: true, meterEvent: true }
 ];
 
 function meterSyncFrom_() {
@@ -100,7 +102,7 @@ function syncInScope_(ent, row, aux) {
     case 'ASSIGNMENT': case 'RUN': case 'ABNORMAL': case 'MISSED': return inArea(macArea(row.machine_id));
     case 'DAY_CONFIRM': return row.area_id === '*' || inArea(row.area_id);
     case 'METER': return inArea(row.area_id);
-    case 'METER_SEGMENT': case 'METER_READING': return inArea(meterArea(row.meter_id));
+    case 'METER_SEGMENT': case 'METER_READING': case 'METER_EVENT': return inArea(meterArea(row.meter_id));
     case 'DOCUMENT': {
       if (row.entity_type === 'READING') {
         if (!aux.readMeter) { aux.readMeter = {}; readCols_('MeterReadings', ['meter_id']).forEach(function (r) { aux.readMeter[r.reading_id] = r.meter_id; }); }
@@ -154,10 +156,11 @@ function syncBootstrap_(ctx) {
   var next = null;
   var t0 = Date.now();
   var budget = Math.max(2000, Math.min(15000, Number(p.budget_ms) || 15000));
-  var meterOk = meterReady_(st);
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st);
   for (; ei < ents.length; ei++) {
     var ent = ents[ei];
     if (ent.meter && !meterOk) continue;
+    if (ent.meterEvent && !eventOk) continue;
     if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
     var rows = syncRows_(ent, aux, null);
     var list = records[ent.type] = records[ent.type] || [];
@@ -208,8 +211,8 @@ function syncChanges_(ctx) {
   var st = readState_();
   var head = Number(stateGet_(st, 'sync_revision', 0));
   var changes = [];
-  var meterOk = meterReady_(st);
-  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st);
+  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && (!ent.meterEvent || eventOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
   var tc = ents.length ? tableCache_(ents.map(function (e) { return e.sheet; }).concat(['Templates']), st) : null;
   var aux = { tc: tc, scope: userAreas_(ctx.user) };
   ents.forEach(function (ent) {

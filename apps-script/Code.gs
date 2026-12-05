@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.8
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.9
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,14 +13,14 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.8';
+var SERVER_VERSION = '1.0.0-d1.9';
 var API_CONTRACT_VERSION = '1.0';
-var SCHEMA_VERSION = '1.1.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings
+var SCHEMA_VERSION = '1.2.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents
 var TZ = 'Asia/Ho_Chi_Minh';
 var TZ_OFFSET_MIN = 7 * 60; // Việt Nam không có giờ mùa hè
 var RELEASED_DOT = 1;
 
-var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1 };
+var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1, '1.2.0': 1 };
 var NAME_PREFIX = 'CS_';    // tên spreadsheet, thư mục Drive
 
 /** Bản ghi do máy chủ tạo thay mặt hệ thống (lấy thiết bị từ M&E, dịch nền, trigger). */
@@ -135,6 +135,8 @@ var UTILITY_UNIT_ = { ELECTRICITY: 'kWh', WATER: 'm³' };
 var METER_READ_FREQS_ = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
 var METER_READ_FREQ_DEFAULT_ = 'DAY';   // người dùng chốt 04/12/2026: mặc định đọc mỗi ngày
 var METER_SCHEMA_ = '1.1.0';            // máy chủ đã chạy migrateSchema có sheet điện nước
+var METER_EVENT_SCHEMA_ = '1.2.0';      // có sheet MeterEvents (sự kiện đồng hồ, d1.9)
+var METER_EVENT_TYPES_ = ['REPLACE', 'RESET', 'MULTIPLIER_CHANGE'];
 
 // ===== 01_util.js =====
 /* 01_util: thời gian, UUID, byte, băm, mã hóa (phụ lục 1.5 mục 3.1, 3.3, 3.5) */
@@ -449,6 +451,11 @@ var SHEETS = {
   MeterReadings: { book: 'B', dot: 1, key: 'reading_id', c: true, i18n: true,
     cols: 'reading_id meter_id meter_segment_id measured_at cumulative_value multiplier_at_reading reading_user_id status note_vi note_zh ' +
       'reading_kind event_id edit_reason void_reason' },
+  // Sự kiện đồng hồ (d1.9, schema 1.2.0): thay đồng hồ / đặt lại / đổi hệ số. Lập (cấp 2+, khu vực mình) → cấp 3/4 duyệt có PIN
+  // (không tự duyệt; Quản trị tự duyệt phải ghi lý do, như M&E d4.34) → đóng giai đoạn cũ (số chốt), mở giai đoạn mới (số mở)
+  MeterEvents: { book: 'B', dot: 1, key: 'event_id', c: true, i18n: true,
+    cols: 'event_id meter_id event_type event_at old_serial new_serial closing_value opening_value old_segment_id new_segment_id ' +
+      'old_multiplier new_multiplier status approved_by approved_at reject_reason note_vi note_zh' },
   AuditLogs: { book: 'B', dot: 1, key: 'audit_id',
     cols: 'audit_id occurred_at user_id device_id action entity_type entity_id before_json after_json operation_id ' +
       'import_batch_id dataset_epoch reason auth_basis' },
@@ -482,7 +489,7 @@ var TYPE_OVERRIDES_ = {
   start_date: 'DATE', work_date: 'DATE',
   // Điện nước
   multiplier: 'NUMBER', opening_value: 'NUMBER', closing_value: 'NUMBER', cumulative_value: 'NUMBER', multiplier_at_reading: 'NUMBER',
-  seq_no: 'INT', serial: 'STRING'
+  seq_no: 'INT', serial: 'STRING', old_serial: 'STRING', new_serial: 'STRING', old_multiplier: 'NUMBER', new_multiplier: 'NUMBER'
 };
 
 /** Kiểu cột suy theo tên. */
@@ -1101,7 +1108,7 @@ var SUB_MSG = {
   RUN_LOCKED: ['Ngày này trưởng bộ phận đã xác nhận, không sửa được', '该日已由部门主管确认，不能修改'],
   NOT_ASSIGNED: ['Máy chưa được gán mẫu này hoặc đã ngừng', '设备未分配该模板或已停用'],
   MACHINE_INACTIVE: ['Máy đã ngừng dùng', '设备已停用'],
-  AREA_FORBIDDEN: ['Máy này không thuộc khu vực bạn phụ trách', '该设备不属于您负责的区域'],
+  AREA_FORBIDDEN: ['Ngoài khu vực bạn phụ trách', '不属于您负责的区域'],
   RESULTS_TOO_LARGE: ['Phiếu quá dài: rút gọn bớt các ghi chú rồi lưu lại', '点检表内容过长：请缩短备注后重新保存'],
   TEMPLATE_INACTIVE: ['Mẫu đã ngừng dùng', '模板已停用'],
   REVISION_UNKNOWN: ['Không có phiên bản mẫu này', '不存在该模板版本'],
@@ -1121,7 +1128,24 @@ var SUB_MSG = {
   READING_DECREASED: ['Chỉ số nhỏ hơn lần đọc trước — sửa số hoặc ghi sự kiện thay/đặt lại đồng hồ', '读数小于上次读数，请修改读数或登记换表/归零事件'],
   READING_FUTURE: ['Lúc đọc chưa tới', '抄表时间尚未到'],
   EDIT_WINDOW_PASSED: ['Đã quá thời gian tự sửa chỉ số, nhờ trưởng bộ phận sửa', '已超过本人修改读数时限，请由部门主管修改'],
-  SEGMENT_BOUND_FIXED: ['Số mở/chốt của giai đoạn chỉ sửa được giá trị, không hủy, không đổi lúc đọc', '分段起止读数只能修改数值，不能作废或更改时间']
+  SEGMENT_BOUND_FIXED: ['Số mở/chốt của giai đoạn chỉ sửa được giá trị, không hủy, không đổi lúc đọc', '分段起止读数只能修改数值，不能作废或更改时间'],
+  // Phiên 3 (d1.9): sự kiện đồng hồ, sửa nhiều chỉ số, nhập Excel
+  READING_ABOVE_BASELINE: ['Lúc đọc sớm hơn mốc gốc nhưng chỉ số lớn hơn mốc gốc — kiểm tra lại số hoặc ngày giờ đọc', '读表时间早于基准读数，但读数大于基准读数——请核对读数或读表时间'],
+  READING_VOID: ['Chỉ số đã hủy — bỏ chọn, hoặc bấm Dùng lại trước', '读数已作废——请取消选择，或先点击“恢复使用”'],
+  READING_SAME_DAY: ['Sau khi dời, trùng ngày với một chỉ số khác của đồng hồ — chọn cả chỉ số đó hoặc dời ít ngày hơn', '调整后与该表另一读数同一天——请一并选择该读数或减少调整天数'],
+  READING_ORDER: ['Sau khi dời, thứ tự số đọc bị đảo (số sau nhỏ hơn số trước)', '调整后读数顺序颠倒（后一读数小于前一读数）'],
+  EVENT_PENDING: ['Đồng hồ đang có sự kiện chờ duyệt', '该仪表有待审批事件'],
+  EVENT_CLOSING_TOO_LOW: ['Số chốt nhỏ hơn chỉ số hợp lệ đã ghi trước lúc sự kiện', '结束读数小于事件前已记录的有效读数'],
+  EVENT_TIME_INVALID: ['Lúc sự kiện phải sau lúc bắt đầu giai đoạn hiện tại của đồng hồ', '事件时间必须晚于仪表当前阶段的开始时间'],
+  EVENT_SELF: ['Bạn lập sự kiện này nên không tự duyệt — nhờ Trưởng bộ phận hoặc Quản trị khác duyệt', '您创建了此事件，不能自行审批——请其他部门主管或管理员审批'],
+  MULTIPLIER_SAME: ['Hệ số mới trùng hệ số đang dùng', '新倍率与当前倍率相同'],
+  IMPORT_EMPTY: ['Tệp không có dòng nào để nhập', '文件中没有可导入的行'],
+  IMPORT_TOO_MANY: ['Tệp quá nhiều dòng (tối đa 300 đồng hồ, 3 000 chỉ số mỗi lần) — chia thành nhiều tệp', '文件行数过多（每次最多300个仪表、3000条读数）——请拆分为多个文件'],
+  IMPORT_ROW_DUPLICATE: ['Đồng hồ này có hai dòng trong tệp', '该仪表在文件中出现两行'],
+  IMPORT_METER_ROW_ERROR: ['Dòng đồng hồ này ở sheet meters đang lỗi', '该仪表在 meters 表中的行有错误'],
+  ROW_CHANGED: ['Đồng hồ đã được sửa sau khi xuất tệp — xuất lại tệp mới', '导出文件后该仪表已被修改——请重新导出'],
+  OPENING_ADD_ONLY: ['Chỉ số ban đầu chỉ dùng khi thêm đồng hồ — chỉ số khác ghi ở sheet readings', '初始读数仅用于新增仪表——其他读数请填写在 readings 表'],
+  TIME_MISSING: ['Thiếu giờ đọc — ghi dd/mm/yyyy hh:mm hoặc chọn giờ đọc mặc định', '缺少读表时间——请填写 dd/mm/yyyy hh:mm 或选择默认读表时间']
 };
 
 function fmtMsg_(pair, vars) {
@@ -1778,7 +1802,8 @@ function userDirectory_() {
 
 var NAME_FIELDS_ = {
   updated_by: 'updated_by_name', created_by: 'created_by_name', checked_by: 'checked_by_name', reported_by: 'reported_by_name',
-  resolved_by: 'resolved_by_name', recorded_by: 'recorded_by_name', confirmed_by: 'confirmed_by_name', reading_user_id: 'reading_user_name'
+  resolved_by: 'resolved_by_name', recorded_by: 'recorded_by_name', confirmed_by: 'confirmed_by_name', reading_user_id: 'reading_user_name',
+  approved_by: 'approved_by_name'
 };
 
 /** Tên hiển thị của người phụ trách/người sửa gắn vào bản ghi gửi client */
@@ -1858,6 +1883,13 @@ var ACTION_TABLE_ = [
   'reading.edit|2|net|W',
   'meter.view|1|net|R',
   'meter.summary|1|net|R',
+  // Điện nước Phiên 3 (d1.9): sự kiện đồng hồ — người đọc trở lên lập ở khu vực mình, cấp 3/4 duyệt có PIN (không tự duyệt; Quản trị tự
+  // duyệt phải ghi lý do); sửa nhiều chỉ số một lượt (dời ngày / hủy, PIN); nhập Excel đồng hồ + chỉ số (xem trước, ghi có PIN)
+  'meter.event.create|2|net|W',
+  'meter.event.approve|3|pin|W',
+  'reading.bulk|3|pin|W',
+  'meter.importCheck|3|net|R',
+  'meter.import|3|pin|W',
   // Báo cáo
   'report.pdf|1|net|R',
   'report.logo.get|1|net|R',
@@ -2380,6 +2412,11 @@ var HANDLERS_ = {
   'reading.edit': function (ctx) { return readingEdit_(ctx); },
   'meter.view': function (ctx) { return meterView_(ctx); },
   'meter.summary': function (ctx) { return meterSummary_(ctx); },
+  'meter.event.create': function (ctx) { return meterEventCreate_(ctx); },
+  'meter.event.approve': function (ctx) { return meterEventApprove_(ctx); },
+  'reading.bulk': function (ctx) { return readingBulk_(ctx); },
+  'meter.importCheck': function (ctx) { return meterImportCheck_(ctx); },
+  'meter.import': function (ctx) { return meterImport_(ctx); },
   'report.pdf': function (ctx) { return reportPdfAction_(ctx); },
   'report.logo.get': function (ctx) { return reportLogoGet_(ctx); },
   'report.logo.set': function (ctx) { return reportLogoSet_(ctx); },
@@ -3049,7 +3086,9 @@ var SYNC_ENTITIES_ = [
   { type: 'DOCUMENT', sheet: 'Documents', window: true },
   { type: 'METER', sheet: 'Meters', meter: true },
   { type: 'METER_SEGMENT', sheet: 'MeterSegments', meter: true },
-  { type: 'METER_READING', sheet: 'MeterReadings', meter: true, readWindow: true }
+  { type: 'METER_READING', sheet: 'MeterReadings', meter: true, readWindow: true },
+  // Sự kiện đồng hồ (d1.9, schema 1.2.0): gửi đủ theo khu vực (ít dòng; Chờ xử lý cần sự kiện chờ duyệt)
+  { type: 'METER_EVENT', sheet: 'MeterEvents', meter: true, meterEvent: true }
 ];
 
 function meterSyncFrom_() {
@@ -3131,7 +3170,7 @@ function syncInScope_(ent, row, aux) {
     case 'ASSIGNMENT': case 'RUN': case 'ABNORMAL': case 'MISSED': return inArea(macArea(row.machine_id));
     case 'DAY_CONFIRM': return row.area_id === '*' || inArea(row.area_id);
     case 'METER': return inArea(row.area_id);
-    case 'METER_SEGMENT': case 'METER_READING': return inArea(meterArea(row.meter_id));
+    case 'METER_SEGMENT': case 'METER_READING': case 'METER_EVENT': return inArea(meterArea(row.meter_id));
     case 'DOCUMENT': {
       if (row.entity_type === 'READING') {
         if (!aux.readMeter) { aux.readMeter = {}; readCols_('MeterReadings', ['meter_id']).forEach(function (r) { aux.readMeter[r.reading_id] = r.meter_id; }); }
@@ -3185,10 +3224,11 @@ function syncBootstrap_(ctx) {
   var next = null;
   var t0 = Date.now();
   var budget = Math.max(2000, Math.min(15000, Number(p.budget_ms) || 15000));
-  var meterOk = meterReady_(st);
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st);
   for (; ei < ents.length; ei++) {
     var ent = ents[ei];
     if (ent.meter && !meterOk) continue;
+    if (ent.meterEvent && !eventOk) continue;
     if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
     var rows = syncRows_(ent, aux, null);
     var list = records[ent.type] = records[ent.type] || [];
@@ -3239,8 +3279,8 @@ function syncChanges_(ctx) {
   var st = readState_();
   var head = Number(stateGet_(st, 'sync_revision', 0));
   var changes = [];
-  var meterOk = meterReady_(st);
-  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st);
+  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && (!ent.meterEvent || eventOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
   var tc = ents.length ? tableCache_(ents.map(function (e) { return e.sheet; }).concat(['Templates']), st) : null;
   var aux = { tc: tc, scope: userAreas_(ctx.user) };
   ents.forEach(function (ent) {
@@ -4843,7 +4883,9 @@ function translateText_(text, src, tgt) {
 /** Bảng có dịch máy (dịch bù) — trường gốc */
 var MT_SHEETS_ = {
   LibraryItems: ['name', 'std_text', 'how'], Templates: ['name', 'note'], TemplateItems: ['name', 'std_text', 'how'],
-  Abnormals: ['resolution'], MissedReasons: ['reason']
+  Abnormals: ['resolution'], MissedReasons: ['reason'],
+  // Điện nước (d1.9): tên/vị trí đồng hồ, ghi chú chỉ số (nhập Excel để dịch nền), ghi chú sự kiện
+  Meters: ['name', 'position'], MeterReadings: ['note'], MeterEvents: ['note']
 };
 
 /**
@@ -4893,6 +4935,9 @@ function runBackgroundJobs() {
   var done = 0;
   Object.keys(MT_SHEETS_).forEach(function (sheet) {
     if (Date.now() - t0 > 150000) return;
+    // Sheet điện nước chỉ có sau migrateSchema
+    if ((sheet === 'Meters' || sheet === 'MeterReadings') && !meterReady_()) return;
+    if (sheet === 'MeterEvents' && !meterEventReady_()) return;
     readRows_(sheet).forEach(function (r) {
       if (Date.now() - t0 > 150000 || !r.i18n_meta || !mtEnabled_()) return;
       MT_SHEETS_[sheet].forEach(function (f) {
@@ -7173,7 +7218,7 @@ function adminRecomputeRunStatus() {
 // ===== 31_meters.js =====
 /* 31_meters: Điện nước (d1.7, chuyển từ M&E) — đồng hồ (meter.edit), chỉ số (reading.create chạy được từ hàng chờ offline,
  * reading.edit sửa/hủy). Chép ý từ M&E d4.44 (30_utilities.js), viết lại theo lõi Checksheet: cấp 2/3/4, khu vực phụ trách, executeWrite_.
- * Đồng hồ → giai đoạn (giai đoạn 1 mở khi thêm đồng hồ; thay/đặt lại/đổi hệ số mở giai đoạn mới — Phiên 3) → chỉ số lũy kế ghi giờ
+ * Đồng hồ → giai đoạn (giai đoạn 1 mở khi thêm đồng hồ; thay/đặt lại/đổi hệ số mở giai đoạn mới — 33_meter_events.js) → chỉ số lũy kế ghi giờ
  * đọc thực tế. Chỉ số nhỏ hơn số trước trong cùng giai đoạn → NEEDS_REVIEW "Cần xem lại" (lưu, không chặn, không dùng để tính).
  * Tính bằng số nguyên phần nghìn (không lệch số lẻ). Chốt kỳ B1 ở 32_meter_period.js. */
 
@@ -7521,10 +7566,109 @@ function prevValidReading_(rows, segId, ms, exceptId) {
   return prev;
 }
 
+/* ---------------- Ghi chỉ số trên bản trong bộ nhớ (reading.create, nhập Excel — d1.9) ---------------- */
+
+/**
+ * Bản trong bộ nhớ của một đồng hồ để lập kế hoạch ghi nhiều chỉ số liên tiếp (nhập Excel): giai đoạn và chỉ số (đã bỏ __row),
+ * dòng đã đổi (w: khóa → {sheet, mode, row}, order: thứ tự ghi). Dòng đã có chỉ tăng record_version một lần dù đổi nhiều lần.
+ */
+function meterMem_(segs, all) {
+  var strip = function (r) { var x = clone_(r); delete x.__row; return x; };
+  return { segs: segs.map(strip), all: all.map(strip), w: {}, order: [] };
+}
+
+/** Ghi nhận dòng đổi (row là chính đối tượng trong mem). mode insert: dòng mới (đã cNew_) */
+function memTouch_(ctx, mem, sheet, row, mode) {
+  var k = sheet + ':' + row[sheetSchema_(sheet).key];
+  if (mem.w[k]) return row;
+  if (mode !== 'insert') cUpdate_(ctx, row);
+  mem.w[k] = { sheet: sheet, mode: mode || 'update', row: row };
+  mem.order.push(k);
+  return row;
+}
+
+function memWrites_(mem) {
+  return mem.order.map(function (k) { return mem.w[k]; });
+}
+
+/** Tính lại trạng thái VALID/NEEDS_REVIEW các chỉ số của những giai đoạn segIds; fresh: {reading_id: true} dòng mới (đặt thẳng). Trả id đã đổi */
+function memRecheck_(ctx, mem, segIds, fresh) {
+  var flipped = [];
+  Object.keys(segIds).forEach(function (sid) {
+    var rows = mem.all.filter(function (r) { return r.meter_segment_id === sid; });
+    var st = segmentStatuses_(rows);
+    rows.forEach(function (r) {
+      if (r.status === 'VOID' || !st[r.reading_id] || r.status === st[r.reading_id]) return;
+      r.status = st[r.reading_id];
+      if (fresh && fresh[r.reading_id]) return;
+      memTouch_(ctx, mem, 'MeterReadings', r);
+      flipped.push(r.reading_id);
+    });
+  });
+  return flipped;
+}
+
+/** Mốc gốc hiện tại: số mở của giai đoạn đầu (không do sự kiện) */
+function baselineReading_(all, firstSeg) {
+  if (!firstSeg) return null;
+  return all.filter(function (r) { return r.meter_segment_id === firstSeg.segment_id && r.reading_kind === 'SEGMENT_OPENING' && r.status !== 'VOID'; })[0] || null;
+}
+
+/**
+ * Lập kế hoạch ghi một chỉ số lên bản trong bộ nhớ (kiểm hết rồi mới đổi mem). q: {reading_id, at (đã chuẩn +07:00), val, note_vi,
+ * note_zh, i18n_meta}. Quy tắc (như M&E d4.44, thêm d1.9):
+ *  - đồng hồ chưa có số mở và chưa có chỉ số nào: lần đọc đầu là mốc gốc (SEGMENT_OPENING) của giai đoạn đầu;
+ *  - d1.9: lúc đọc sớm hơn mốc gốc của giai đoạn đầu (chép sổ giấy cũ sau khi đã đọc trên app) → thành mốc gốc mới, mốc gốc cũ
+ *    thành chỉ số thường; số phải không lớn hơn mốc gốc cũ (READING_ABOVE_BASELINE);
+ *  - còn lại thuộc giai đoạn chứa lúc đọc; nhỏ hơn số trước → NEEDS_REVIEW (lần ghi trước được giữ).
+ * Trả {row, seg, kind, prev, flipped, baseline_moved}.
+ */
+function planReading_(ctx, m, mem, q) {
+  var ms = tms_(q.at);
+  var segs = mem.segs, all = mem.all;
+  var seg = segmentAt_(segs, ms);
+  var first = segs[0] || null;
+  var kind = 'REGULAR', mode = '';
+  var ob = null;
+  var firstEmpty = first && segs.length === 1 && (first.opening_value === null || first.opening_value === '') &&
+    !all.some(function (r) { return r.status !== 'VOID'; });
+  if (firstEmpty) { seg = first; kind = 'SEGMENT_OPENING'; mode = 'FIRST'; }
+  else if (!seg && first && ms < tms_(first.start_at)) {
+    ob = baselineReading_(all, first);
+    if (ob && !ob.event_id) {
+      if (milli_(q.val) > milli_(ob.cumulative_value)) throw validationError_([fieldError_('cumulative_value', 'READING_ABOVE_BASELINE')]);
+      seg = first; kind = 'SEGMENT_OPENING'; mode = 'EXTEND';
+    }
+  }
+  if (!seg) throw validationError_([fieldError_('measured_at', 'READING_BEFORE_START')]);
+  if (readingDuplicate_(all, seg.segment_id, ms, null)) throw validationError_([fieldError_('measured_at', 'READING_DUPLICATE')]);
+  var prev = mode ? null : prevValidReading_(all, seg.segment_id, ms, null);
+  // Đủ điều kiện: đổi bản trong bộ nhớ
+  if (mode) {
+    seg.opening_value = q.val;
+    if (mode === 'EXTEND' || ms < tms_(seg.start_at)) seg.start_at = q.at;
+    memTouch_(ctx, mem, 'MeterSegments', seg);
+    if (ob) { ob.reading_kind = 'REGULAR'; memTouch_(ctx, mem, 'MeterReadings', ob); }
+  }
+  var row = cNew_(ctx, {
+    reading_id: q.reading_id, meter_id: m.meter_id, meter_segment_id: seg.segment_id, measured_at: q.at, cumulative_value: q.val,
+    multiplier_at_reading: seg.multiplier, reading_user_id: ctx.user.user_id, status: 'VALID',
+    note_vi: q.note_vi || '', note_zh: q.note_zh || '', i18n_meta: q.i18n_meta || {},
+    reading_kind: kind, event_id: '', edit_reason: '', void_reason: ''
+  });
+  all.push(row);
+  memTouch_(ctx, mem, 'MeterReadings', row, 'insert');
+  var segIds = {}; segIds[seg.segment_id] = true;
+  var fresh = {}; fresh[row.reading_id] = true;
+  var flipped = memRecheck_(ctx, mem, segIds, fresh);
+  return { row: row, seg: seg, kind: kind, prev: prev, flipped: flipped, baseline_moved: mode === 'EXTEND' };
+}
+
 /**
  * reading.create (cấp 2+, khu vực mình; offline được): {reading_id, meter_id, cumulative_value, measured_at, note_vi/zh?}.
  * Ảnh đồng hồ (tùy chọn) gửi sau bằng doc.upload {entity_type: READING, entity_id: reading_id, kind: PHOTO_METER}.
  * Lần đọc đầu tiên của đồng hồ chưa có số mở là mốc gốc (SEGMENT_OPENING). Chỉ số nhỏ hơn lần trước → NEEDS_REVIEW (lưu, không chặn).
+ * Lúc đọc sớm hơn mốc gốc (giai đoạn đầu): thành mốc gốc mới (d1.9, nhập bù sổ giấy cũ).
  * Ghi đúng lúc đọc thực tế (chép sổ giấy: số đọc sáng ngày X+1 thì ghi ngày X+1 — bài học M&E d4.39).
  */
 function readingCreate_(ctx) {
@@ -7548,49 +7692,23 @@ function readingCreate_(ctx) {
       if (findRowNums_('MeterReadings', 'reading_id', p.reading_id).length) throw validationError_([fieldError_('reading_id', 'ID_EXISTS')]);
       var m = meterOrThrow_(p.meter_id);
       if (m.active === false) throw validationError_([fieldError_('meter_id', 'METER_INACTIVE')]);
-      var at = normTime_(p.measured_at), ms = tms_(at);
-      var segs = meterSegments_(m.meter_id);
-      var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
-      var writes = [];
-      var seg = segmentAt_(segs, ms);
-      var first = segs[0];
-      var kind = 'REGULAR';
-      // Đồng hồ thêm không kèm số mở: lần đọc đầu tiên là mốc gốc của giai đoạn đầu (có thể sớm hơn lúc thêm đồng hồ)
-      var firstEmpty = first && segs.length === 1 && (first.opening_value === null || first.opening_value === '') &&
-        !all.some(function (r) { return r.status !== 'VOID'; });
-      if (firstEmpty) {
-        seg = first;
-        kind = 'SEGMENT_OPENING';
-        var f2 = clone_(first); delete f2.__row;
-        f2.opening_value = val;
-        if (ms < tms_(first.start_at)) f2.start_at = at;
-        cUpdate_(ctx, f2);
-        writes.push({ sheet: 'MeterSegments', mode: 'update', row: f2 });
-      }
-      if (!seg) throw validationError_([fieldError_('measured_at', 'READING_BEFORE_START')]);
-      if (readingDuplicate_(all, seg.segment_id, ms, null)) throw validationError_([fieldError_('measured_at', 'READING_DUPLICATE')]);
-      var row = cNew_(ctx, {
-        reading_id: p.reading_id, meter_id: m.meter_id, meter_segment_id: seg.segment_id, measured_at: at, cumulative_value: val,
-        multiplier_at_reading: seg.multiplier, reading_user_id: ctx.user.user_id, status: 'VALID',
-        note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '', i18n_meta: tr ? tr.meta : {},
-        reading_kind: kind, event_id: '', edit_reason: '', void_reason: ''
+      var at = normTime_(p.measured_at);
+      var mem = meterMem_(meterSegments_(m.meter_id), findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; }));
+      var pl = planReading_(ctx, m, mem, {
+        reading_id: p.reading_id, at: at, val: val,
+        note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '', i18n_meta: tr ? tr.meta : {}
       });
-      var bySeg = {};
-      bySeg[seg.segment_id] = all.filter(function (r) { return r.meter_segment_id === seg.segment_id; }).concat([row]);
-      var skip = {}; skip[row.reading_id] = row;
-      var flipped = recheckSegments_(ctx, bySeg, writes, skip);
-      writes.unshift({ sheet: 'MeterReadings', mode: 'insert', row: row });
-      var prev = prevValidReading_(all, seg.segment_id, ms, null);
+      var row = pl.row, prev = pl.prev;
       return {
-        writes: writes,
+        writes: memWrites_(mem),
         result: {
           entity_type: 'METER_READING', entity_id: row.reading_id, record_version: 1, status: row.status, record: projectRow_(ctx, row),
           previous: prev ? { reading_id: prev.reading_id, cumulative_value: prev.cumulative_value, measured_at: prev.measured_at } : null,
-          consumption: prev && row.status === 'VALID' ? segUse_(prev.cumulative_value, row.cumulative_value, seg.multiplier) : null,
-          flipped: flipped
+          consumption: prev && row.status === 'VALID' ? segUse_(prev.cumulative_value, row.cumulative_value, pl.seg.multiplier) : null,
+          flipped: pl.flipped, baseline_moved: pl.baseline_moved
         },
         record_version: 1,
-        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { reading_id: row.reading_id, cumulative_value: val, measured_at: at, status: row.status, reading_kind: kind } }
+        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { reading_id: row.reading_id, cumulative_value: val, measured_at: at, status: row.status, reading_kind: pl.kind } }
       };
     }
   });
@@ -7922,6 +8040,7 @@ function meterView_(ctx) {
   return {
     meter: projectRow_(ctx, m), segments: segs.map(function (s) { return projectRow_(ctx, s); }),
     readings: hist.slice(0, limit).map(function (r) { return projectRow_(ctx, r); }), more: hist.length > limit,
+    events: meterEventsOf_(m.meter_id).map(function (e) { return projectRow_(ctx, e); }),
     period_type: type, window_hours: W, periods: periods, today: todayVN_()
   };
 }
@@ -8001,6 +8120,820 @@ function meterSummary_(ctx) {
   var nDays = dayNum_(b) - dayNum_(a) + 1;
   if (nDays >= 2 && nDays <= METER_DAILY_MAX_DAYS_) out.daily = meterDaily_(d, meters, top, a, b, W, nowMs);
   return out;
+}
+
+// ===== 33_meter_events.js =====
+/* 33_meter_events: Điện nước Phiên 3 (d1.9) — sự kiện đồng hồ (thay / đặt lại / đổi hệ số, duyệt có PIN, mở giai đoạn mới) và
+ * sửa nhiều chỉ số một lượt (dời ngày / hủy). Chép ý từ M&E d4.44 (meterEventCreate_, meterEventApprove_, readingBulk_), viết lại theo
+ * lõi Checksheet: cấp 2/3/4, khu vực phụ trách, executeWrite_. Sự kiện cần schema 1.2.0 (sheet MeterEvents, chạy migrateSchema). */
+
+var READING_BULK_MAX_ = 200;
+
+/** Máy chủ đã chạy migrateSchema có sheet MeterEvents (schema ≥ 1.2.0) */
+function meterEventReady_(st) {
+  try {
+    var v = st ? stateGet_(st, 'schema_version', '') : sysStateCached_().schema_version;
+    return cmpVersion_(v || '0', METER_EVENT_SCHEMA_) >= 0;
+  } catch (e) { return false; }
+}
+
+function assertMeterEventReady_() {
+  assertMeterReady_();
+  if (!meterEventReady_()) throw validationError_([fieldError_('event_id', 'MIGRATE_REQUIRED')]);
+}
+
+/** Sự kiện của một đồng hồ (mới nhất trước); [] khi chưa migrate */
+function meterEventsOf_(meterId) {
+  if (!meterEventReady_()) return [];
+  return findAll_('MeterEvents', 'meter_id', meterId).filter(function (e) { return !e.archived_at; })
+    .sort(function (a, b) { return tms_(b.event_at) - tms_(a.event_at) || String(b.created_at).localeCompare(String(a.created_at)); });
+}
+
+/** Số hợp lệ lớn nhất của giai đoạn tới lúc ms (số chốt không được nhỏ hơn) */
+function maxValidUntil_(reads, segId, ms) {
+  var low = null;
+  reads.forEach(function (r) {
+    if (r.archived_at || r.meter_segment_id !== segId || r.status !== 'VALID' || tms_(r.measured_at) > ms) return;
+    if (low === null || milli_(r.cumulative_value) > milli_(low)) low = r.cumulative_value;
+  });
+  return low;
+}
+
+/* ---------------- Sự kiện đồng hồ ---------------- */
+
+/**
+ * meter.event.create (cấp 2+, khu vực mình; cần mạng): {event_id, meter_id, event_type: REPLACE | RESET | MULTIPLIER_CHANGE, event_at,
+ * closing_value (số chốt đồng hồ cũ), opening_value (số mở; đổi hệ số = số chốt), new_serial? (thay), new_multiplier? (thay; đổi hệ số:
+ * bắt buộc, khác hệ số đang dùng), note_vi/zh?}. Chờ duyệt; mỗi đồng hồ một sự kiện chờ duyệt (EVENT_PENDING). Lúc sự kiện phải sau
+ * đầu giai đoạn hiện tại; số chốt không nhỏ hơn chỉ số hợp lệ đã ghi trước lúc đó (EVENT_CLOSING_TOO_LOW).
+ */
+function meterEventCreate_(ctx) {
+  assertMeterEventReady_();
+  var p = ctx.req.payload || {};
+  var errs = [];
+  if (!isUuidV4_(p.event_id)) errs.push(fieldError_('event_id', 'ID_INVALID'));
+  if (!isUuidV4_(p.meter_id)) errs.push(fieldError_('meter_id', p.meter_id ? 'ID_INVALID' : 'REQUIRED'));
+  if (METER_EVENT_TYPES_.indexOf(p.event_type) < 0) errs.push(fieldError_('event_type', p.event_type ? 'INVALID_VALUE' : 'REQUIRED'));
+  if (!p.event_at) errs.push(fieldError_('event_at', 'REQUIRED')); else checkTimeField_(p, 'event_at', errs);
+  var blank = function (v) { return v === undefined || v === null || v === ''; };
+  var closing = meterNum_(p.closing_value);
+  if (closing === null) errs.push(fieldError_('closing_value', blank(p.closing_value) ? 'REQUIRED' : 'INVALID_VALUE'));
+  var opening = p.event_type === 'MULTIPLIER_CHANGE' ? closing : meterNum_(p.opening_value);
+  if (opening === null && p.event_type !== 'MULTIPLIER_CHANGE') errs.push(fieldError_('opening_value', blank(p.opening_value) ? 'REQUIRED' : 'INVALID_VALUE'));
+  var newMult = null;
+  if (!blank(p.new_multiplier) && p.event_type !== 'RESET') {
+    newMult = meterNum_(p.new_multiplier, MULTIPLIER_MAX_);
+    if (newMult === null || newMult === 0) errs.push(fieldError_('new_multiplier', 'INVALID_VALUE'));
+  }
+  if (p.event_type === 'MULTIPLIER_CHANGE' && blank(p.new_multiplier)) errs.push(fieldError_('new_multiplier', 'REQUIRED'));
+  if (p.new_serial !== undefined && String(p.new_serial).length > 80) errs.push(fieldError_('new_serial', 'INVALID_VALUE'));
+  ['note_vi', 'note_zh'].forEach(function (f) { if (p[f] !== undefined && String(p[f] || '').length > 300) errs.push(fieldError_(f, 'INVALID_VALUE')); });
+  if (Number(ctx.req.expected_version || 0) !== 0) errs.push(fieldError_('expected_version', 'INVALID_VALUE'));
+  if (errs.length) throw validationError_(errs);
+  var m0 = meterOrThrow_(p.meter_id);
+  assertMeterArea_(ctx, m0);
+  var tr = (trimStr_(p.note_vi) || trimStr_(p.note_zh)) ? applyTranslations_('MeterEvents', ['note'], p, null) : null;
+  return executeWrite_(ctx, {
+    entity_type: 'METER_EVENT', entity_id: p.event_id,
+    build: function () {
+      if (findRowNums_('MeterEvents', 'event_id', p.event_id).length) throw validationError_([fieldError_('event_id', 'ID_EXISTS')]);
+      var m = meterOrThrow_(p.meter_id);
+      if (m.active === false) throw validationError_([fieldError_('meter_id', 'METER_INACTIVE')]);
+      if (meterEventsOf_(m.meter_id).some(function (e) { return e.status === 'PENDING_APPROVAL'; })) throw validationError_([fieldError_('meter_id', 'EVENT_PENDING')]);
+      var segs = meterSegments_(m.meter_id);
+      var cur = segs[segs.length - 1];
+      var at = normTime_(p.event_at), ms = tms_(at);
+      if (!cur || ms <= tms_(cur.start_at)) throw validationError_([fieldError_('event_at', 'EVENT_TIME_INVALID')]);
+      var oldMult = Number(cur.multiplier);
+      var nm = newMult === null ? oldMult : newMult;
+      if (p.event_type === 'MULTIPLIER_CHANGE' && milli_(nm) === milli_(oldMult)) throw validationError_([fieldError_('new_multiplier', 'MULTIPLIER_SAME')]);
+      var low = maxValidUntil_(findAll_('MeterReadings', 'meter_id', m.meter_id), cur.segment_id, ms);
+      if (low !== null && milli_(closing) < milli_(low)) throw validationError_([fieldError_('closing_value', 'EVENT_CLOSING_TOO_LOW')]);
+      var oldSerial = String(cur.serial || m.serial || '');
+      var row = cNew_(ctx, {
+        event_id: p.event_id, meter_id: m.meter_id, event_type: p.event_type, event_at: at, old_serial: oldSerial,
+        new_serial: p.event_type === 'REPLACE' ? trimStr_(p.new_serial) : oldSerial, closing_value: closing, opening_value: opening,
+        old_segment_id: cur.segment_id, new_segment_id: '', old_multiplier: oldMult, new_multiplier: nm, status: 'PENDING_APPROVAL',
+        approved_by: '', approved_at: '', reject_reason: '', note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '',
+        i18n_meta: tr ? tr.meta : {}
+      });
+      return {
+        writes: [{ sheet: 'MeterEvents', mode: 'insert', row: row }],
+        result: { entity_type: 'METER_EVENT', entity_id: row.event_id, record_version: 1, status: row.status, record: projectRow_(ctx, row) },
+        record_version: 1,
+        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { event_id: row.event_id, event_type: row.event_type, event_at: at, closing_value: closing, opening_value: opening, new_multiplier: nm, new_serial: row.new_serial } }
+      };
+    }
+  });
+}
+
+/**
+ * meter.event.approve (cấp 3/4, PIN, khu vực mình): {event_id, decision: APPROVE | REJECT, reason (từ chối; Quản trị tự duyệt sự kiện
+ * mình lập)}. Người lập không tự duyệt (EVENT_SELF), trừ Quản trị (cấp 4) ghi lý do — như M&E d4.34.
+ * Duyệt: đóng giai đoạn cũ (số chốt, end_at = lúc sự kiện), mở giai đoạn mới (số mở, hệ số, serial), ghi hai chỉ số SEGMENT_CLOSING /
+ * SEGMENT_OPENING đúng lúc sự kiện; chỉ số thường ghi sau lúc sự kiện chuyển sang giai đoạn mới (trùng đúng lúc sự kiện thì hủy — số
+ * chốt thay thế) và được xét lại trạng thái. Đồng hồ nhận hệ số, serial, giai đoạn hiện tại mới.
+ */
+function meterEventApprove_(ctx) {
+  assertMeterEventReady_();
+  var p = ctx.req.payload || {};
+  var errs = [];
+  if (['APPROVE', 'REJECT'].indexOf(p.decision) < 0) errs.push(fieldError_('decision', p.decision ? 'INVALID_VALUE' : 'REQUIRED'));
+  if (p.decision === 'REJECT' && !trimStr_(p.reason)) errs.push(fieldError_('reason', 'REQUIRED'));
+  if (String(p.reason || '').length > 300) errs.push(fieldError_('reason', 'INVALID_VALUE'));
+  if (!isUuidV4_(p.event_id)) errs.push(fieldError_('event_id', 'ID_INVALID'));
+  if (errs.length) throw validationError_(errs);
+  return executeWrite_(ctx, {
+    entity_type: 'METER_EVENT', entity_id: p.event_id,
+    build: function () {
+      var ev = findOne_('MeterEvents', 'event_id', p.event_id);
+      if (!ev || ev.archived_at) throw apiError_('NOT_FOUND');
+      var m = meterOrThrow_(ev.meter_id);
+      assertMeterArea_(ctx, m);
+      var basis = authBasis_(ctx);
+      if (ev.created_by === ctx.user.user_id) {
+        if (Number(ctx.user.role_level) < 4) throw validationError_([fieldError_('event_id', 'EVENT_SELF')]);
+        if (!trimStr_(p.reason)) throw validationError_([fieldError_('reason', 'REQUIRED')]);
+        basis = 'SELF_APPROVAL_ADMIN';
+      }
+      assertVersion_(ctx, ev, 'METER_EVENT', 'MeterEvents');
+      if (ev.status !== 'PENDING_APPROVAL') throw validationError_([fieldError_('status', 'STATUS_INVALID')]);
+      var e2 = clone_(ev); delete e2.__row;
+      var writes = [];
+      if (p.decision === 'REJECT') {
+        e2.status = 'REJECTED'; e2.reject_reason = trimStr_(p.reason).slice(0, 300);
+        e2.approved_by = ctx.user.user_id; e2.approved_at = isoVN_(now_());
+        cUpdate_(ctx, e2);
+        writes.push({ sheet: 'MeterEvents', mode: 'update', row: e2 });
+      } else {
+        var segs = meterSegments_(m.meter_id);
+        var cur = segs[segs.length - 1];
+        var ms = tms_(ev.event_at);
+        if (!cur || cur.segment_id !== ev.old_segment_id || ms <= tms_(cur.start_at)) throw validationError_([fieldError_('event_at', 'EVENT_TIME_INVALID')]);
+        var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
+        var low = maxValidUntil_(all, cur.segment_id, ms);
+        if (low !== null && milli_(ev.closing_value) < milli_(low)) throw validationError_([fieldError_('closing_value', 'EVENT_CLOSING_TOO_LOW')]);
+        var newSegId = uuid_();
+        var oldSeg = clone_(cur); delete oldSeg.__row;
+        oldSeg.end_at = ev.event_at; oldSeg.closing_value = ev.closing_value; oldSeg.status = 'CLOSED';
+        cUpdate_(ctx, oldSeg);
+        var newSeg = cNew_(ctx, {
+          segment_id: newSegId, meter_id: m.meter_id, serial: ev.new_serial || '', start_at: ev.event_at, end_at: '',
+          opening_value: ev.opening_value, closing_value: '', multiplier: Number(ev.new_multiplier), event_id: ev.event_id, status: 'ACTIVE',
+          seq_no: Number(cur.seq_no) + 1
+        });
+        var mk = function (segId, kind, value, mult) {
+          return cNew_(ctx, {
+            reading_id: uuid_(), meter_id: m.meter_id, meter_segment_id: segId, measured_at: ev.event_at, cumulative_value: value,
+            multiplier_at_reading: mult, reading_user_id: ev.created_by, status: 'VALID', note_vi: '', note_zh: '', i18n_meta: {},
+            reading_kind: kind, event_id: ev.event_id, edit_reason: '', void_reason: ''
+          });
+        };
+        var closeR = mk(cur.segment_id, 'SEGMENT_CLOSING', ev.closing_value, Number(cur.multiplier));
+        var openR = mk(newSegId, 'SEGMENT_OPENING', ev.opening_value, Number(ev.new_multiplier));
+        // Chỉ số thường ghi sau lúc sự kiện (đã ghi trước khi duyệt) thuộc giai đoạn mới; trùng đúng lúc sự kiện: hủy (số chốt thay thế)
+        var moved = [], keep = [];
+        all.forEach(function (r) {
+          if (r.meter_segment_id === cur.segment_id && tms_(r.measured_at) >= ms && (r.reading_kind || 'REGULAR') === 'REGULAR') {
+            var r2 = clone_(r); delete r2.__row;
+            r2.meter_segment_id = newSegId; r2.multiplier_at_reading = Number(ev.new_multiplier);
+            if (r2.status !== 'VOID' && tms_(r2.measured_at) === ms) { r2.status = 'VOID'; r2.void_reason = 'Trùng lúc sự kiện đồng hồ · 与表计事件同时'; }
+            moved.push(r2);
+          } else keep.push(r);
+        });
+        var mm = clone_(m); delete mm.__row;
+        mm.current_segment_id = newSegId; mm.serial = newSeg.serial; mm.multiplier = Number(ev.new_multiplier);
+        cUpdate_(ctx, mm);
+        e2.status = 'APPROVED'; e2.approved_by = ctx.user.user_id; e2.approved_at = isoVN_(now_()); e2.new_segment_id = newSegId;
+        if (basis === 'SELF_APPROVAL_ADMIN') e2.reject_reason = '';
+        cUpdate_(ctx, e2);
+        writes.push({ sheet: 'MeterEvents', mode: 'update', row: e2 });
+        writes.push({ sheet: 'MeterSegments', mode: 'update', row: oldSeg });
+        writes.push({ sheet: 'MeterSegments', mode: 'insert', row: newSeg });
+        writes.push({ sheet: 'Meters', mode: 'update', row: mm });
+        writes.push({ sheet: 'MeterReadings', mode: 'insert', row: closeR });
+        writes.push({ sheet: 'MeterReadings', mode: 'insert', row: openR });
+        var bySeg = {};
+        bySeg[cur.segment_id] = keep.filter(function (r) { return r.meter_segment_id === cur.segment_id; }).concat([closeR]);
+        bySeg[newSegId] = moved.concat([openR]);
+        var skip = {};
+        moved.forEach(function (r) { skip[r.reading_id] = r; });
+        skip[closeR.reading_id] = closeR; skip[openR.reading_id] = openR;
+        recheckSegments_(ctx, bySeg, writes, skip);
+        moved.forEach(function (r) { cUpdate_(ctx, r); writes.push({ sheet: 'MeterReadings', mode: 'update', row: r }); });
+      }
+      return {
+        writes: writes,
+        result: { entity_type: 'METER_EVENT', entity_id: e2.event_id, status: e2.status, record_version: e2.record_version, record: projectRow_(ctx, e2) },
+        record_version: e2.record_version,
+        audit: {
+          entity_type: 'METER', entity_id: ev.meter_id, before_json: { event_id: ev.event_id, status: ev.status },
+          after_json: { event_id: ev.event_id, event_type: ev.event_type, status: e2.status, new_segment_id: e2.new_segment_id || undefined },
+          reason: trimStr_(p.reason).slice(0, 300), auth_basis: basis
+        }
+      };
+    }
+  });
+}
+
+/* ---------------- Sửa nhiều chỉ số (reading.bulk) ---------------- */
+
+/**
+ * reading.bulk (cấp 3/4 + PIN, khu vực mình; M&E d4.39 — chép sổ giấy theo "ngày chốt" làm lệch một ngày, sửa từng số rất lâu):
+ * {meter_id, reading_ids: [...] (1–200), op: SHIFT | VOID, days (SHIFT: −7…7, khác 0), time? 'HH:MM' (SHIFT: đặt giờ đọc, trống = giữ giờ),
+ *  reason, versions?: {reading_id: record_version}} — một lượt ghi, một dòng nhật ký; lỗi ở dòng nào thì không ghi gì.
+ * SHIFT: dời lúc đọc thêm `days` ngày; chặn: chỉ số đã hủy, số mở/chốt do sự kiện (mốc gốc dời được nếu vẫn là số sớm nhất của giai
+ * đoạn đầu), thời điểm tương lai, trùng lúc đọc, rơi vào cùng ngày với chỉ số khác (trước đó khác ngày), đảo thứ tự (số hợp lệ thành
+ * "cần xem lại"). VOID: hủy các chỉ số thường. Lỗi theo dòng: field reading_ids, row = vị trí trong reading_ids.
+ */
+function readingBulk_(ctx) {
+  assertMeterReady_();
+  var p = ctx.req.payload || {};
+  var errs = [];
+  var ids = Array.isArray(p.reading_ids) ? p.reading_ids.map(String) : [];
+  var uniq = {};
+  ids.forEach(function (id) { uniq[id] = true; });
+  if (!isUuidV4_(p.meter_id)) errs.push(fieldError_('meter_id', p.meter_id ? 'ID_INVALID' : 'REQUIRED'));
+  if (!ids.length || ids.length > READING_BULK_MAX_ || Object.keys(uniq).length !== ids.length || ids.some(function (id) { return !isUuidV4_(id); })) {
+    errs.push(fieldError_('reading_ids', ids.length ? 'INVALID_VALUE' : 'REQUIRED'));
+  }
+  if (p.op !== 'SHIFT' && p.op !== 'VOID') errs.push(fieldError_('op', p.op ? 'INVALID_VALUE' : 'REQUIRED'));
+  var days = Number(p.days);
+  if (p.op === 'SHIFT' && !(days >= -7 && days <= 7 && days !== 0 && Math.floor(days) === days)) errs.push(fieldError_('days', 'INVALID_VALUE'));
+  var hm = p.op === 'SHIFT' && p.time !== undefined && p.time !== null && p.time !== '' ? String(p.time) : '';
+  if (hm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hm)) errs.push(fieldError_('time', 'INVALID_VALUE'));
+  var reason = trimStr_(p.reason);
+  if (!reason) errs.push(fieldError_('reason', 'REQUIRED'));
+  if (reason.length > 300) errs.push(fieldError_('reason', 'INVALID_VALUE'));
+  if (errs.length) throw validationError_(errs);
+  var m0 = meterOrThrow_(p.meter_id);
+  assertMeterArea_(ctx, m0);
+  return executeWrite_(ctx, {
+    entity_type: 'METER', entity_id: p.meter_id,
+    build: function () {
+      var m = meterOrThrow_(p.meter_id);
+      var segs = meterSegments_(m.meter_id);
+      var firstSeg = segs[0] || null;
+      var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
+      var byId = {};
+      all.forEach(function (r) { byId[r.reading_id] = r; });
+      var vers = p.versions && typeof p.versions === 'object' ? p.versions : {};
+      var rowErrs = [];
+      var bad = function (i, code) { rowErrs.push(fieldError_('reading_ids', code, i)); };
+      var dayOf = function (iso) { return isoVN_(parseTime_(iso)).slice(0, 10); };
+      var nowMs = nowEffMs_();
+      var moved = {}, olds = {};
+      var segUpd = null;
+      ids.forEach(function (id, i) {
+        var r = byId[id];
+        if (!r) { bad(i, 'NOT_FOUND'); return; }
+        if (vers[id] !== undefined && Number(vers[id]) !== Number(r.record_version || 0)) {
+          throw apiError_('VERSION_CONFLICT', { entity_type: 'METER_READING', server: projectRow_(ctx, r), server_version: r.record_version });
+        }
+        if (r.status === 'VOID') { bad(i, 'READING_VOID'); return; }
+        var kind = r.reading_kind || 'REGULAR';
+        // Mốc gốc (số mở giai đoạn đầu, không do sự kiện) dời được; số mở/chốt do sự kiện thì không
+        var baseline = kind === 'SEGMENT_OPENING' && !r.event_id && firstSeg && r.meter_segment_id === firstSeg.segment_id;
+        if (kind !== 'REGULAR' && !(p.op === 'SHIFT' && baseline)) { bad(i, 'SEGMENT_BOUND_FIXED'); return; }
+        var row = clone_(r); delete row.__row;
+        olds[id] = { measured_at: r.measured_at, status: r.status, segment: r.meter_segment_id };
+        if (p.op === 'VOID') {
+          row.status = 'VOID'; row.void_reason = reason.slice(0, 300);
+        } else {
+          var at = isoVN_(new Date(tms_(r.measured_at) + days * 86400000));
+          if (hm) at = normTime_(at.slice(0, 10) + 'T' + hm + ':00+07:00');
+          var ms = tms_(at);
+          if (ms > nowMs + 5 * 60000) { bad(i, 'READING_FUTURE'); return; }
+          var seg = segmentAt_(segs, ms);
+          if (!seg && baseline && ms < tms_(firstSeg.start_at)) seg = firstSeg;
+          if (!seg) { bad(i, 'READING_BEFORE_START'); return; }
+          if (baseline && seg.segment_id !== firstSeg.segment_id) { bad(i, 'SEGMENT_BOUND_FIXED'); return; }
+          // Mốc gốc dời: giai đoạn đầu bắt đầu theo mốc gốc (như reading.edit)
+          if (baseline) { segUpd = clone_(firstSeg); delete segUpd.__row; segUpd.start_at = at; }
+          row.measured_at = at;
+          row.meter_segment_id = seg.segment_id;
+          row.multiplier_at_reading = seg.multiplier;
+        }
+        row.edit_reason = reason.slice(0, 300);
+        moved[id] = row;
+      });
+      if (rowErrs.length) throw validationError_(rowErrs);
+      var replaced = all.map(function (x) { return moved[x.reading_id] || x; });
+      var live = replaced.filter(function (x) { return x.status !== 'VOID'; });
+      if (p.op === 'SHIFT') {
+        ids.forEach(function (id, i) {
+          var row = moved[id];
+          var ms = tms_(row.measured_at), d = dayOf(row.measured_at), d0 = dayOf(olds[id].measured_at);
+          if (readingDuplicate_(replaced, row.meter_segment_id, ms, row.reading_id)) { bad(i, 'READING_DUPLICATE'); return; }
+          // Rơi vào cùng ngày với một chỉ số khác (trước khi dời hai số khác ngày) → số đầu ngày dùng để tính đổi ngầm: chặn.
+          // Số chốt/mở do sự kiện vốn nằm cùng ngày với số thường: không tính là trùng ngày
+          var clash = live.some(function (y) {
+            if (y.reading_id === id || y.event_id || dayOf(y.measured_at) !== d) return false;
+            var y0 = olds[y.reading_id] ? olds[y.reading_id].measured_at : y.measured_at;
+            return dayOf(y0) !== d0;
+          });
+          if (clash) { bad(i, 'READING_SAME_DAY'); return; }
+          if (row.reading_kind === 'SEGMENT_OPENING' && live.some(function (y) { return y.reading_id !== id && y.meter_segment_id === row.meter_segment_id && tms_(y.measured_at) < ms; })) {
+            bad(i, 'SEGMENT_BOUND_FIXED');
+          }
+        });
+        if (rowErrs.length) throw validationError_(rowErrs);
+      }
+      var writes = [];
+      var bySeg = {};
+      ids.forEach(function (id) { bySeg[olds[id].segment] = true; bySeg[moved[id].meter_segment_id] = true; });
+      Object.keys(bySeg).forEach(function (sid) { bySeg[sid] = replaced.filter(function (x) { return x.meter_segment_id === sid; }); });
+      var skip = {};
+      ids.forEach(function (id) { skip[id] = moved[id]; });
+      recheckSegments_(ctx, bySeg, writes, skip);
+      if (p.op === 'SHIFT') {
+        // Đảo thứ tự: số đang hợp lệ (dời hoặc không) thành "cần xem lại" → chặn, không ghi gì
+        ids.forEach(function (id, i) { if (olds[id].status === 'VALID' && moved[id].status === 'NEEDS_REVIEW') bad(i, 'READING_ORDER'); });
+        writes.forEach(function (w) {
+          if (w.row.status !== 'NEEDS_REVIEW') return;
+          var at0 = byId[w.row.reading_id];
+          if (at0 && at0.status === 'VALID') rowErrs.push(fieldError_('reading_ids', 'READING_ORDER', null));
+        });
+        if (rowErrs.length) throw validationError_(rowErrs);
+      }
+      ids.forEach(function (id) { cUpdate_(ctx, moved[id]); writes.unshift({ sheet: 'MeterReadings', mode: 'update', row: moved[id] }); });
+      if (segUpd) { cUpdate_(ctx, segUpd); writes.push({ sheet: 'MeterSegments', mode: 'update', row: segUpd }); }
+      var items = ids.map(function (id) { var r = moved[id]; return { reading_id: id, measured_at: r.measured_at, status: r.status, record_version: r.record_version }; });
+      return {
+        writes: writes,
+        result: { entity_type: 'METER', entity_id: m.meter_id, op: p.op, count: ids.length, items: items },
+        record_version: null,
+        audit: {
+          entity_type: 'METER', entity_id: m.meter_id, reason: reason,
+          before_json: { op: p.op, items: ids.map(function (id) { return { reading_id: id, measured_at: olds[id].measured_at, status: olds[id].status }; }) },
+          after_json: { op: p.op, days: p.op === 'SHIFT' ? days : undefined, time: hm || undefined, items: items.map(function (x) { return { reading_id: x.reading_id, measured_at: x.measured_at, status: x.status }; }) }
+        }
+      };
+    }
+  });
+}
+
+// ===== 34_meter_import.js =====
+/* 34_meter_import: Điện nước Phiên 3 (d1.9) — nhập Excel đồng hồ + chỉ số (chép sổ giấy cũ). App đọc tệp (sheet meters, readings),
+ * chuẩn hóa ô (ngày giờ → ISO +07:00, số, đúng/sai) rồi gửi:
+ *  - meter.importCheck (cấp 3, xem trước, không ghi): từng dòng Thêm / Sửa (các cột đổi) / Không đổi / Lỗi; chỉ số: Thêm (mốc gốc,
+ *    cần xem lại) / Đã có / Lỗi;
+ *  - meter.import (cấp 3, PIN): kiểm lại dưới khóa ghi, còn lỗi thì không ghi gì; hết lỗi thì ghi một lượt, một dòng nhật ký.
+ * Đồng hồ: có meter_id hoặc mã đã có → sửa (chỉ cột có trong tệp; ô trống = xóa trừ tên/loại/tần suất/hệ số/đang dùng giữ nguyên), không có →
+ * thêm (mã trống = máy chủ cấp DH-0001…). Xuất ra rồi nhập lại nguyên tệp = không đổi.
+ * Chỉ số: chỉ thêm; ghi theo thứ tự lúc đọc dù tệp đảo thứ tự (cùng quy tắc reading.create: mốc gốc, sớm hơn mốc gốc thành mốc gốc mới,
+ * nhỏ hơn số trước → Cần xem lại); trùng đúng lúc đọc và cùng số → Đã có (bỏ qua), khác số → lỗi trùng. Người đọc = người nhập. */
+
+var METER_IMPORT_MAX_METERS_ = 300;
+var METER_IMPORT_MAX_READINGS_ = 3000;
+var METER_IMPORT_MAX_ERRORS_ = 300;
+var METER_IMPORT_FIELDS_ = ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'utility_type', 'area_code', 'parent_meter_code', 'read_freq',
+  'multiplier', 'serial', 'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'record_version'];
+
+function impBlank_(v) { return v === undefined || v === null || (typeof v === 'string' && v.trim() === ''); }
+function impStr_(v) { return impBlank_(v) ? '' : String(v).trim(); }
+
+/** Kiểm khung payload (cỡ, kiểu dòng) */
+function meterImportPayload_(ctx) {
+  var p = ctx.req.payload || {};
+  var meters = Array.isArray(p.meters) ? p.meters : [];
+  var readings = Array.isArray(p.readings) ? p.readings : [];
+  var errs = [];
+  if (!meters.length && !readings.length) errs.push(fieldError_('file', 'IMPORT_EMPTY'));
+  if (meters.length > METER_IMPORT_MAX_METERS_) errs.push(fieldError_('meters', 'IMPORT_TOO_MANY'));
+  if (readings.length > METER_IMPORT_MAX_READINGS_) errs.push(fieldError_('readings', 'IMPORT_TOO_MANY'));
+  if (meters.concat(readings).some(function (r) { return !r || typeof r !== 'object' || Array.isArray(r); })) errs.push(fieldError_('file', 'INVALID_VALUE'));
+  if (errs.length) throw validationError_(errs);
+  return { file_name: String(p.file_name || '').slice(0, 120), meters: meters, readings: readings };
+}
+
+/** qr_key đang dùng (đồng hồ, máy) — cấp tem mới không trùng mà không tìm từng cái trên bảng */
+function qrKeysInUse_() {
+  var used = {};
+  ['Meters', 'Machines'].forEach(function (s) { readCols_(s, ['qr_key']).forEach(function (r) { if (r.qr_key) used[r.qr_key] = true; }); });
+  return used;
+}
+
+/**
+ * Lập kế hoạch nhập (dùng cho xem trước và khi ghi). opts: {commit, st, su (bộ đếm mã), tr: {i: kết quả dịch tên/vị trí dòng đồng hồ i}}.
+ * Trả {meters: [kết quả dòng], readings: [kết quả dòng], counts, errors (phẳng, có sheet + row), writes (commit), tr_needs}.
+ */
+function meterImportPlan_(ctx, p, opts) {
+  opts = opts || {};
+  var nowIso = isoVN_(now_());
+  var nowMs = nowEffMs_();
+  var reg = { w: {}, order: [] };
+  var allMeters = readRows_('Meters').filter(function (m) { return !m.archived_at; });
+  var byId = {}, byCode = {};
+  allMeters.forEach(function (m) { byId[m.meter_id] = m; byCode[String(m.meter_code).toUpperCase()] = m; });
+  var areas = readRows_('Areas').filter(function (a) { return !a.archived_at; });
+  var areaByKey = {};
+  areas.forEach(function (a) { areaByKey[String(a.area_code || '').toUpperCase()] = a; areaByKey['#' + a.area_id] = a; });
+  var segsBy = {};
+  readRows_('MeterSegments').forEach(function (s) { if (!s.archived_at) (segsBy[s.meter_id] = segsBy[s.meter_id] || []).push(s); });
+  Object.keys(segsBy).forEach(function (k) { segsBy[k].sort(function (a, b) { return Number(a.seq_no) - Number(b.seq_no); }); });
+  var errors = [];
+  var counts = { meters_add: 0, meters_update: 0, meters_same: 0, readings_add: 0, readings_same: 0, readings_review: 0, baseline_moved: 0, flipped: 0, errors: 0 };
+  var trNeeds = [];
+  var lvl4 = Number(ctx.user.role_level) >= 4;
+
+  /* ---- Sheet meters ---- */
+  var mres = [];
+  var target = {};        // meter_id → chỉ số dòng (một đồng hồ hai dòng)
+  var finalBy = {};       // meter_id → trạng thái sau nhập {meter_id, meter_code, utility_type, area_id, parent_meter_id, active, isNew}
+  allMeters.forEach(function (m) { finalBy[m.meter_id] = { meter_id: m.meter_id, meter_code: m.meter_code, utility_type: m.utility_type, area_id: m.area_id, parent_meter_id: m.parent_meter_id, active: m.active !== false, cur: m }; });
+  var fileCodes = {};
+  p.meters.forEach(function (rr, i) {
+    var res = { i: i, row: Number(rr.row) || i + 3, action: 'SAME', meter_code: '', name: impStr_(rr.name_vi) || impStr_(rr.name_zh), changes: [], errors: [] };
+    mres.push(res);
+    var err = function (f, code) { res.errors.push(fieldError_(f, code, res.row)); };
+    var has = function (f) { return Object.prototype.hasOwnProperty.call(rr, f) && rr[f] !== undefined; };
+    var code = impStr_(rr.meter_code).toUpperCase();
+    var cur = null;
+    if (!impBlank_(rr.meter_id)) {
+      cur = byId[impStr_(rr.meter_id)] || null;
+      if (!cur) { err('meter_id', 'NOT_FOUND'); return; }
+    } else if (code && byCode[code]) cur = byCode[code];
+    if (cur) {
+      if (target[cur.meter_id] !== undefined) { err('meter_code', 'IMPORT_ROW_DUPLICATE'); return; }
+      target[cur.meter_id] = i;
+      if (!areaAllowed_(ctx.user, cur.area_id)) { err('meter_code', 'AREA_FORBIDDEN'); return; }
+      if (has('record_version') && !impBlank_(rr.record_version) && Number(rr.record_version) !== Number(cur.record_version || 0)) err('record_version', 'ROW_CHANGED');
+    }
+    var add = !cur;
+    res.action = add ? 'ADD' : 'SAME';
+    res.meter_code = cur ? cur.meter_code : code;
+    var q = {};       // giống payload meter.edit (chỉ trường đổi)
+    var ch = function (f, v) { q[f] = v; res.changes.push(f); };
+    // Mã
+    if (code) {
+      if (!MANUAL_CODE_RE_.test(code)) err('meter_code', 'CODE_INVALID');
+      else if ((add || code !== cur.meter_code) && (byCode[code] && (!cur || byCode[code].meter_id !== cur.meter_id) || fileCodes[code])) err('meter_code', 'CODE_DUPLICATE');
+      else if (!add && code !== cur.meter_code) ch('meter_code', code);
+      if (add) q.meter_code = code;
+      fileCodes[code] = true;
+    }
+    // Tên (ít nhất một thứ tiếng)
+    var nv = has('name_vi') ? impStr_(rr.name_vi) : (cur ? String(cur.name_vi || '') : '');
+    var nz = has('name_zh') ? impStr_(rr.name_zh) : (cur ? String(cur.name_zh || '') : '');
+    if (!nv && !nz) err('name_vi', 'REQUIRED_ONE_LANGUAGE');
+    else if (add) { q.name_vi = nv; q.name_zh = nz; }
+    else if (nv !== String(cur.name_vi || '') || nz !== String(cur.name_zh || '')) { q.name_vi = nv; q.name_zh = nz; res.changes.push('name'); }
+    ['name_vi', 'name_zh'].forEach(function (f) { if (q[f] !== undefined && q[f].length > 200) err(f, 'INVALID_VALUE'); });
+    // Loại
+    var ut = impStr_(rr.utility_type).toUpperCase();
+    if (add) { if (!ut) err('utility_type', 'REQUIRED'); else if (UTILITY_TYPES_.indexOf(ut) < 0) err('utility_type', 'INVALID_VALUE'); else q.utility_type = ut; }
+    else if (ut && ut !== cur.utility_type) err('utility_type', UTILITY_TYPES_.indexOf(ut) < 0 ? 'INVALID_VALUE' : 'METER_TYPE_FIXED');
+    // Khu vực (mã khu vực lấy từ M&E)
+    var areaId = cur ? String(cur.area_id || '') : '';
+    if (has('area_code') || add) {
+      var ac = impStr_(rr.area_code);
+      var a = ac ? (areaByKey[ac.toUpperCase()] || areaByKey['#' + ac]) : null;
+      if (ac && !a) err('area_code', 'NOT_FOUND');
+      else if (a && a.active === false && a.area_id !== areaId) err('area_code', 'INVALID_VALUE');
+      else {
+        var na = a ? a.area_id : '';
+        if (!areaAllowed_(ctx.user, na)) err('area_code', 'AREA_FORBIDDEN');
+        else if (add) q.area_id = na;
+        else if (na !== areaId) { ch('area_id', na); areaId = na; }
+      }
+    }
+    // Tần suất đọc, hệ số
+    var rf = impStr_(rr.read_freq).toUpperCase();
+    if (rf && METER_READ_FREQS_.indexOf(rf) < 0) err('read_freq', 'INVALID_VALUE');
+    else if (rf && (add || rf !== (cur.read_freq || METER_READ_FREQ_DEFAULT_))) { if (add) q.read_freq = rf; else ch('read_freq', rf); }
+    if (!impBlank_(rr.multiplier)) {
+      var mu = meterNum_(rr.multiplier, MULTIPLIER_MAX_);
+      if (mu === null || mu === 0) err('multiplier', 'INVALID_VALUE');
+      else if (add) q.multiplier = mu;
+      else {
+        var segs0 = segsBy[cur.meter_id] || [];
+        var curMult = segs0.length ? Number(segs0[segs0.length - 1].multiplier) : Number(cur.multiplier);
+        if (milli_(mu) !== milli_(curMult)) {
+          res.multiplierUsed = true; // kiểm có chỉ số ở dưới (cần đọc chỉ số)
+          ch('multiplier', mu);
+        }
+      }
+    }
+    // Chữ tùy chọn (ô trống = xóa)
+    [['serial', 80], ['note', 500]].forEach(function (x) {
+      if (!has(x[0])) return;
+      var v = impStr_(rr[x[0]]);
+      if (v.length > x[1]) { err(x[0], 'INVALID_VALUE'); return; }
+      if (add) q[x[0]] = v; else if (v !== String(cur[x[0]] || '')) ch(x[0], v);
+    });
+    if (has('position_vi') || has('position_zh')) {
+      var pv = has('position_vi') ? impStr_(rr.position_vi) : (cur ? String(cur.position_vi || '') : '');
+      var pz = has('position_zh') ? impStr_(rr.position_zh) : (cur ? String(cur.position_zh || '') : '');
+      if (pv.length > 200) err('position_vi', 'INVALID_VALUE');
+      if (pz.length > 200) err('position_zh', 'INVALID_VALUE');
+      if (add) { q.position_vi = pv; q.position_zh = pz; }
+      else if (pv !== String(cur.position_vi || '') || pz !== String(cur.position_zh || '')) { q.position_vi = pv; q.position_zh = pz; res.changes.push('position'); }
+    }
+    // Chỉ số ban đầu: chỉ khi thêm
+    var hasOpen = !impBlank_(rr.opening_value), hasOpenAt = !impBlank_(rr.opening_at);
+    if (!add && (hasOpen || hasOpenAt)) err('opening_value', 'OPENING_ADD_ONLY');
+    else if (add && (hasOpen || hasOpenAt)) {
+      if (!hasOpen) err('opening_value', 'REQUIRED');
+      else if (meterNum_(rr.opening_value) === null) err('opening_value', 'INVALID_VALUE');
+      if (!hasOpenAt) err('opening_at', 'REQUIRED');
+      else impTimeErr_(String(rr.opening_at), nowMs, function (c) { err('opening_at', c); });
+      if (hasOpen && hasOpenAt) { q.opening_value = meterNum_(rr.opening_value); q.opening_at = normTime_(String(rr.opening_at)); }
+    }
+    // Đang dùng
+    if (has('active') && !impBlank_(rr.active)) {
+      if (typeof rr.active !== 'boolean') err('active', 'INVALID_VALUE');
+      else if (add) q.active = rr.active;
+      else if (rr.active !== (cur.active !== false)) ch('active', rr.active);
+    }
+    // Đồng hồ tổng: xét ở lượt 2 (có thể là đồng hồ mới trong tệp)
+    res.parentCode = has('parent_meter_code') ? impStr_(rr.parent_meter_code).toUpperCase() : null;
+    res.q = q; res.cur = cur;
+    res.meter_id = cur ? cur.meter_id : uuid_();
+    if (add) res.meter_code = code;
+    finalBy[res.meter_id] = {
+      meter_id: res.meter_id, meter_code: q.meter_code || (cur ? cur.meter_code : ''), utility_type: add ? q.utility_type : cur.utility_type,
+      area_id: add ? (q.area_id || '') : areaId, parent_meter_id: cur ? cur.parent_meter_id : '',
+      active: q.active !== undefined ? q.active : (cur ? cur.active !== false : true), cur: cur, isNew: add, res: res
+    };
+  });
+  // Mã → đồng hồ sau nhập (mã mới trong tệp, mã đổi)
+  var codeTo = {};
+  Object.keys(finalBy).forEach(function (id) { var f = finalBy[id]; if (f.meter_code) codeTo[String(f.meter_code).toUpperCase()] = f; });
+  // Lượt 2: đồng hồ tổng (cùng loại, không vòng)
+  mres.forEach(function (res) {
+    if (res.parentCode === null || res.parentCode === undefined || !res.q) return;
+    var f = finalBy[res.meter_id];
+    var pid = '';
+    if (res.parentCode) {
+      var pf = codeTo[res.parentCode];
+      if (!pf) { res.errors.push(fieldError_('parent_meter_code', 'NOT_FOUND', res.row)); return; }
+      pid = pf.meter_id;
+    }
+    if (res.cur ? pid !== String(res.cur.parent_meter_id || '') : !!pid) {
+      if (res.cur) { res.q.parent_meter_id = pid; res.changes.push('parent_meter_id'); } else res.q.parent_meter_id = pid;
+    }
+    f.parent_meter_id = pid;
+  });
+  mres.forEach(function (res) {
+    if (!res.q || res.q.parent_meter_id === undefined || !res.q.parent_meter_id) return;
+    var e2 = [];
+    assertMeterParent_(res.meter_id, res.q.parent_meter_id, finalBy[res.meter_id].utility_type, finalBy, e2);
+    e2.forEach(function (e) { e.field = 'parent_meter_code'; e.row = res.row; res.errors.push(e); });
+  });
+
+  /* ---- Sheet readings: đọc chỉ số hiện có của các đồng hồ liên quan ---- */
+  var rres = [];
+  var touched = {};
+  p.readings.forEach(function (rr) { var f = codeTo[impStr_(rr.meter_code).toUpperCase()]; if (f) touched[f.meter_id] = true; });
+  mres.forEach(function (res) { if (res.multiplierUsed && res.cur) touched[res.cur.meter_id] = true; });
+  var readsBy = {};
+  if (Object.keys(touched).length) {
+    readRowsWhere_('MeterReadings', ['meter_id'], function (r) { return touched[r.meter_id]; }).forEach(function (r) {
+      if (!r.archived_at) (readsBy[r.meter_id] = readsBy[r.meter_id] || []).push(r);
+    });
+  }
+  // Hệ số đổi được khi giai đoạn hiện tại chưa có chỉ số (như meter.edit)
+  mres.forEach(function (res) {
+    if (!res.multiplierUsed || !res.cur) return;
+    var segs = segsBy[res.cur.meter_id] || [];
+    var cs = segs[segs.length - 1];
+    if (cs && (readsBy[res.cur.meter_id] || []).some(function (r) { return r.meter_segment_id === cs.segment_id && r.status !== 'VOID'; })) {
+      res.errors.push(fieldError_('multiplier', 'MULTIPLIER_NEEDS_EVENT', res.row));
+    }
+  });
+
+  /* ---- Ghi đồng hồ vào bản trong bộ nhớ (thêm: giai đoạn 1 + số mở; sửa: dòng đồng hồ + giai đoạn hiện tại) ---- */
+  var su = opts.su || {};
+  var seq = null, codesUsed = null, qrUsed = null;
+  var mems = {};
+  var memOf = function (id) {
+    if (!mems[id]) {
+      mems[id] = meterMem_(segsBy[id] || [], readsBy[id] || []);
+      mems[id].w = reg.w; mems[id].order = reg.order;
+    }
+    return mems[id];
+  };
+  mres.forEach(function (res) {
+    if (res.errors.length) { res.action = 'ERROR'; return; }
+    if (res.cur && !res.changes.length) { res.action = 'SAME'; counts.meters_same++; return; }
+    if (res.cur) { res.action = 'UPDATE'; counts.meters_update++; } else counts.meters_add++;
+    var q = res.q, cur = res.cur;
+    var trF = ['name', 'position'].filter(function (f) { return q[f + '_vi'] !== undefined; });
+    if (trF.length) trNeeds.push({ i: res.i, fields: trF, input: q, cur: cur });
+    // Xem trước cũng dựng bản trong bộ nhớ (chỉ số của đồng hồ mới trong tệp mới kiểm được); mã tự cấp, tem QR chỉ khi ghi
+    var tr = opts.tr && opts.tr[res.i];
+    var setText = function (row) {
+      trF.forEach(function (f) {
+        row[f + '_vi'] = tr ? tr.values[f + '_vi'] : q[f + '_vi'];
+        row[f + '_zh'] = tr ? tr.values[f + '_zh'] : q[f + '_zh'];
+      });
+      row.i18n_meta = Object.assign({}, row.i18n_meta || {});
+      trF.forEach(function (f) {
+        var mt = tr ? tr.meta[f] : null;
+        if (!mt && (row[f + '_vi'] || row[f + '_zh']) && !(row[f + '_vi'] && row[f + '_zh'])) mt = { src: row[f + '_vi'] ? 'vi' : 'zh', state: 'PENDING', at: nowIso };
+        if (!mt && row[f + '_vi'] && row[f + '_zh']) mt = { src: 'vi', state: 'HUMAN', at: nowIso };
+        if (mt) row.i18n_meta[f] = mt; else delete row.i18n_meta[f];
+      });
+    };
+    if (!cur) {
+      if (!q.meter_code && opts.commit) {
+        // Cấp mã DH-0001… trong bộ nhớ (như allocCode_, không tìm từng mã trên bảng)
+        if (seq === null) { seq = Number(stateGet_(opts.st, 'code_seq.DH', 0)); codesUsed = {}; Object.keys(byCode).forEach(function (c) { codesUsed[c] = true; }); Object.keys(fileCodes).forEach(function (c) { codesUsed[c] = true; }); }
+        var c;
+        do { seq++; var n = String(seq); while (n.length < CODE_PATTERNS.METER.digits) n = '0' + n; c = CODE_PATTERNS.METER.prefix + '-' + n; } while (codesUsed[c]);
+        codesUsed[c] = true;
+        q.meter_code = c; res.meter_code = c;
+        su['code_seq.DH'] = ['INT', seq];
+      }
+      var qk = '';
+      if (opts.commit) {
+        if (qrUsed === null) qrUsed = qrKeysInUse_();
+        do { qk = newQrKey_(); } while (qrUsed[qk]);
+        qrUsed[qk] = true;
+      }
+      var segId = uuid_();
+      var mult = q.multiplier !== undefined ? q.multiplier : 1;
+      var row = cNew_(ctx, {
+        meter_id: res.meter_id, meter_code: q.meter_code || '', name_vi: '', name_zh: '', utility_type: q.utility_type, area_id: q.area_id || '',
+        parent_meter_id: q.parent_meter_id || '', current_segment_id: segId, serial: q.serial || '', unit: UTILITY_UNIT_[q.utility_type],
+        multiplier: mult, read_freq: q.read_freq || METER_READ_FREQ_DEFAULT_, position_vi: '', position_zh: '', qr_key: qk,
+        active: q.active !== false, note: q.note || '', i18n_meta: {}
+      });
+      setText(row);
+      memTouch_(ctx, reg, 'Meters', row, 'insert');
+      var mem = memOf(res.meter_id);
+      var hasOpen = q.opening_value !== undefined;
+      var seg = cNew_(ctx, {
+        segment_id: segId, meter_id: res.meter_id, serial: row.serial, start_at: hasOpen ? q.opening_at : nowIso, end_at: '',
+        opening_value: hasOpen ? q.opening_value : '', closing_value: '', multiplier: mult, event_id: '', status: 'ACTIVE', seq_no: 1
+      });
+      mem.segs.push(seg);
+      memTouch_(ctx, mem, 'MeterSegments', seg, 'insert');
+      if (hasOpen) {
+        var or = cNew_(ctx, {
+          reading_id: uuid_(), meter_id: res.meter_id, meter_segment_id: segId, measured_at: q.opening_at, cumulative_value: q.opening_value,
+          multiplier_at_reading: mult, reading_user_id: ctx.user.user_id, status: 'VALID', note_vi: '', note_zh: '', i18n_meta: {},
+          reading_kind: 'SEGMENT_OPENING', event_id: '', edit_reason: '', void_reason: ''
+        });
+        mem.all.push(or);
+        memTouch_(ctx, mem, 'MeterReadings', or, 'insert');
+      }
+      finalBy[res.meter_id].row = row;
+    } else {
+      var mrow = clone_(cur); delete mrow.__row;
+      memTouch_(ctx, reg, 'Meters', mrow);
+      ['meter_code', 'area_id', 'parent_meter_id', 'read_freq', 'serial', 'note'].forEach(function (f) { if (q[f] !== undefined) mrow[f] = q[f]; });
+      if (q.active !== undefined) mrow.active = q.active;
+      if (trF.length) setText(mrow);
+      if (q.multiplier !== undefined || q.serial !== undefined) {
+        var m2 = memOf(cur.meter_id);
+        var cs = m2.segs[m2.segs.length - 1];
+        if (q.multiplier !== undefined) { mrow.multiplier = q.multiplier; if (cs) cs.multiplier = q.multiplier; }
+        if (cs && q.serial !== undefined && String(cs.serial || '') !== q.serial) cs.serial = q.serial;
+        if (cs) memTouch_(ctx, m2, 'MeterSegments', cs);
+      }
+      finalBy[res.meter_id].row = mrow;
+    }
+  });
+
+  /* ---- Chỉ số: nhóm theo đồng hồ, ghi theo thứ tự lúc đọc ---- */
+  var groups = {};
+  p.readings.forEach(function (rr, j) {
+    var res = { j: j, row: Number(rr.row) || j + 3, action: 'ADD', meter_code: impStr_(rr.meter_code).toUpperCase(), measured_at: '', value: null, status: '', kind: '', errors: [] };
+    rres.push(res);
+    var err = function (f, code) { res.errors.push(fieldError_(f, code, res.row)); };
+    var f = res.meter_code ? codeTo[res.meter_code] : null;
+    if (!res.meter_code) err('meter_code', 'REQUIRED');
+    else if (!f) err('meter_code', 'NOT_FOUND');
+    else if (f.res && f.res.errors.length) err('meter_code', 'IMPORT_METER_ROW_ERROR');
+    else if (!areaAllowed_(ctx.user, f.area_id)) err('meter_code', 'AREA_FORBIDDEN');
+    else if (!f.active) err('meter_code', 'METER_INACTIVE');
+    var t = impStr_(rr.measured_at);
+    if (!t) err('measured_at', 'REQUIRED');
+    else impTimeErr_(t, nowMs, function (c) { err('measured_at', c); });
+    if (!res.errors.some(function (e) { return e.field === 'measured_at'; }) && t) res.measured_at = normTime_(t);
+    var v = meterNum_(rr.cumulative_value);
+    if (v === null) err('cumulative_value', impBlank_(rr.cumulative_value) ? 'REQUIRED' : 'INVALID_VALUE'); else res.value = v;
+    var nv = impStr_(rr.note_vi), nz = impStr_(rr.note_zh);
+    if (nv.length > 200) err('note_vi', 'INVALID_VALUE');
+    if (nz.length > 200) err('note_zh', 'INVALID_VALUE');
+    res.note_vi = nv; res.note_zh = nz;
+    if (res.errors.length) { res.action = 'ERROR'; return; }
+    (groups[f.meter_id] = groups[f.meter_id] || []).push(res);
+  });
+  Object.keys(groups).forEach(function (mid) {
+    var list = groups[mid].sort(function (a, b) { return (tms_(a.measured_at) - tms_(b.measured_at)) || (a.row - b.row); });
+    var mem = memOf(mid);
+    var m = finalBy[mid].row || finalBy[mid].cur;
+    if (!m) { m = { meter_id: mid }; }
+    var inFile = {};
+    list.forEach(function (res) {
+      var ms = tms_(res.measured_at);
+      var mv = milli_(res.value);
+      // Trùng trong tệp hoặc đã có trên máy chủ: cùng số → Đã có (bỏ qua), khác số → lỗi trùng
+      if (inFile[ms] !== undefined) {
+        if (inFile[ms] === mv) { res.action = 'SAME'; counts.readings_same++; return; }
+        res.errors.push(fieldError_('measured_at', 'READING_DUPLICATE', res.row)); res.action = 'ERROR'; return;
+      }
+      inFile[ms] = mv;
+      var same = mem.all.filter(function (r) { return r.status !== 'VOID' && tms_(r.measured_at) === ms; });
+      if (same.length) {
+        if (same.some(function (r) { return milli_(r.cumulative_value) === mv; })) { res.action = 'SAME'; res.status = same[0].status; counts.readings_same++; return; }
+        res.errors.push(fieldError_('measured_at', 'READING_DUPLICATE', res.row)); res.action = 'ERROR'; return;
+      }
+      var meta = {};
+      if (res.note_vi && res.note_zh) meta.note = { src: 'vi', state: 'HUMAN', at: nowIso };
+      else if (res.note_vi || res.note_zh) meta.note = { src: res.note_vi ? 'vi' : 'zh', state: 'PENDING', at: nowIso };
+      try {
+        var pl = planReading_(ctx, m, mem, { reading_id: uuid_(), at: res.measured_at, val: res.value, note_vi: res.note_vi, note_zh: res.note_zh, i18n_meta: meta });
+        res.rowRef = pl.row;
+        res.kind = pl.kind;
+        if (pl.baseline_moved) { res.baseline_moved = true; counts.baseline_moved++; }
+        counts.flipped += pl.flipped.length;
+      } catch (e) {
+        (e.apiErrors && e.apiErrors.length ? e.apiErrors : [fieldError_('measured_at', e.apiCode || 'INVALID_VALUE')]).forEach(function (x) {
+          res.errors.push(fieldError_(x.field, x.code, res.row));
+        });
+        res.action = 'ERROR';
+      }
+    });
+  });
+  rres.forEach(function (res) {
+    if (res.action === 'ADD' && res.rowRef) {
+      res.status = res.rowRef.status;
+      counts.readings_add++;
+      if (res.status === 'NEEDS_REVIEW') counts.readings_review++;
+    }
+  });
+
+  mres.forEach(function (r) { r.errors.forEach(function (e) { e.sheet = 'meters'; errors.push(e); }); if (r.errors.length) r.action = 'ERROR'; });
+  rres.forEach(function (r) { r.errors.forEach(function (e) { e.sheet = 'readings'; errors.push(e); }); });
+  counts.errors = mres.filter(function (r) { return r.errors.length; }).length + rres.filter(function (r) { return r.errors.length; }).length;
+  return {
+    counts: counts, errors: errors.slice(0, METER_IMPORT_MAX_ERRORS_), errors_total: errors.length, tr_needs: trNeeds,
+    writes: opts.commit && !counts.errors ? reg.order.map(function (k) { return reg.w[k]; }) : null, su: su,
+    meters: mres.map(function (r) {
+      return { row: r.row, action: r.action, meter_id: r.action === 'ADD' || r.action === 'UPDATE' || r.action === 'SAME' ? r.meter_id : '', meter_code: r.meter_code, name: r.name, changes: r.changes };
+    }),
+    readings: rres.map(function (r) {
+      return { row: r.row, action: r.action, meter_code: r.meter_code, measured_at: r.measured_at, value: r.value, status: r.status || '', kind: r.kind || '', baseline_moved: !!r.baseline_moved };
+    })
+  };
+}
+
+/** Kiểm một ô thời điểm của tệp nhập: chỉ có ngày → thiếu giờ; sai dạng; tương lai */
+function impTimeErr_(s, nowMs, push) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { push('TIME_MISSING'); return; }
+  var t = METER_TIME_RE_.test(s) ? tms_(s) : null;
+  if (t === null) { push('INVALID_VALUE'); return; }
+  if (t > nowMs + 5 * 60000) push('READING_FUTURE');
+}
+
+/** meter.importCheck (cấp 3): xem trước, không ghi */
+function meterImportCheck_(ctx) {
+  assertMeterReady_();
+  var p = meterImportPayload_(ctx);
+  var out = meterImportPlan_(ctx, p, {});
+  delete out.tr_needs; delete out.writes; delete out.su;
+  out.file_name = p.file_name;
+  return out;
+}
+
+/**
+ * meter.import (cấp 3, PIN): như xem trước; còn dòng lỗi → VALIDATION_ERROR (errors có sheet, row), không ghi gì. Dịch tên/vị trí đồng
+ * hồ ngoài khóa ghi (tối đa ~20 giây, quá thì để dịch nền), ghi chú chỉ số để dịch nền.
+ */
+function meterImport_(ctx) {
+  assertMeterReady_();
+  var p = meterImportPayload_(ctx);
+  var pre = meterImportPlan_(ctx, p, {});
+  if (pre.counts.errors) throw validationError_(pre.errors);
+  var tr = {};
+  var t0 = Date.now();
+  try {
+    pre.tr_needs.forEach(function (n) {
+      if (Date.now() - t0 > 20000) MT_DEFER_ = true;
+      tr[n.i] = applyTranslations_('Meters', n.fields, n.input, n.cur);
+    });
+  } finally { MT_DEFER_ = false; }
+  return executeWrite_(ctx, {
+    entity_type: 'METER', entity_id: '',
+    build: function (st) {
+      var su = {};
+      var pl = meterImportPlan_(ctx, p, { commit: true, st: st, su: su, tr: tr });
+      if (pl.counts.errors) throw validationError_(pl.errors);
+      return {
+        writes: pl.writes, state: su,
+        result: { entity_type: 'METER', counts: pl.counts, meters: pl.meters.filter(function (m) { return m.action !== 'SAME'; }), file_name: p.file_name },
+        record_version: null,
+        audit: {
+          entity_type: 'METER', entity_id: '', before_json: null, reason: ('Excel: ' + p.file_name).slice(0, 300),
+          after_json: { file_name: p.file_name, counts: pl.counts, meters: pl.meters.filter(function (m) { return m.action === 'ADD' || m.action === 'UPDATE'; }).map(function (m) { return m.meter_code; }).slice(0, 100) }
+        }
+      };
+    }
+  });
 }
 
 // ===== i18n/labels.json =====

@@ -75,7 +75,9 @@ function translateText_(text, src, tgt) {
 /** Bảng có dịch máy (dịch bù) — trường gốc */
 var MT_SHEETS_ = {
   LibraryItems: ['name', 'std_text', 'how'], Templates: ['name', 'note'], TemplateItems: ['name', 'std_text', 'how'],
-  Abnormals: ['resolution'], MissedReasons: ['reason']
+  Abnormals: ['resolution'], MissedReasons: ['reason'],
+  // Điện nước (d1.9): tên/vị trí đồng hồ, ghi chú chỉ số (nhập Excel để dịch nền), ghi chú sự kiện
+  Meters: ['name', 'position'], MeterReadings: ['note'], MeterEvents: ['note']
 };
 
 /**
@@ -125,6 +127,9 @@ function runBackgroundJobs() {
   var done = 0;
   Object.keys(MT_SHEETS_).forEach(function (sheet) {
     if (Date.now() - t0 > 150000) return;
+    // Sheet điện nước chỉ có sau migrateSchema
+    if ((sheet === 'Meters' || sheet === 'MeterReadings') && !meterReady_()) return;
+    if (sheet === 'MeterEvents' && !meterEventReady_()) return;
     readRows_(sheet).forEach(function (r) {
       if (Date.now() - t0 > 150000 || !r.i18n_meta || !mtEnabled_()) return;
       MT_SHEETS_[sheet].forEach(function (f) {

@@ -73,7 +73,7 @@ var SUB_MSG = {
   RUN_LOCKED: ['Ngày này trưởng bộ phận đã xác nhận, không sửa được', '该日已由部门主管确认，不能修改'],
   NOT_ASSIGNED: ['Máy chưa được gán mẫu này hoặc đã ngừng', '设备未分配该模板或已停用'],
   MACHINE_INACTIVE: ['Máy đã ngừng dùng', '设备已停用'],
-  AREA_FORBIDDEN: ['Máy này không thuộc khu vực bạn phụ trách', '该设备不属于您负责的区域'],
+  AREA_FORBIDDEN: ['Ngoài khu vực bạn phụ trách', '不属于您负责的区域'],
   RESULTS_TOO_LARGE: ['Phiếu quá dài: rút gọn bớt các ghi chú rồi lưu lại', '点检表内容过长：请缩短备注后重新保存'],
   TEMPLATE_INACTIVE: ['Mẫu đã ngừng dùng', '模板已停用'],
   REVISION_UNKNOWN: ['Không có phiên bản mẫu này', '不存在该模板版本'],
@@ -93,7 +93,24 @@ var SUB_MSG = {
   READING_DECREASED: ['Chỉ số nhỏ hơn lần đọc trước — sửa số hoặc ghi sự kiện thay/đặt lại đồng hồ', '读数小于上次读数，请修改读数或登记换表/归零事件'],
   READING_FUTURE: ['Lúc đọc chưa tới', '抄表时间尚未到'],
   EDIT_WINDOW_PASSED: ['Đã quá thời gian tự sửa chỉ số, nhờ trưởng bộ phận sửa', '已超过本人修改读数时限，请由部门主管修改'],
-  SEGMENT_BOUND_FIXED: ['Số mở/chốt của giai đoạn chỉ sửa được giá trị, không hủy, không đổi lúc đọc', '分段起止读数只能修改数值，不能作废或更改时间']
+  SEGMENT_BOUND_FIXED: ['Số mở/chốt của giai đoạn chỉ sửa được giá trị, không hủy, không đổi lúc đọc', '分段起止读数只能修改数值，不能作废或更改时间'],
+  // Phiên 3 (d1.9): sự kiện đồng hồ, sửa nhiều chỉ số, nhập Excel
+  READING_ABOVE_BASELINE: ['Lúc đọc sớm hơn mốc gốc nhưng chỉ số lớn hơn mốc gốc — kiểm tra lại số hoặc ngày giờ đọc', '读表时间早于基准读数，但读数大于基准读数——请核对读数或读表时间'],
+  READING_VOID: ['Chỉ số đã hủy — bỏ chọn, hoặc bấm Dùng lại trước', '读数已作废——请取消选择，或先点击“恢复使用”'],
+  READING_SAME_DAY: ['Sau khi dời, trùng ngày với một chỉ số khác của đồng hồ — chọn cả chỉ số đó hoặc dời ít ngày hơn', '调整后与该表另一读数同一天——请一并选择该读数或减少调整天数'],
+  READING_ORDER: ['Sau khi dời, thứ tự số đọc bị đảo (số sau nhỏ hơn số trước)', '调整后读数顺序颠倒（后一读数小于前一读数）'],
+  EVENT_PENDING: ['Đồng hồ đang có sự kiện chờ duyệt', '该仪表有待审批事件'],
+  EVENT_CLOSING_TOO_LOW: ['Số chốt nhỏ hơn chỉ số hợp lệ đã ghi trước lúc sự kiện', '结束读数小于事件前已记录的有效读数'],
+  EVENT_TIME_INVALID: ['Lúc sự kiện phải sau lúc bắt đầu giai đoạn hiện tại của đồng hồ', '事件时间必须晚于仪表当前阶段的开始时间'],
+  EVENT_SELF: ['Bạn lập sự kiện này nên không tự duyệt — nhờ Trưởng bộ phận hoặc Quản trị khác duyệt', '您创建了此事件，不能自行审批——请其他部门主管或管理员审批'],
+  MULTIPLIER_SAME: ['Hệ số mới trùng hệ số đang dùng', '新倍率与当前倍率相同'],
+  IMPORT_EMPTY: ['Tệp không có dòng nào để nhập', '文件中没有可导入的行'],
+  IMPORT_TOO_MANY: ['Tệp quá nhiều dòng (tối đa 300 đồng hồ, 3 000 chỉ số mỗi lần) — chia thành nhiều tệp', '文件行数过多（每次最多300个仪表、3000条读数）——请拆分为多个文件'],
+  IMPORT_ROW_DUPLICATE: ['Đồng hồ này có hai dòng trong tệp', '该仪表在文件中出现两行'],
+  IMPORT_METER_ROW_ERROR: ['Dòng đồng hồ này ở sheet meters đang lỗi', '该仪表在 meters 表中的行有错误'],
+  ROW_CHANGED: ['Đồng hồ đã được sửa sau khi xuất tệp — xuất lại tệp mới', '导出文件后该仪表已被修改——请重新导出'],
+  OPENING_ADD_ONLY: ['Chỉ số ban đầu chỉ dùng khi thêm đồng hồ — chỉ số khác ghi ở sheet readings', '初始读数仅用于新增仪表——其他读数请填写在 readings 表'],
+  TIME_MISSING: ['Thiếu giờ đọc — ghi dd/mm/yyyy hh:mm hoặc chọn giờ đọc mặc định', '缺少读表时间——请填写 dd/mm/yyyy hh:mm 或选择默认读表时间']
 };
 
 function fmtMsg_(pair, vars) {

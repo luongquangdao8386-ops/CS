@@ -319,7 +319,7 @@ test('quyền và khu vực: cấp 2 ghi chỉ số khu vực mình (kể cả o
   assert.equal(env.rows('MeterReadings').filter((x) => x.meter_id === A).length, 1);
 });
 
-test('hệ số sửa được khi chưa có chỉ số, có rồi → MULTIPLIER_NEEDS_EVENT; số mở khi thêm đồng hồ, đọc trước lúc bắt đầu bị chặn; mốc gốc chỉ sửa giá trị hoặc dời sớm hơn mọi số khác, không hủy', () => {
+test('hệ số sửa được khi chưa có chỉ số, có rồi → MULTIPLIER_NEEDS_EVENT; số mở khi thêm đồng hồ; đọc sớm hơn mốc gốc thành mốc gốc mới (d1.9); mốc gốc chỉ sửa giá trị hoặc dời sớm hơn mọi số khác, không hủy', () => {
   const { env, owner, kt } = setup();
   const m = addMeter(owner).id;
   ok(owner.write('meter.edit', { meter_id: m, multiplier: 80, serial: 'SN-01' }, { expected_version: 1 }));
@@ -337,13 +337,19 @@ test('hệ số sửa được khi chưa có chỉ số, có rồi → MULTIPLIE
   assert.equal(errCode(kt.write('reading.edit', { reading_id: base.id, cumulative_value: 120, reason: 'x' }, { expected_version: 2 })), 'READING_DECREASED', 'mốc gốc lớn hơn số sau');
   ok(kt.write('reading.edit', { reading_id: base.id, cumulative_value: 99.5, reason: 'Gõ nhầm' }, { expected_version: 2 }));
   assert.equal(seg().opening_value, 99.5);
-  assert.equal(errCode(read(kt, m, '2026-10-08T07:00', 90).r), 'READING_BEFORE_START');
+  // d1.9: lúc đọc sớm hơn mốc gốc (chép sổ giấy cũ) → thành mốc gốc mới, mốc gốc cũ thành số thường; số lớn hơn mốc gốc bị chặn
+  assert.equal(errCode(read(kt, m, '2026-10-08T07:00', 100).r), 'READING_ABOVE_BASELINE');
+  const older = read(kt, m, '2026-10-08T07:00', 90);
+  assert.equal(ok(older.r).data.record.reading_kind, 'SEGMENT_OPENING');
+  assert.equal(older.r.data.baseline_moved, true);
+  assert.deepEqual([seg().start_at, seg().opening_value], [T('2026-10-08T07:00'), 90]);
+  assert.deepEqual([reading(env, base.id).reading_kind, reading(env, base.id).status], ['REGULAR', 'VALID']);
   // Thêm đồng hồ kèm số mở và lúc bắt đầu
   const n = addMeter(owner, { name_vi: 'Đồng hồ mới', opening_value: 0, opening_at: T('2026-10-15T09:00') });
   ok(n.r);
   const nr = env.rows('MeterReadings').filter((x) => x.meter_id === n.id);
   assert.deepEqual(nr.map((x) => [x.reading_kind, x.cumulative_value, x.measured_at]), [['SEGMENT_OPENING', 0, T('2026-10-15T09:00')]]);
-  assert.equal(errCode(read(kt, n.id, '2026-10-15T08:00', 1).r), 'READING_BEFORE_START');
+  assert.equal(errCode(read(kt, n.id, '2026-10-15T08:00', 1).r), 'READING_ABOVE_BASELINE');
   assert.equal(read(kt, n.id, '2026-10-16T08:00', 12).r.data.consumption, 12);
   assert.equal(errCode(owner.write('meter.edit', { meter_id: n.id, opening_value: 5 }, { expected_version: 1 })), 'INVALID_VALUE');
   assert.equal(errCode(addMeter(owner, { opening_value: 1, opening_at: T('2026-10-21T09:00') }).r), 'READING_FUTURE');

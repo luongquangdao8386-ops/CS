@@ -61,6 +61,11 @@ var SHEETS = {
   MeterReadings: { book: 'B', dot: 1, key: 'reading_id', c: true, i18n: true,
     cols: 'reading_id meter_id meter_segment_id measured_at cumulative_value multiplier_at_reading reading_user_id status note_vi note_zh ' +
       'reading_kind event_id edit_reason void_reason' },
+  // Sự kiện đồng hồ (d1.9, schema 1.2.0): thay đồng hồ / đặt lại / đổi hệ số. Lập (cấp 2+, khu vực mình) → cấp 3/4 duyệt có PIN
+  // (không tự duyệt; Quản trị tự duyệt phải ghi lý do, như M&E d4.34) → đóng giai đoạn cũ (số chốt), mở giai đoạn mới (số mở)
+  MeterEvents: { book: 'B', dot: 1, key: 'event_id', c: true, i18n: true,
+    cols: 'event_id meter_id event_type event_at old_serial new_serial closing_value opening_value old_segment_id new_segment_id ' +
+      'old_multiplier new_multiplier status approved_by approved_at reject_reason note_vi note_zh' },
   AuditLogs: { book: 'B', dot: 1, key: 'audit_id',
     cols: 'audit_id occurred_at user_id device_id action entity_type entity_id before_json after_json operation_id ' +
       'import_batch_id dataset_epoch reason auth_basis' },
@@ -94,7 +99,7 @@ var TYPE_OVERRIDES_ = {
   start_date: 'DATE', work_date: 'DATE',
   // Điện nước
   multiplier: 'NUMBER', opening_value: 'NUMBER', closing_value: 'NUMBER', cumulative_value: 'NUMBER', multiplier_at_reading: 'NUMBER',
-  seq_no: 'INT', serial: 'STRING'
+  seq_no: 'INT', serial: 'STRING', old_serial: 'STRING', new_serial: 'STRING', old_multiplier: 'NUMBER', new_multiplier: 'NUMBER'
 };
 
 /** Kiểu cột suy theo tên. */

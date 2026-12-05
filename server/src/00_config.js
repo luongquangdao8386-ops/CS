@@ -5,14 +5,14 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.8';
+var SERVER_VERSION = '1.0.0-d1.9';
 var API_CONTRACT_VERSION = '1.0';
-var SCHEMA_VERSION = '1.1.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings
+var SCHEMA_VERSION = '1.2.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents
 var TZ = 'Asia/Ho_Chi_Minh';
 var TZ_OFFSET_MIN = 7 * 60; // Việt Nam không có giờ mùa hè
 var RELEASED_DOT = 1;
 
-var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1 };
+var SCHEMA_DOTS_ = { '1.0.0': 1, '1.1.0': 1, '1.2.0': 1 };
 var NAME_PREFIX = 'CS_';    // tên spreadsheet, thư mục Drive
 
 /** Bản ghi do máy chủ tạo thay mặt hệ thống (lấy thiết bị từ M&E, dịch nền, trigger). */
@@ -127,3 +127,5 @@ var UTILITY_UNIT_ = { ELECTRICITY: 'kWh', WATER: 'm³' };
 var METER_READ_FREQS_ = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
 var METER_READ_FREQ_DEFAULT_ = 'DAY';   // người dùng chốt 04/12/2026: mặc định đọc mỗi ngày
 var METER_SCHEMA_ = '1.1.0';            // máy chủ đã chạy migrateSchema có sheet điện nước
+var METER_EVENT_SCHEMA_ = '1.2.0';      // có sheet MeterEvents (sự kiện đồng hồ, d1.9)
+var METER_EVENT_TYPES_ = ['REPLACE', 'RESET', 'MULTIPLIER_CHANGE'];

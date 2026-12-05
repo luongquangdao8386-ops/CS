@@ -1,6 +1,6 @@
 /* 31_meters: Điện nước (d1.7, chuyển từ M&E) — đồng hồ (meter.edit), chỉ số (reading.create chạy được từ hàng chờ offline,
  * reading.edit sửa/hủy). Chép ý từ M&E d4.44 (30_utilities.js), viết lại theo lõi Checksheet: cấp 2/3/4, khu vực phụ trách, executeWrite_.
- * Đồng hồ → giai đoạn (giai đoạn 1 mở khi thêm đồng hồ; thay/đặt lại/đổi hệ số mở giai đoạn mới — Phiên 3) → chỉ số lũy kế ghi giờ
+ * Đồng hồ → giai đoạn (giai đoạn 1 mở khi thêm đồng hồ; thay/đặt lại/đổi hệ số mở giai đoạn mới — 33_meter_events.js) → chỉ số lũy kế ghi giờ
  * đọc thực tế. Chỉ số nhỏ hơn số trước trong cùng giai đoạn → NEEDS_REVIEW "Cần xem lại" (lưu, không chặn, không dùng để tính).
  * Tính bằng số nguyên phần nghìn (không lệch số lẻ). Chốt kỳ B1 ở 32_meter_period.js. */
 
@@ -348,10 +348,109 @@ function prevValidReading_(rows, segId, ms, exceptId) {
   return prev;
 }
 
+/* ---------------- Ghi chỉ số trên bản trong bộ nhớ (reading.create, nhập Excel — d1.9) ---------------- */
+
+/**
+ * Bản trong bộ nhớ của một đồng hồ để lập kế hoạch ghi nhiều chỉ số liên tiếp (nhập Excel): giai đoạn và chỉ số (đã bỏ __row),
+ * dòng đã đổi (w: khóa → {sheet, mode, row}, order: thứ tự ghi). Dòng đã có chỉ tăng record_version một lần dù đổi nhiều lần.
+ */
+function meterMem_(segs, all) {
+  var strip = function (r) { var x = clone_(r); delete x.__row; return x; };
+  return { segs: segs.map(strip), all: all.map(strip), w: {}, order: [] };
+}
+
+/** Ghi nhận dòng đổi (row là chính đối tượng trong mem). mode insert: dòng mới (đã cNew_) */
+function memTouch_(ctx, mem, sheet, row, mode) {
+  var k = sheet + ':' + row[sheetSchema_(sheet).key];
+  if (mem.w[k]) return row;
+  if (mode !== 'insert') cUpdate_(ctx, row);
+  mem.w[k] = { sheet: sheet, mode: mode || 'update', row: row };
+  mem.order.push(k);
+  return row;
+}
+
+function memWrites_(mem) {
+  return mem.order.map(function (k) { return mem.w[k]; });
+}
+
+/** Tính lại trạng thái VALID/NEEDS_REVIEW các chỉ số của những giai đoạn segIds; fresh: {reading_id: true} dòng mới (đặt thẳng). Trả id đã đổi */
+function memRecheck_(ctx, mem, segIds, fresh) {
+  var flipped = [];
+  Object.keys(segIds).forEach(function (sid) {
+    var rows = mem.all.filter(function (r) { return r.meter_segment_id === sid; });
+    var st = segmentStatuses_(rows);
+    rows.forEach(function (r) {
+      if (r.status === 'VOID' || !st[r.reading_id] || r.status === st[r.reading_id]) return;
+      r.status = st[r.reading_id];
+      if (fresh && fresh[r.reading_id]) return;
+      memTouch_(ctx, mem, 'MeterReadings', r);
+      flipped.push(r.reading_id);
+    });
+  });
+  return flipped;
+}
+
+/** Mốc gốc hiện tại: số mở của giai đoạn đầu (không do sự kiện) */
+function baselineReading_(all, firstSeg) {
+  if (!firstSeg) return null;
+  return all.filter(function (r) { return r.meter_segment_id === firstSeg.segment_id && r.reading_kind === 'SEGMENT_OPENING' && r.status !== 'VOID'; })[0] || null;
+}
+
+/**
+ * Lập kế hoạch ghi một chỉ số lên bản trong bộ nhớ (kiểm hết rồi mới đổi mem). q: {reading_id, at (đã chuẩn +07:00), val, note_vi,
+ * note_zh, i18n_meta}. Quy tắc (như M&E d4.44, thêm d1.9):
+ *  - đồng hồ chưa có số mở và chưa có chỉ số nào: lần đọc đầu là mốc gốc (SEGMENT_OPENING) của giai đoạn đầu;
+ *  - d1.9: lúc đọc sớm hơn mốc gốc của giai đoạn đầu (chép sổ giấy cũ sau khi đã đọc trên app) → thành mốc gốc mới, mốc gốc cũ
+ *    thành chỉ số thường; số phải không lớn hơn mốc gốc cũ (READING_ABOVE_BASELINE);
+ *  - còn lại thuộc giai đoạn chứa lúc đọc; nhỏ hơn số trước → NEEDS_REVIEW (lần ghi trước được giữ).
+ * Trả {row, seg, kind, prev, flipped, baseline_moved}.
+ */
+function planReading_(ctx, m, mem, q) {
+  var ms = tms_(q.at);
+  var segs = mem.segs, all = mem.all;
+  var seg = segmentAt_(segs, ms);
+  var first = segs[0] || null;
+  var kind = 'REGULAR', mode = '';
+  var ob = null;
+  var firstEmpty = first && segs.length === 1 && (first.opening_value === null || first.opening_value === '') &&
+    !all.some(function (r) { return r.status !== 'VOID'; });
+  if (firstEmpty) { seg = first; kind = 'SEGMENT_OPENING'; mode = 'FIRST'; }
+  else if (!seg && first && ms < tms_(first.start_at)) {
+    ob = baselineReading_(all, first);
+    if (ob && !ob.event_id) {
+      if (milli_(q.val) > milli_(ob.cumulative_value)) throw validationError_([fieldError_('cumulative_value', 'READING_ABOVE_BASELINE')]);
+      seg = first; kind = 'SEGMENT_OPENING'; mode = 'EXTEND';
+    }
+  }
+  if (!seg) throw validationError_([fieldError_('measured_at', 'READING_BEFORE_START')]);
+  if (readingDuplicate_(all, seg.segment_id, ms, null)) throw validationError_([fieldError_('measured_at', 'READING_DUPLICATE')]);
+  var prev = mode ? null : prevValidReading_(all, seg.segment_id, ms, null);
+  // Đủ điều kiện: đổi bản trong bộ nhớ
+  if (mode) {
+    seg.opening_value = q.val;
+    if (mode === 'EXTEND' || ms < tms_(seg.start_at)) seg.start_at = q.at;
+    memTouch_(ctx, mem, 'MeterSegments', seg);
+    if (ob) { ob.reading_kind = 'REGULAR'; memTouch_(ctx, mem, 'MeterReadings', ob); }
+  }
+  var row = cNew_(ctx, {
+    reading_id: q.reading_id, meter_id: m.meter_id, meter_segment_id: seg.segment_id, measured_at: q.at, cumulative_value: q.val,
+    multiplier_at_reading: seg.multiplier, reading_user_id: ctx.user.user_id, status: 'VALID',
+    note_vi: q.note_vi || '', note_zh: q.note_zh || '', i18n_meta: q.i18n_meta || {},
+    reading_kind: kind, event_id: '', edit_reason: '', void_reason: ''
+  });
+  all.push(row);
+  memTouch_(ctx, mem, 'MeterReadings', row, 'insert');
+  var segIds = {}; segIds[seg.segment_id] = true;
+  var fresh = {}; fresh[row.reading_id] = true;
+  var flipped = memRecheck_(ctx, mem, segIds, fresh);
+  return { row: row, seg: seg, kind: kind, prev: prev, flipped: flipped, baseline_moved: mode === 'EXTEND' };
+}
+
 /**
  * reading.create (cấp 2+, khu vực mình; offline được): {reading_id, meter_id, cumulative_value, measured_at, note_vi/zh?}.
  * Ảnh đồng hồ (tùy chọn) gửi sau bằng doc.upload {entity_type: READING, entity_id: reading_id, kind: PHOTO_METER}.
  * Lần đọc đầu tiên của đồng hồ chưa có số mở là mốc gốc (SEGMENT_OPENING). Chỉ số nhỏ hơn lần trước → NEEDS_REVIEW (lưu, không chặn).
+ * Lúc đọc sớm hơn mốc gốc (giai đoạn đầu): thành mốc gốc mới (d1.9, nhập bù sổ giấy cũ).
  * Ghi đúng lúc đọc thực tế (chép sổ giấy: số đọc sáng ngày X+1 thì ghi ngày X+1 — bài học M&E d4.39).
  */
 function readingCreate_(ctx) {
@@ -375,49 +474,23 @@ function readingCreate_(ctx) {
       if (findRowNums_('MeterReadings', 'reading_id', p.reading_id).length) throw validationError_([fieldError_('reading_id', 'ID_EXISTS')]);
       var m = meterOrThrow_(p.meter_id);
       if (m.active === false) throw validationError_([fieldError_('meter_id', 'METER_INACTIVE')]);
-      var at = normTime_(p.measured_at), ms = tms_(at);
-      var segs = meterSegments_(m.meter_id);
-      var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
-      var writes = [];
-      var seg = segmentAt_(segs, ms);
-      var first = segs[0];
-      var kind = 'REGULAR';
-      // Đồng hồ thêm không kèm số mở: lần đọc đầu tiên là mốc gốc của giai đoạn đầu (có thể sớm hơn lúc thêm đồng hồ)
-      var firstEmpty = first && segs.length === 1 && (first.opening_value === null || first.opening_value === '') &&
-        !all.some(function (r) { return r.status !== 'VOID'; });
-      if (firstEmpty) {
-        seg = first;
-        kind = 'SEGMENT_OPENING';
-        var f2 = clone_(first); delete f2.__row;
-        f2.opening_value = val;
-        if (ms < tms_(first.start_at)) f2.start_at = at;
-        cUpdate_(ctx, f2);
-        writes.push({ sheet: 'MeterSegments', mode: 'update', row: f2 });
-      }
-      if (!seg) throw validationError_([fieldError_('measured_at', 'READING_BEFORE_START')]);
-      if (readingDuplicate_(all, seg.segment_id, ms, null)) throw validationError_([fieldError_('measured_at', 'READING_DUPLICATE')]);
-      var row = cNew_(ctx, {
-        reading_id: p.reading_id, meter_id: m.meter_id, meter_segment_id: seg.segment_id, measured_at: at, cumulative_value: val,
-        multiplier_at_reading: seg.multiplier, reading_user_id: ctx.user.user_id, status: 'VALID',
-        note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '', i18n_meta: tr ? tr.meta : {},
-        reading_kind: kind, event_id: '', edit_reason: '', void_reason: ''
+      var at = normTime_(p.measured_at);
+      var mem = meterMem_(meterSegments_(m.meter_id), findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; }));
+      var pl = planReading_(ctx, m, mem, {
+        reading_id: p.reading_id, at: at, val: val,
+        note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '', i18n_meta: tr ? tr.meta : {}
       });
-      var bySeg = {};
-      bySeg[seg.segment_id] = all.filter(function (r) { return r.meter_segment_id === seg.segment_id; }).concat([row]);
-      var skip = {}; skip[row.reading_id] = row;
-      var flipped = recheckSegments_(ctx, bySeg, writes, skip);
-      writes.unshift({ sheet: 'MeterReadings', mode: 'insert', row: row });
-      var prev = prevValidReading_(all, seg.segment_id, ms, null);
+      var row = pl.row, prev = pl.prev;
       return {
-        writes: writes,
+        writes: memWrites_(mem),
         result: {
           entity_type: 'METER_READING', entity_id: row.reading_id, record_version: 1, status: row.status, record: projectRow_(ctx, row),
           previous: prev ? { reading_id: prev.reading_id, cumulative_value: prev.cumulative_value, measured_at: prev.measured_at } : null,
-          consumption: prev && row.status === 'VALID' ? segUse_(prev.cumulative_value, row.cumulative_value, seg.multiplier) : null,
-          flipped: flipped
+          consumption: prev && row.status === 'VALID' ? segUse_(prev.cumulative_value, row.cumulative_value, pl.seg.multiplier) : null,
+          flipped: pl.flipped, baseline_moved: pl.baseline_moved
         },
         record_version: 1,
-        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { reading_id: row.reading_id, cumulative_value: val, measured_at: at, status: row.status, reading_kind: kind } }
+        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { reading_id: row.reading_id, cumulative_value: val, measured_at: at, status: row.status, reading_kind: pl.kind } }
       };
     }
   });

@@ -51,6 +51,13 @@ var ACTION_TABLE_ = [
   'reading.edit|2|net|W',
   'meter.view|1|net|R',
   'meter.summary|1|net|R',
+  // Điện nước Phiên 3 (d1.9): sự kiện đồng hồ — người đọc trở lên lập ở khu vực mình, cấp 3/4 duyệt có PIN (không tự duyệt; Quản trị tự
+  // duyệt phải ghi lý do); sửa nhiều chỉ số một lượt (dời ngày / hủy, PIN); nhập Excel đồng hồ + chỉ số (xem trước, ghi có PIN)
+  'meter.event.create|2|net|W',
+  'meter.event.approve|3|pin|W',
+  'reading.bulk|3|pin|W',
+  'meter.importCheck|3|net|R',
+  'meter.import|3|pin|W',
   // Báo cáo
   'report.pdf|1|net|R',
   'report.logo.get|1|net|R',

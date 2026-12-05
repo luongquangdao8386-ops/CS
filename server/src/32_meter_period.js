@@ -220,6 +220,7 @@ function meterView_(ctx) {
   return {
     meter: projectRow_(ctx, m), segments: segs.map(function (s) { return projectRow_(ctx, s); }),
     readings: hist.slice(0, limit).map(function (r) { return projectRow_(ctx, r); }), more: hist.length > limit,
+    events: meterEventsOf_(m.meter_id).map(function (e) { return projectRow_(ctx, e); }),
     period_type: type, window_hours: W, periods: periods, today: todayVN_()
   };
 }
