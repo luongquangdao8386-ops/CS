@@ -31,6 +31,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 Ghi chú:
 - Chia xong danh mục sớm thì **bước 5 làm sớm được**. Đây là phần quan trọng nhất: nhân viên biết hôm nay có việc bảo dưỡng nào.
 - M&E đã có sẵn Lưu trữ theo năm, không cần làm lại.
+- **Cuối mỗi phiên** Claude viết mục **"Phiên sau"**: việc anh làm trước (cài, dán Code.gs, phát hành), phiên tiếp theo (chọn kho nào, gõ câu mở gì), tệp cần đính kèm, và đánh dấu ✅ vào bảng này.
 - Mỗi phiên làm xong, tôi gửi hướng dẫn cài từng bước. Phiên nào đổi máy chủ thì anh dán Code.gs, và chạy `migrateSchema` nếu tôi dặn.
 
 ## Bước 0 — cài Checksheet d1.11 (anh tự làm, 10 phút)
