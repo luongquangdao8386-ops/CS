@@ -5,10 +5,7 @@
  * Phiên 1 (d1.11): PHẦN KIỂM TRA HẰNG NGÀY của 11 biểu (mẫu theo ngày, nghỉ theo lịch công ty: Chủ nhật, lễ, Tết không kiểm, không
  * báo bỏ sót) + biểu chạy thử hằng tuần máy phát (KB-09, theo tuần). Hạng mục ghi ký hiệu như biểu: ✓ Đạt · ✗ Không đạt (bắt ghi
  * giá trị đo / hiện tượng, báo Trưởng bộ phận) · △ Đã điều chỉnh, sửa (Cần chú ý) · ○ Đã vệ sinh · ● Đã thay linh kiện · B Máy dừng.
- * MỖI MÁY MỘT PHIẾU: biểu giấy gộp nhiều máy được tách — KB-06 bơm (từng bơm) + KB-13 tháp giải nhiệt (từng tháp); KB-08 máy phát
- * (từng máy) + KB-14 phòng máy phát (bồn dầu, tủ hòa, ATS, phòng: một phiếu chung); KB-12 tủ điện (từng tủ) + KB-15 tủ tụ bù
- * (từng tủ) + KB-16 phòng điện (một phiếu chung). Hạng mục máy có thể không có (đồng hồ, quạt): formOpt_ — không bắt buộc, chọn
- * "Máy này không có" ở từng phép gán. Phần BẢO DƯỠNG ĐỊNH KỲ theo Kế hoạch năm: Phiên 2. */
+ * Phần BẢO DƯỠNG ĐỊNH KỲ theo Kế hoạch năm: Phiên 2. */
 
 /** Ký hiệu ghi biểu (chú thích trên biểu giấy) */
 var FORM_SYM_CHOICES_ = [
@@ -26,13 +23,6 @@ var FORM_GEN_CHOICES_ = FORM_SYM_CHOICES_.slice(0, 5).concat([{ code: 'OUTAGE', 
 function formSym_(r, choices) {
   return { group_key: r[0], name_vi: r[1], name_zh: r[2], input_type: 'CHOICE', std_type: 'NONE', std_text_vi: r[3], std_text_zh: r[4],
     how_vi: r[5] || '', how_zh: r[6] || '', required: true, choices_json: (choices || FORM_SYM_CHOICES_).map(function (c) { return Object.assign({}, c); }) };
-}
-
-/** Hạng mục ghi ký hiệu mà có máy không có (đồng hồ, quạt…): không bắt buộc → tắt được ở từng phép gán ("Máy này không có") */
-function formOpt_(r, choices) {
-  var it = formSym_(r, choices);
-  it.required = false;
-  return it;
 }
 
 /** Hạng mục số của biểu chạy thử máy phát: isoNum_ + chữ tiêu chuẩn trên biểu */
@@ -122,14 +112,22 @@ var FORM_TEMPLATES_ = [
       formSym_(['VISUAL', '5S thân máy và khu vực xung quanh', '机组本体及周边5S', 'Sạch, gọn, thông thoáng', '清洁、整齐、通风', 'Nhìn: Nhìn thân máy, tủ điện, sàn và lối đi quanh máy. — Không đạt: Dọn ngay; vật cản, dầu loang: xử lý trong ca.', '目视'])
     ] },
   { key: 'KB-06', form_code: '', frequency: 'DAY', off_days: true,
-    name_vi: 'Bơm nước chiller – kiểm tra hằng ngày', name_zh: '冷冻/冷却水泵–每日点检',
-    note_vi: 'Thiết bị: Bơm nước lạnh, bơm nước làm mát chiller — mỗi bơm một phiếu (gán mẫu này cho từng bơm). Đồng hồ: đọc áp suất đầu hút / đầu đẩy và ampe kế ở tủ điện bơm khi bơm đang chạy. Bơm dự phòng không chạy: chọn B. Mức chuẩn áp suất = số đo khi hệ thống chạy ổn định, lọc sạch.',
-    note_zh: '点检及维修保养记录表—每日点检部分。每台水泵一张表（冷冻水泵、冷却水泵分别分配）。水泵运行时读进/出口压力表及配电柜电流表；备用泵未运行选B。压力基准值＝系统稳定运行、过滤器清洁时的读数。',
+    name_vi: 'Tháp giải nhiệt, bơm nước chiller – kiểm tra hằng ngày', name_zh: '冷却塔及冷冻/冷却水泵–每日点检',
+    note_vi: 'Thiết bị: Tháp giải nhiệt, bơm nước lạnh & bơm nước làm mát chiller. Đồng hồ: đọc đồng hồ áp suất đầu hút / đầu đẩy của bơm đang chạy và ampe kế ở tủ điện bơm, quạt tháp. Mức chuẩn áp suất = số đo khi hệ thống chạy ổn định, lọc sạch – ghi vào cột Tiêu chuẩn của biểu.',
+    note_zh: '点检及维修保养记录表—每日点检部分。',
     items: [
-      formSym_(['PRESS', 'Áp suất hút / đẩy của bơm', '水泵进/出口压力', 'Lệch ≤ 10 % mức chuẩn', '与基准值偏差≤10%', 'Đồng hồ: Đồng hồ áp suất đầu hút và đầu đẩy của bơm khi bơm đang chạy; so với mức chuẩn. — Không đạt: Áp đẩy giảm, áp hút tụt sâu: lọc Y tắc, có khí, van đóng; bơm nước làm mát còn do bể tháp thiếu nước, lưới lọc bể tắc → vệ sinh lọc, xả khí, kiểm tra van, bổ sung nước. Đồng hồ hỏng: thay.', '看表：水泵运行时读进/出口压力表，与基准值比较。 — 异常处理：出口压力下降、进口压力过低：Y型过滤器堵塞、有空气、阀门关闭；冷却水泵还可能是塔底缺水、滤网堵塞 → 清洗过滤器、排气、检查阀门、补水。压力表损坏：更换。']),
-      formSym_(['ELEC', 'Dòng điện bơm', '水泵运行电流', '≤ định mức nameplate', '≤铭牌额定电流', 'Ampe kế: Ampe kế tại tủ điện của bơm; so với dòng định mức trên nameplate động cơ. — Không đạt: Vượt định mức: kiểm tra van, lọc, kẹt cánh bơm, điện áp; báo bộ phận điện.', '看电流表：水泵配电柜电流表，与电机铭牌额定电流比较。 — 异常处理：超过额定值：检查阀门、过滤器、叶轮卡阻、电压，通知电工。']),
+      formSym_(['PRESS', 'Áp suất hút / đẩy bơm nước lạnh', '冷冻水泵进/出口压力', 'Lệch ≤ 10 % mức chuẩn', '与基准值偏差≤10%', 'Đồng hồ: Đồng hồ áp suất đầu hút và đầu đẩy của bơm nước lạnh đang chạy; so với mức chuẩn. — Không đạt: Áp đẩy giảm, áp hút tụt sâu: lọc Y tắc, có khí, van đóng → vệ sinh lọc, xả khí, kiểm tra van. Đồng hồ hỏng: thay.', '看表']),
+      formSym_(['PRESS', 'Áp suất hút / đẩy bơm nước làm mát', '冷却水泵进/出口压力', 'Lệch ≤ 10 % mức chuẩn', '与基准值偏差≤10%', 'Đồng hồ: Đồng hồ áp suất đầu hút và đầu đẩy của bơm nước làm mát đang chạy; so với mức chuẩn. — Không đạt: Áp hút tụt: bể tháp thiếu nước, lưới lọc bể / lọc Y tắc → bổ sung nước, vệ sinh lọc.', '看表']),
+      formSym_(['ELEC', 'Dòng điện bơm nước lạnh', '冷冻水泵运行电流', '≤ định mức nameplate', '≤铭牌额定电流', 'Ampe kế: Ampe kế tại tủ điện bơm nước lạnh; so với dòng định mức trên nameplate động cơ. — Không đạt: Vượt định mức: kiểm tra van, lọc, kẹt cánh bơm, điện áp; báo bộ phận điện.', '看电流表']),
+      formSym_(['ELEC', 'Dòng điện bơm nước làm mát', '冷却水泵运行电流', '≤ định mức nameplate', '≤铭牌额定电流', 'Ampe kế: Ampe kế tại tủ điện bơm nước làm mát; so với dòng định mức trên nameplate động cơ. — Không đạt: Vượt định mức: kiểm tra van, lọc, kẹt cánh bơm, điện áp; báo bộ phận điện.', '看电流表']),
+      formSym_(['ELEC', 'Dòng điện quạt tháp giải nhiệt', '冷却塔风机运行电流', '≤ định mức nameplate', '≤铭牌额定电流', 'Ampe kế: Ampe kế tại tủ điện quạt tháp; so với dòng định mức trên nameplate động cơ quạt. — Không đạt: Vượt định mức: kiểm tra cánh quạt va quẹt, đai / hộp số, ổ bi; báo kỹ thuật.', '看电流表']),
       formSym_(['TEMP', 'Bơm, động cơ: tiếng ồn, rung, nhiệt độ', '水泵、电机：噪音、振动、温度', 'Không tiếng lạ, không nóng', '无异响，无过热', 'Nghe/sờ: Đứng cạnh bơm nghe; áp nhẹ mu bàn tay lên thân động cơ, gối đỡ (không chạm phần quay). — Không đạt: Tiếng rít, va đập, rung mạnh, nóng không áp tay được: chuyển bơm dự phòng (nếu có), báo kỹ thuật.', '听/摸']),
-      formSym_(['VISUAL', '5S, rò rỉ quanh bơm', '水泵周边5S、渗漏', 'Sạch, gọn, không rò rỉ', '清洁整齐，无渗漏', 'Nhìn: Nhìn quanh bơm, phớt, mặt bích, sàn phòng bơm và lối đi. — Không đạt: Rò nước: đánh dấu, báo sửa. Bẩn, bừa: dọn ngay trong ca.', '目视：查看水泵周边、机封、法兰、泵房地面及通道。 — 异常处理：漏水：做标记并报修；脏乱：当班整理。'])
+      formSym_(['MECH', 'Quạt tháp: tiếng ồn, rung, truyền động', '冷却塔风机：噪音、振动、传动', 'Quay êm, không rung, va đập', '运转平稳，无振动、碰撞', 'Nghe/nhìn: Nghe, nhìn quạt từ sàn thao tác / cửa thăm tháp; không mở cửa khi quạt đang chạy. — Không đạt: Rung, va quẹt: dừng quạt, khóa LOTO, kiểm tra cánh, đai, hộp số.', '听/看']),
+      formSym_(['VISUAL', 'Phân phối nước trên tháp (béc, máng)', '布水（喷头、水槽）', 'Phun đều, không tắc', '布水均匀，无堵塞', 'Nhìn: Nhìn mặt trên tháp / khay phân phối: nước rải đều, không có vùng khô. — Không đạt: Béc tắc, máng tràn: vớt rác, vệ sinh béc.', '目视']),
+      formSym_(['LEVEL', 'Mức nước bể tháp, phao cấp nước', '塔底水位、补水浮球阀', 'Đúng mức, phao không kẹt', '水位正常，浮球阀灵活', 'Nhìn: Nhìn mức nước bể đáy so với vạch; phao cấp nước đóng mở tốt. — Không đạt: Thấp: kiểm tra van cấp, phao kẹt. Cao, tràn: chỉnh phao.', '目视']),
+      formSym_(['QUALITY', 'Nước bể tháp: độ sạch, rêu, bọt', '塔底水：清洁度、青苔、泡沫', 'Trong, không rêu, rác, bọt', '清澈，无青苔、杂物、泡沫', 'Nhìn: Nhìn màu nước, rêu ở thành bể, bọt trên mặt nước. — Không đạt: Đục, rêu, nhiều bọt: xả đáy, báo xử lý nước, châm hóa chất đúng liều.', '目视']),
+      formSym_(['VISUAL', 'Tràn, bắn nước, rò rỉ thân tháp', '溢水、飘水、塔体渗漏', 'Không tràn, không rò rỉ', '无溢水，无渗漏', 'Nhìn: Đi quanh tháp: nước bắn ra ngoài, rò rỉ ở thân, đáy tháp, mặt bích ống. — Không đạt: Bắn nhiều: kiểm tra tấm chắn giọt. Rò: đánh dấu, báo sửa.', '目视']),
+      formSym_(['VISUAL', '5S khu vực bơm và tháp giải nhiệt', '水泵房及冷却塔周边5S', 'Sạch, gọn, thông thoáng', '清洁、整齐、通风', 'Nhìn: Nhìn phòng bơm, sàn tháp, lối đi. — Không đạt: Dọn ngay trong ca.', '目视'])
     ] },
   { key: 'KB-07', form_code: '', frequency: 'DAY', off_days: true,
     name_vi: 'Máy hút ẩm – kiểm tra hằng ngày', name_zh: '除湿机–每日点检',
@@ -148,14 +146,17 @@ var FORM_TEMPLATES_ = [
     ] },
   { key: 'KB-08', form_code: '', frequency: 'DAY', off_days: true,
     name_vi: 'Máy phát điện – kiểm tra hằng ngày', name_zh: '发电机–每日点检',
-    note_vi: 'Thiết bị: Máy phát điện AOSIF – động cơ Cummins — mỗi máy một phiếu (MP1, MP2). Màn hình: đọc điện áp ắc quy, giờ chạy, cảnh báo trên bộ điều khiển ở tủ cạnh đầu phát. Bồn dầu chính, tủ hòa đồng bộ, ATS, phòng máy: biểu "Phòng máy phát: bồn dầu, tủ hòa, ATS".',
-    note_zh: '点检及维修保养记录表—每日点检部分。每台发电机一张表（MP1、MP2）。在发电机旁控制器上读蓄电池电压、运行小时、报警。主油箱、并机柜、ATS、机房：见“发电机房：主油箱、并机柜、ATS”表。',
+    note_vi: 'Thiết bị: Máy phát điện AOSIF – động cơ Cummins (2 máy hòa đồng bộ). Màn hình: đọc điện áp ắc quy, giờ chạy, cảnh báo trên bộ điều khiển ở tủ điều khiển cạnh đầu phát của từng máy; khi chạy thử đọc thêm V, Hz, áp suất nhớt, nhiệt độ nước.',
+    note_zh: '点检及维修保养记录表—每日点检部分。',
     items: [
-      formSym_(['VISUAL', 'Bộ điều khiển máy: AUTO, không lỗi', '控制器处于AUTO、无报警', 'AUTO, không đèn cảnh báo', 'AUTO状态，无报警', 'Nhìn: Nhìn bộ điều khiển trên tủ cạnh đầu phát: chế độ AUTO, không có đèn/biểu tượng cảnh báo. — Không đạt: Có cảnh báo: ghi mã lỗi, báo tổ trưởng; không reset nhiều lần.', '目视：查看发电机旁控制柜上的控制器：处于AUTO，无报警灯/图标。 — 异常处理：有报警：记录代码并上报，不得多次复位。']),
-      formSym_(['ELEC', 'Điện áp ắc quy trên màn hình', '控制器蓄电池电压', '26 ~ 28 V (sạc nổi 24 V)', '浮充 26~28 V', 'Màn hình: Đọc dòng điện áp ắc quy (Battery) trên màn hình bộ điều khiển khi máy dừng. — Không đạt: < 26 V: kiểm tra bộ sạc, cọc bình. > 28 V: bộ sạc lỗi → báo điện.', '看屏：停机时在控制器屏幕上读蓄电池电压（Battery）。 — 异常处理：<26 V：检查充电器、电池端子；>28 V：充电器故障，通知电工。']),
+      formSym_(['VISUAL', 'Bộ điều khiển 2 máy: AUTO, không lỗi', '两台控制器处于AUTO、无报警', 'AUTO, không đèn cảnh báo', 'AUTO状态，无报警', 'Nhìn: Nhìn bộ điều khiển trên tủ cạnh đầu phát của MP1, MP2: chế độ AUTO, không có đèn/biểu tượng cảnh báo. — Không đạt: Có cảnh báo: ghi mã lỗi, báo tổ trưởng; không reset nhiều lần.', '目视']),
+      formSym_(['ELEC', 'Điện áp ắc quy trên màn hình', '控制器蓄电池电压', '26 ~ 28 V (sạc nổi 24 V)', '浮充 26~28 V', 'Màn hình: Đọc dòng điện áp ắc quy (Battery) trên màn hình từng máy khi máy dừng. — Không đạt: < 26 V: kiểm tra bộ sạc, cọc bình. > 28 V: bộ sạc lỗi → báo điện.', '看屏']),
       formSym_(['LEVEL', 'Mức nhớt máy (que thăm)', '机油油位（油尺）', 'Giữa vạch MIN ~ MAX', '在MIN~MAX之间', 'Que thăm: Máy dừng ≥ 10 phút; rút que thăm, lau sạch, cắm lại rồi đọc mức nhớt. — Không đạt: Thiếu: bổ sung đúng loại nhớt. Nhớt đục, có nước: báo ngay, không chạy máy.', '油尺']),
       formSym_(['LEVEL', 'Mức nước làm mát (bình phụ)', '冷却液液位（副水箱）', 'Giữa vạch MIN ~ MAX', '在MIN~MAX之间', 'Nhìn: Nhìn mức nước ở bình phụ khi máy nguội; không mở nắp két khi máy nóng. — Không đạt: Thiếu: bổ sung nước làm mát cùng loại; hụt nhanh: tìm chỗ rò.', '目视']),
-      formSym_(['VISUAL', 'Rò rỉ nhớt, nước, dầu ở máy', '机组机油、冷却液、燃油泄漏', 'Không rò rỉ', '无泄漏', 'Nhìn: Nhìn dưới đáy máy, két nước, đường ống dầu cấp – hồi của máy và khay hứng. — Không đạt: Rò: đánh dấu, lau sạch, báo sửa.', '目视：查看机组底部、水箱、本机进/回油管及接油盘。 — 异常处理：泄漏：做标记、擦净并报修。'])
+      formSym_(['LEVEL', 'Dầu bồn chính 3000 L', '主油箱油量（3000 L）', '≥ 2000 L (≥ 2/3 bồn)', '≥ 2000 L（2/3罐）', 'Đồng hồ: Đọc đồng hồ / thước mức dầu bồn chính 3000 L, ghi số lít khi không đạt. — Không đạt: < 2000 L: báo mua bổ sung dầu theo quy trình.', '看表']),
+      formSym_(['VISUAL', 'Rò rỉ nhớt, nước, dầu; mương dầu', '机油、冷却液、燃油泄漏；油沟', 'Không rò rỉ, mương khô', '无泄漏，油沟干燥', 'Nhìn: Nhìn dưới đáy máy, đường ống dầu cấp – hồi, mương dầu và khay hứng. — Không đạt: Rò: đánh dấu, lau sạch, báo sửa; dầu đọng ở mương: báo ngay.', '目视']),
+      formSym_(['VISUAL', 'Tủ hòa đồng bộ, ATS ở chế độ tự động', '并机柜、ATS处于自动', 'AUTO, đèn lưới sáng', '自动状态，市电灯亮', 'Nhìn: Nhìn tủ hòa đồng bộ và tủ ATS: công tắc ở AUTO, đèn nguồn lưới sáng, không có báo lỗi. — Không đạt: Không ở AUTO hoặc báo lỗi: báo tổ trưởng/điện trưởng, không tự thao tác.', '目视']),
+      formSym_(['VISUAL', 'Phòng máy: thông gió, 5S, PCCC', '机房通风、5S、消防', 'Thông thoáng, gọn gàng', '通风良好、整洁', 'Nhìn: Nhìn cửa gió, quạt hút phòng máy; lối đi, bình chữa cháy, không để vật dễ cháy. — Không đạt: Dọn ngay trong ca; bình chữa cháy hết hạn: báo an toàn.', '目视'])
     ] },
   { key: 'KB-09', form_code: '', frequency: 'WEEK', off_days: false,
     name_vi: 'Máy phát điện – chạy thử hằng tuần', name_zh: '发电机–每周试运行',
@@ -212,58 +213,18 @@ var FORM_TEMPLATES_ = [
       formSym_(['VISUAL', '5S cabin, sảnh chờ các tầng', '轿厢及各层候梯厅5S', 'Sạch, không vật chắn cửa', '清洁，门口无杂物', 'Nhìn: Nhìn sàn, vách cabin và sảnh chờ các tầng; không để hàng hóa chắn cửa. — Không đạt: Dọn ngay trong ca; nhắc bộ phận để hàng chắn cửa.', '目视'])
     ] },
   { key: 'KB-12', form_code: '', frequency: 'DAY', off_days: true,
-    name_vi: 'Tủ điện hạ thế – kiểm tra hằng ngày', name_zh: '低压配电柜–每日点检',
-    note_vi: 'Thiết bị: Tủ điện hạ thế — mỗi tủ một phiếu (tủ tổng, tủ phân phối…). V, A, cosφ đọc trên đồng hồ đa năng ở cửa tủ khi xưởng chạy tải bình thường; tủ không có đồng hồ hoặc quạt: chọn "Máy này không có" khi gán. An toàn: chỉ nhìn từ ngoài, không mở nắp che thanh cái.',
-    note_zh: '点检及维修保养记录表—每日点检部分。每台配电柜一张表。工厂正常负载时读柜门多功能表的电压、电流、cosφ；无仪表或风扇的柜在分配时选“本设备没有”。安全：只从外部检查，不得打开母排护板。',
+    name_vi: 'Tủ điện hạ thế, tụ bù – kiểm tra hằng ngày', name_zh: '低压配电柜及电容补偿柜–每日点检',
+    note_vi: 'Thiết bị: Tủ điện hạ thế tổng + tủ tụ bù. Đồng hồ: V, A, cosφ đọc trên đồng hồ đa năng ở cửa tủ tổng; số cấp tụ đang đóng và cosφ đọc trên bộ điều khiển tụ bù. Đọc khi xưởng đang chạy tải bình thường. An toàn: kiểm tra hằng ngày chỉ nhìn từ ngoài, không mở nắp che thanh cái.',
+    note_zh: '点检及维修保养记录表—每日点检部分。',
     items: [
-      formOpt_(['ELEC', 'Điện áp dây 3 pha (U12, U23, U31)', '三相线电压', '380 ~ 420 V; lệch pha ≤ 2 %', '380~420 V，不平衡 ≤ 2%', 'Đồng hồ: Đồng hồ đa năng cửa tủ tổng, trang điện áp dây: đọc U12, U23, U31. — Không đạt: Ngoài 380–420 V hoặc lệch > 2 %: ghi giá trị, báo tổ trưởng; kiểm tra nấc phân áp MBA, báo điện lực nếu do lưới.', '看表']),
-      formOpt_(['ELEC', 'Dòng điện 3 pha (I1, I2, I3)', '三相电流', '≤ 80 % In ACB; lệch ≤ 10 %', '≤ 总开关额定 80%，不平衡 ≤ 10%', 'Đồng hồ: Đồng hồ đa năng, trang dòng điện: đọc I1, I2, I3; so với In ghi trên ACB tổng. — Không đạt: Quá 80 % In: báo để điều phối tải. Lệch > 10 %: kiểm tra, chia lại tải 1 pha.', '看表']),
-      formOpt_(['ELEC', 'Hệ số công suất cosφ', '功率因数', 'cosφ ≥ 0,90', '≥ 0.90', 'Đồng hồ: Đồng hồ đa năng trang PF/cosφ. — Không đạt: < 0,90: kiểm tra tủ tụ bù (bộ điều khiển ở AUTO, cấp tụ có đóng không); báo kỹ thuật.', '看表：多功能表PF/cosφ页。 — 异常处理：<0.90：检查电容补偿柜（控制器是否自动、电容是否投入），通知技术员。']),
+      formSym_(['ELEC', 'Điện áp dây 3 pha (U12, U23, U31)', '三相线电压', '380 ~ 420 V; lệch pha ≤ 2 %', '380~420 V，不平衡 ≤ 2%', 'Đồng hồ: Đồng hồ đa năng cửa tủ tổng, trang điện áp dây: đọc U12, U23, U31. — Không đạt: Ngoài 380–420 V hoặc lệch > 2 %: ghi giá trị, báo tổ trưởng; kiểm tra nấc phân áp MBA, báo điện lực nếu do lưới.', '看表']),
+      formSym_(['ELEC', 'Dòng điện 3 pha (I1, I2, I3)', '三相电流', '≤ 80 % In ACB; lệch ≤ 10 %', '≤ 总开关额定 80%，不平衡 ≤ 10%', 'Đồng hồ: Đồng hồ đa năng, trang dòng điện: đọc I1, I2, I3; so với In ghi trên ACB tổng. — Không đạt: Quá 80 % In: báo để điều phối tải. Lệch > 10 %: kiểm tra, chia lại tải 1 pha.', '看表']),
+      formSym_(['ELEC', 'Hệ số công suất cosφ', '功率因数', 'cosφ ≥ 0,90', '≥ 0.90', 'Đồng hồ: Đồng hồ đa năng trang PF/cosφ; đối chiếu số trên bộ điều khiển tụ bù. — Không đạt: < 0,90: kiểm tra bộ điều khiển tụ bù ở AUTO, cấp tụ có đóng không; báo kỹ thuật.', '看表']),
+      formSym_(['ELEC', 'Bộ điều khiển tụ bù: chế độ, cấp đóng', '电容补偿控制器：模式、投切', 'AUTO, đóng cấp, không lỗi', '自动模式，正常投切，无报警', 'Nhìn: Bộ điều khiển tụ bù: đèn AUTO, đèn các cấp đang đóng, đèn ALARM / mã lỗi. — Không đạt: Ở MAN hoặc báo lỗi: ghi mã lỗi, chuyển AUTO nếu được phép, báo kỹ thuật.', '目视']),
       formSym_(['VISUAL', 'ACB, MCCB: trạng thái, không trip', 'ACB、MCCB 状态，无跳闸', 'Đúng trạng thái vận hành', '状态正确，无跳闸', 'Nhìn: Nhìn cần gạt / chỉ thị ON-OFF-TRIP của ACB tổng và các MCCB lộ ra. — Không đạt: MCCB trip: tìm nguyên nhân trước khi đóng lại, ghi vào bảng bất thường.', '目视']),
       formSym_(['QUALITY', 'Tiếng kêu, mùi khét, phóng điện', '异响、焦味、放电', 'Không kêu lạ, mùi khét', '无异响、无焦味', 'Nghe: Đứng ngoài tủ nghe tiếng rè, lách tách; ngửi mùi khét; nhìn khe tủ có chớp sáng. — Không đạt: Có mùi khét hoặc phóng điện: báo ngay, chuẩn bị cắt tải lộ đó, không mở tủ khi đang có điện.', '听/闻']),
-      formOpt_(['ELEC', 'Quạt thông gió tủ', '配电柜散热风扇', 'Quạt chạy, lưới không tắc', '风扇运转，滤网无堵塞', 'Nhìn/nghe: Nghe quạt chạy, nhìn lưới lọc gió ở cửa tủ. — Không đạt: Quạt không chạy: kiểm tra cầu chì, thermostat, báo thay. Lưới tắc: vệ sinh.', '看/听：听风扇运转，查看柜门滤网。 — 异常处理：风扇不转：检查保险丝、温控器并报修；滤网堵塞：清洁。']),
-      formSym_(['VISUAL', 'Cửa tủ, biển cảnh báo, vệ sinh tủ', '柜门、警示牌、柜体清洁', 'Cửa khóa, đủ biển báo', '柜门上锁，警示牌齐全', 'Nhìn: Cửa tủ đóng khóa, biển cảnh báo trên tủ đủ, mặt tủ sạch. — Không đạt: Khóa cửa tủ, bổ sung biển báo, vệ sinh trong ca.', '目视：柜门关闭上锁，柜上警示牌齐全，柜面清洁。 — 异常处理：锁好柜门、补齐警示牌、当班清洁。'])
-    ] },
-  { key: 'KB-13', form_code: '', frequency: 'DAY', off_days: true,
-    name_vi: 'Tháp giải nhiệt – kiểm tra hằng ngày', name_zh: '冷却塔–每日点检',
-    note_vi: 'Thiết bị: Tháp giải nhiệt chiller — mỗi tháp một phiếu (gán mẫu này cho từng tháp). Ampe kế quạt đọc ở tủ điện quạt tháp. Không mở cửa thăm khi quạt đang chạy. Tháp dừng dự phòng: chọn B.',
-    note_zh: '点检及维修保养记录表—每日点检部分。每台冷却塔一张表。风机电流在冷却塔风机配电柜读取。风机运行时不得打开检修门。备用停机：选B。',
-    items: [
-      formSym_(['ELEC', 'Dòng điện quạt tháp', '冷却塔风机运行电流', '≤ định mức nameplate', '≤铭牌额定电流', 'Ampe kế: Ampe kế tại tủ điện quạt tháp; so với dòng định mức trên nameplate động cơ quạt. — Không đạt: Vượt định mức: kiểm tra cánh quạt va quẹt, đai / hộp số, ổ bi; báo kỹ thuật.', '看电流表']),
-      formSym_(['MECH', 'Quạt tháp: tiếng ồn, rung, truyền động', '冷却塔风机：噪音、振动、传动', 'Quay êm, không rung, va đập', '运转平稳，无振动、碰撞', 'Nghe/nhìn: Nghe, nhìn quạt từ sàn thao tác / cửa thăm tháp; không mở cửa khi quạt đang chạy. — Không đạt: Rung, va quẹt: dừng quạt, khóa LOTO, kiểm tra cánh, đai, hộp số.', '听/看']),
-      formSym_(['VISUAL', 'Phân phối nước trên tháp (béc, máng)', '布水（喷头、水槽）', 'Phun đều, không tắc', '布水均匀，无堵塞', 'Nhìn: Nhìn mặt trên tháp / khay phân phối: nước rải đều, không có vùng khô. — Không đạt: Béc tắc, máng tràn: vớt rác, vệ sinh béc.', '目视']),
-      formSym_(['LEVEL', 'Mức nước bể tháp, phao cấp nước', '塔底水位、补水浮球阀', 'Đúng mức, phao không kẹt', '水位正常，浮球阀灵活', 'Nhìn: Nhìn mức nước bể đáy so với vạch; phao cấp nước đóng mở tốt. — Không đạt: Thấp: kiểm tra van cấp, phao kẹt. Cao, tràn: chỉnh phao.', '目视']),
-      formSym_(['QUALITY', 'Nước bể tháp: độ sạch, rêu, bọt', '塔底水：清洁度、青苔、泡沫', 'Trong, không rêu, rác, bọt', '清澈，无青苔、杂物、泡沫', 'Nhìn: Nhìn màu nước, rêu ở thành bể, bọt trên mặt nước. — Không đạt: Đục, rêu, nhiều bọt: xả đáy, báo xử lý nước, châm hóa chất đúng liều.', '目视']),
-      formSym_(['VISUAL', 'Tràn, bắn nước, rò rỉ thân tháp', '溢水、飘水、塔体渗漏', 'Không tràn, không rò rỉ', '无溢水，无渗漏', 'Nhìn: Đi quanh tháp: nước bắn ra ngoài, rò rỉ ở thân, đáy tháp, mặt bích ống. — Không đạt: Bắn nhiều: kiểm tra tấm chắn giọt. Rò: đánh dấu, báo sửa.', '目视']),
-      formSym_(['VISUAL', '5S khu vực tháp giải nhiệt', '冷却塔周边5S', 'Sạch, gọn, thông thoáng', '清洁、整齐、通风', 'Nhìn: Nhìn sàn tháp, chân tháp, lối đi lên tháp. — Không đạt: Dọn ngay trong ca.', '目视：查看塔平台、塔底周边及通道。 — 异常处理：当班整理。'])
-    ] },
-  { key: 'KB-14', form_code: '', frequency: 'DAY', off_days: true,
-    name_vi: 'Phòng máy phát: bồn dầu, tủ hòa, ATS – kiểm tra hằng ngày', name_zh: '发电机房：主油箱、并机柜、ATS–每日点检',
-    note_vi: 'Dùng chung cả phòng máy phát (MP1, MP2): bồn dầu chính 3000 L, tủ hòa đồng bộ, tủ ATS, phòng máy. Trong M&E tạo một thiết bị cho phòng máy phát (vd "Phòng máy phát – bồn dầu, tủ hòa, ATS"), dán mã QR ở cửa phòng rồi gán mẫu này.',
-    note_zh: '点检及维修保养记录表—每日点检部分。整个发电机房共用一张表（MP1、MP2）：3000 L主油箱、并机柜、ATS柜、机房。在M&E中为发电机房建一台设备，二维码贴在机房门口，再分配本模板。',
-    items: [
-      formSym_(['LEVEL', 'Dầu bồn chính 3000 L', '主油箱油量（3000 L）', '≥ 2000 L (≥ 2/3 bồn)', '≥ 2000 L（2/3罐）', 'Đồng hồ: Đọc đồng hồ / thước mức dầu bồn chính 3000 L, ghi số lít khi không đạt. — Không đạt: < 2000 L: báo mua bổ sung dầu theo quy trình.', '看表']),
-      formSym_(['VISUAL', 'Bồn dầu, đường ống chung, mương dầu', '主油箱、公共油管、油沟', 'Không rò rỉ, mương khô', '无泄漏，油沟干燥', 'Nhìn: Nhìn quanh bồn dầu chính, đường ống dầu chung đến các máy, mương dầu và khay hứng. — Không đạt: Rò: đánh dấu, lau sạch, báo sửa; dầu đọng ở mương: báo ngay.', '目视：查看主油箱周边、通往各机组的公共油管、油沟及接油盘。 — 异常处理：泄漏：做标记、擦净并报修；油沟积油：立即上报。']),
-      formSym_(['VISUAL', 'Tủ hòa đồng bộ, ATS ở chế độ tự động', '并机柜、ATS处于自动', 'AUTO, đèn lưới sáng', '自动状态，市电灯亮', 'Nhìn: Nhìn tủ hòa đồng bộ và tủ ATS: công tắc ở AUTO, đèn nguồn lưới sáng, không có báo lỗi. — Không đạt: Không ở AUTO hoặc báo lỗi: báo tổ trưởng/điện trưởng, không tự thao tác.', '目视']),
-      formSym_(['VISUAL', 'Phòng máy: thông gió, 5S, PCCC', '机房通风、5S、消防', 'Thông thoáng, gọn gàng', '通风良好、整洁', 'Nhìn: Nhìn cửa gió, quạt hút phòng máy; lối đi, bình chữa cháy, không để vật dễ cháy. — Không đạt: Dọn ngay trong ca; bình chữa cháy hết hạn: báo an toàn.', '目视'])
-    ] },
-  { key: 'KB-15', form_code: '', frequency: 'DAY', off_days: true,
-    name_vi: 'Tủ tụ bù – kiểm tra hằng ngày', name_zh: '电容补偿柜–每日点检',
-    note_vi: 'Thiết bị: Tủ tụ bù — mỗi tủ một phiếu. Số cấp tụ đang đóng và cosφ đọc trên bộ điều khiển tụ bù khi xưởng chạy tải bình thường. An toàn: chỉ nhìn từ ngoài; tụ còn điện áp dư sau khi cắt, không mở tủ khi chưa xả.',
-    note_zh: '点检及维修保养记录表—每日点检部分。每台电容补偿柜一张表。工厂正常负载时在补偿控制器上读投入级数及功率因数。安全：只从外部检查；电容断电后仍有残压，未放电不得开柜。',
-    items: [
-      formSym_(['ELEC', 'Bộ điều khiển tụ bù: chế độ, cấp đóng', '电容补偿控制器：模式、投切', 'AUTO, đóng cấp, không lỗi', '自动模式，正常投切，无报警', 'Nhìn: Bộ điều khiển tụ bù: đèn AUTO, đèn các cấp đang đóng, đèn ALARM / mã lỗi. — Không đạt: Ở MAN hoặc báo lỗi: ghi mã lỗi, chuyển AUTO nếu được phép, báo kỹ thuật.', '目视']),
-      formSym_(['ELEC', 'cosφ trên bộ điều khiển tụ bù', '补偿控制器功率因数', 'cosφ ≥ 0,90', '≥ 0.90', 'Màn hình: Đọc cosφ trên bộ điều khiển tụ bù khi xưởng chạy tải bình thường. — Không đạt: < 0,90: kiểm tra bộ điều khiển ở AUTO, cấp tụ có đóng không; báo kỹ thuật.', '看屏：工厂正常负载时读补偿控制器上的功率因数。 — 异常处理：<0.90：检查控制器是否自动、电容是否投入，通知技术员。']),
-      formSym_(['QUALITY', 'Tiếng kêu, mùi khét, phóng điện', '异响、焦味、放电', 'Không kêu lạ, mùi khét', '无异响、无焦味', 'Nghe: Đứng ngoài tủ nghe tiếng rè, lách tách; ngửi mùi khét; nhìn khe tủ có chớp sáng. — Không đạt: Có mùi khét hoặc phóng điện: báo ngay, chuẩn bị cắt tải lộ đó, không mở tủ khi đang có điện.', '听/闻']),
-      formOpt_(['ELEC', 'Quạt thông gió tủ tụ bù', '电容柜散热风扇', 'Quạt chạy, lưới không tắc', '风扇运转，滤网无堵塞', 'Nhìn/nghe: Nghe quạt chạy, nhìn lưới lọc gió ở cửa tủ tụ bù. — Không đạt: Quạt không chạy: kiểm tra cầu chì, thermostat, báo thay. Lưới tắc: vệ sinh.', '看/听：听风扇运转，查看电容柜门滤网。 — 异常处理：风扇不转：检查保险丝、温控器并报修；滤网堵塞：清洁。']),
-      formSym_(['VISUAL', 'Cửa tủ, biển cảnh báo, vệ sinh tủ', '柜门、警示牌、柜体清洁', 'Cửa khóa, đủ biển báo', '柜门上锁，警示牌齐全', 'Nhìn: Cửa tủ đóng khóa, biển cảnh báo trên tủ đủ, mặt tủ sạch. — Không đạt: Khóa cửa tủ, bổ sung biển báo, vệ sinh trong ca.', '目视：柜门关闭上锁，柜上警示牌齐全，柜面清洁。 — 异常处理：锁好柜门、补齐警示牌、当班清洁。'])
-    ] },
-  { key: 'KB-16', form_code: '', frequency: 'DAY', off_days: true,
-    name_vi: 'Phòng điện – kiểm tra hằng ngày', name_zh: '配电房–每日点检',
-    note_vi: 'Dùng chung cả phòng điện. Trong M&E tạo một thiết bị cho phòng điện (vd "Phòng điện hạ thế"), dán mã QR ở cửa phòng rồi gán mẫu này; từng tủ điện, tủ tụ bù kiểm ở biểu riêng.',
-    note_zh: '点检及维修保养记录表—每日点检部分。整个配电房共用一张表。在M&E中为配电房建一台设备，二维码贴在门口，再分配本模板；各配电柜、电容柜用各自的表。',
-    items: [
+      formSym_(['ELEC', 'Quạt thông gió tủ tổng, tủ tụ bù', '配电柜、电容柜散热风扇', 'Quạt chạy, lưới không tắc', '风扇运转，滤网无堵塞', 'Nhìn/nghe: Nghe quạt chạy, nhìn lưới lọc gió ở cửa tủ tổng và tủ tụ bù. — Không đạt: Quạt không chạy: kiểm tra cầu chì, thermostat, báo thay. Lưới tắc: vệ sinh.', '看/听']),
       formSym_(['VISUAL', 'Phòng điện: khô ráo, không dột, kín', '配电房：干燥、无漏水、密封', 'Khô, kín, không dột/chuột', '干燥、密封，无漏水、无鼠', 'Nhìn: Nhìn trần, sàn, máng cáp phòng điện; cửa, lỗ cáp kín; không nước dột, phân chuột. — Không đạt: Dột nước, lỗ hở: báo sửa ngay, che chắn tủ; bịt lỗ cáp.', '目视']),
-      formSym_(['VISUAL', 'Lối đi, biển cảnh báo, 5S phòng điện', '配电房通道、警示牌、5S', 'Lối đi thông, đủ biển báo', '通道畅通，警示牌齐全', 'Nhìn: Lối đi trước các tủ không để đồ, biển cảnh báo ở cửa phòng đủ, phòng gọn sạch. — Không đạt: Dọn ngay trong ca, bổ sung biển báo.', '目视：柜前通道无杂物，配电房门口警示牌齐全，房间整洁。 — 异常处理：当班整理，补齐警示牌。'])
+      formSym_(['VISUAL', 'Cửa tủ, biển cảnh báo, lối đi, 5S', '柜门、警示牌、通道、5S', 'Cửa khóa, lối đi thông', '柜门上锁，通道畅通', 'Nhìn: Cửa tủ đóng khóa, biển cảnh báo đủ, lối đi trước tủ không để đồ. — Không đạt: Dọn ngay trong ca, khóa cửa tủ, bổ sung biển báo.', '目视'])
     ] }
 ];
