@@ -1,4 +1,4 @@
-// d1.11 Biểu kiểm tra & bảo dưỡng – Phiên 1: bộ biểu KB-01…12, ghi ký hiệu như biểu (✓ ✗ △ ○ ● B, Tất cả ✓, Máy dừng),
+// d1.11 Biểu kiểm tra & bảo dưỡng – Phiên 1: bộ biểu KB-01…16 (mỗi máy một phiếu), ghi ký hiệu như biểu (✓ ✗ △ ○ ● B, Tất cả ✓, Máy dừng),
 // lịch ngày nghỉ (Chủ nhật, lễ, Tết: không phải kiểm, ô xám), màn Quản trị › Lịch ngày nghỉ; 1440×900 và 390×844
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ async function pin(page) {
   await page.click('.modal-actions .btn.primary');
 }
 
-test('web: Tạo bộ biểu kiểm tra & bảo dưỡng → 12 biểu (11 theo ngày nghỉ theo lịch + chạy thử tuần máy phát) → PIN → đã tạo; Sửa mẫu có ô Nghỉ theo lịch', async () => {
+test('web: Tạo bộ biểu kiểm tra & bảo dưỡng → 16 mẫu, mỗi máy một phiếu (15 theo ngày nghỉ theo lịch + chạy thử tuần máy phát) → PIN → đã tạo; Sửa mẫu có ô Nghỉ theo lịch', async () => {
   const NOW = '2026-12-07T08:10:00+07:00';
   const { env } = seeded(NOW, { withForm: false });
   const app = await openApp({ env, now: NOW, ...WEB });
@@ -53,18 +53,18 @@ test('web: Tạo bộ biểu kiểm tra & bảo dưỡng → 12 biểu (11 theo 
     await go(page, '#/templates');
     await page.click('#tp-forms');
     await page.waitForSelector('.modal #iso-list');
-    assert.equal(await page.locator('#iso-list input:checked').count(), 12);
+    assert.equal(await page.locator('#iso-list input:checked').count(), 16);
     const txt = await page.textContent('.modal');
-    for (const s of ['KB-01', 'KB-12', 'Máy nén khí', 'Mỗi tuần', 'nghỉ theo lịch', '✓ Đạt']) assert.ok(txt.includes(s), s);
+    for (const s of ['KB-01', 'KB-16', 'Máy nén khí', 'Bơm nước chiller', 'Tháp giải nhiệt', 'Phòng máy phát', 'Tủ tụ bù', 'Phòng điện', 'Mỗi tuần', 'nghỉ theo lịch', '✓ Đạt']) assert.ok(txt.includes(s), s);
     await page.screenshot({ path: path.join(SHOTS, 'd111-web-forms-dialog.png') });
     await page.click('.modal-actions .btn.primary');
     await pin(page);
-    await page.waitForFunction(() => /Đã tạo 12/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /Đã tạo 16/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 20000 });
     await page.waitForFunction(() => document.querySelector('.view')?.textContent.includes('Máy nén khí – kiểm tra hằng ngày'), null, { timeout: 20000 });
-    const ids = new Set(Array.from({ length: 12 }, (_, i) => env.g.isoUuid_('KB-' + String(i + 1).padStart(2, '0'))));
+    const ids = new Set(Array.from({ length: 16 }, (_, i) => env.g.isoUuid_('KB-' + String(i + 1).padStart(2, '0'))));
     const tpls = env.rows('Templates').filter((t) => ids.has(t.template_id));
-    assert.equal(tpls.length, 12);
-    assert.equal(tpls.filter((t) => t.off_days === true).length, 11);
+    assert.equal(tpls.length, 16);
+    assert.equal(tpls.filter((t) => t.off_days === true).length, 15);
     // Sửa mẫu: ô "Nghỉ theo lịch công ty" đang chọn; bỏ chọn → lưu không lên phiên bản (hạng mục giữ nguyên)
     const t1 = env.g.isoUuid_('KB-01');
     await go(page, '#/templates/' + t1);

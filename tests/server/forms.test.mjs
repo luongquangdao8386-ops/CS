@@ -1,5 +1,6 @@
 // d1.11 (Biểu kiểm tra & bảo dưỡng – Phiên 1): lịch ngày nghỉ (Chủ nhật, lễ, Tết), ký hiệu ghi biểu ✓ ✗ △ ○ ● B,
-// bộ mẫu KB-01…12 dựng từ 12 biểu Excel 2027 của người dùng (phần kiểm tra hằng ngày + biểu chạy thử tuần máy phát)
+// bộ mẫu KB-01…16 dựng từ 12 biểu Excel 2027 của người dùng (phần kiểm tra hằng ngày + biểu chạy thử tuần máy phát),
+// mỗi máy một phiếu: biểu giấy gộp nhiều máy tách thành phiếu từng máy + phiếu chung (phòng máy phát, phòng điện)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as J from '../../js/judge.js';
@@ -7,21 +8,21 @@ import { freshServer, ownerClient, userClient, linkMe, uuid, OWNER_PIN } from '.
 
 const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r)); return r; };
 const errCode = (r) => (r.errors && r.errors[0] ? r.errors[0].code : r.code);
-const KEYS = ['KB-01', 'KB-02', 'KB-03', 'KB-04', 'KB-05', 'KB-06', 'KB-07', 'KB-08', 'KB-09', 'KB-10', 'KB-11', 'KB-12'];
+const KEYS = Array.from({ length: 16 }, (_, i) => 'KB-' + String(i + 1).padStart(2, '0'));
 const setNow = (env, iso) => { env.clock.offset = Date.parse(iso) - (Date.now()); };
 const itemsOf = (env, key) => {
   const id = env.g.isoUuid_(key);
   return env.rows('TemplateItems').filter((x) => x.template_id === id).sort((a, b) => a.step_no - b.step_no);
 };
 
-test('template.isoList {set:FORMS}: 12 mẫu KB-01…12 — 11 mẫu theo ngày nghỉ theo lịch + 1 mẫu chạy thử tuần máy phát; khóa không trùng bộ khác', () => {
+test('template.isoList {set:FORMS}: 16 mẫu KB-01…16 — 15 mẫu theo ngày nghỉ theo lịch + 1 mẫu chạy thử tuần máy phát; khóa không trùng bộ khác', () => {
   const env = freshServer({ now: '2026-12-05T08:00:00+07:00' });
   const owner = ownerClient(env);
   const d = ok(owner.call('template.isoList', { set: 'FORMS' })).data;
   assert.equal(d.set, 'FORMS');
   assert.equal(d.migrated, true);
   assert.deepEqual(d.templates.map((t) => t.key), KEYS);
-  assert.deepEqual(d.templates.map((t) => t.items), [10, 9, 9, 8, 13, 12, 9, 8, 17, 10, 9, 9], 'đủ hạng mục phần hằng ngày của từng biểu');
+  assert.deepEqual(d.templates.map((t) => t.items), [10, 9, 9, 8, 13, 4, 9, 5, 17, 10, 9, 7, 7, 4, 5, 2], 'đủ hạng mục phần hằng ngày của từng biểu');
   for (const t of d.templates) {
     assert.equal(t.frequency, t.key === 'KB-09' ? 'WEEK' : 'DAY', t.key);
     assert.equal(t.off_days, t.key !== 'KB-09', t.key);
@@ -45,7 +46,7 @@ test('template.isoSeed bộ FORMS: ký hiệu như biểu (✓ Đạt, ✗ Khôn
   assert.equal(owner.write('template.isoSeed', { keys: KEYS }).code, 'REAUTH_REQUIRED');
   ok(owner.pin(OWNER_PIN));
   const r = ok(owner.write('template.isoSeed', { keys: KEYS }));
-  assert.equal(r.data.created.length, 12);
+  assert.equal(r.data.created.length, 16);
   const tpls = env.rows('Templates');
   for (const k of KEYS) {
     const t = tpls.find((x) => x.template_id === env.g.isoUuid_(k));
@@ -74,6 +75,43 @@ test('template.isoSeed bộ FORMS: ký hiệu như biểu (✓ Đạt, ✗ Khôn
   assert.deepEqual(gen[0].choices_json.map((c) => c.sym), ['✓', '✗', '△', '○', '●', 'MĐ'], 'biểu chạy thử: MĐ thay cho B');
   // Tạo lại: không trùng
   assert.equal(errCode(owner.write('template.isoSeed', { keys: KEYS })), 'ISO_ALL_EXIST');
+});
+
+test('mỗi máy một phiếu: biểu gộp nhiều máy tách ra (bơm/tháp, máy phát/phòng máy phát, tủ điện/tụ bù/phòng điện); đồng hồ, quạt tủ điện bỏ được theo từng tủ', () => {
+  const env = freshServer({ now: '2026-12-05T08:00:00+07:00' });
+  const owner = ownerClient(env);
+  const byKey = Object.fromEntries(env.g.FORM_TEMPLATES_.map((t) => [t.key, t]));
+  // Phiếu từng máy không còn hạng mục của máy khác / của cả phòng
+  const names = (k) => byKey[k].items.map((it) => it.name_vi).join(' | ');
+  assert.doesNotMatch(names('KB-06'), /tháp/i);
+  assert.doesNotMatch(names('KB-13'), /bơm/i);
+  assert.doesNotMatch(names('KB-08'), /2 máy|bồn|tủ hòa|ATS|phòng máy/i);
+  assert.match(names('KB-14'), /Dầu bồn chính 3000 L.*Tủ hòa đồng bộ, ATS.*Phòng máy/);
+  assert.doesNotMatch(names('KB-12'), /tụ bù|Phòng điện/i);
+  assert.match(names('KB-15'), /Bộ điều khiển tụ bù/);
+  assert.match(names('KB-16'), /^Phòng điện/);
+  assert.equal(byKey['KB-13'].items.find((it) => /Nước bể tháp/.test(it.name_vi)).group_key, 'QUALITY');
+  // Chỉ đồng hồ và quạt là không bắt buộc (tủ không có thì bỏ ở phép gán)
+  const opt = [...env.g.FORM_TEMPLATES_.flatMap((t) => t.items.filter((it) => it.required === false).map((it) => t.key + ' ' + it.name_vi))];
+  assert.deepEqual(opt, ['KB-12 Điện áp dây 3 pha (U12, U23, U31)', 'KB-12 Dòng điện 3 pha (I1, I2, I3)', 'KB-12 Hệ số công suất cosφ',
+    'KB-12 Quạt thông gió tủ', 'KB-15 Quạt thông gió tủ tụ bù']);
+  // Gán KB-12 cho một tủ phân phối không có đồng hồ: bỏ V, A, cosφ được; bỏ mục bắt buộc thì không
+  env.g.dbReset_();
+  env.g.seedSample_('SYSTEM');
+  ok(owner.pin(OWNER_PIN));
+  ok(owner.write('template.isoSeed', { keys: ['KB-12', 'KB-15', 'KB-16'] }));
+  const tid = env.g.isoUuid_('KB-12');
+  const items = itemsOf(env, 'KB-12');
+  const key = (re) => items.find((x) => re.test(x.name_vi)).item_key;
+  const mac = env.rows('Machines').find((m) => m.active);
+  const aid = uuid();
+  const r = owner.write('assignment.edit', { assignment_id: aid, machine_id: mac.machine_id, template_id: tid, overrides: { [key(/^ACB/)]: { off: true } } });
+  assert.equal(r.errors[0].code, 'OFF_REQUIRED');
+  const ov = { [key(/^Điện áp/)]: { off: true }, [key(/^Dòng điện/)]: { off: true }, [key(/cosφ/)]: { off: true } };
+  ok(owner.write('assignment.edit', { assignment_id: aid, machine_id: mac.machine_id, template_id: tid, overrides: ov }));
+  const asg = env.rows('Assignments').find((a) => a.assignment_id === aid);
+  assert.equal(items.filter((ti) => J.effItem(ti, asg.overrides_json).off).length, 3);
+  assert.equal(items.filter((ti) => env.g.effItem_(ti, asg.overrides_json).off).length, 3);
 });
 
 /** Máy chủ có máy (M&E), mẫu KB-01 gán máy nén khí từ 28/12/2026 */
