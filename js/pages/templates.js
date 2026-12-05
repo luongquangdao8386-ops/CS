@@ -21,7 +21,8 @@ function needC3(view) {
 
 export function freqLabel(tpl) {
   const s = tpl.frequency === 'SHIFT' && tpl.shifts ? ' · ' + tplShifts(tpl, shifts()).map((x) => biText('shift.n', { N: x })).join(', ') : '';
-  return `${bi('freq_each.' + tpl.frequency)}${esc(s)}`;
+  const off = tpl.off_days === true && (tpl.frequency === 'SHIFT' || tpl.frequency === 'DAY') ? ' · ' + bi('tpl.off_days_short') : '';
+  return `${bi('freq_each.' + tpl.frequency)}${esc(s)}${off}`;
 }
 
 export async function renderTemplates(view, { shell }) {
@@ -47,6 +48,7 @@ export async function renderTemplates(view, { shell }) {
       <a class="btn small" href="#/templates/library">${ICON.library}<span>${bi('tpl.library')}</span></a>
       <button type="button" class="btn small" id="tp-iso"${online ? '' : ' disabled'}>${ICON.plus}<span>${bi('tpl.iso_btn')}</span></button>
       <button type="button" class="btn small" id="tp-daily"${online ? '' : ' disabled'}>${ICON.plus}<span>${bi('tpl.daily_btn')}</span></button>
+      <button type="button" class="btn small" id="tp-forms"${online ? '' : ' disabled'}>${ICON.plus}<span>${bi('tpl.forms_btn')}</span></button>
       ${archivedN ? `<button type="button" class="btn small" id="tp-arch">${bi(showArchived ? 'tpl.hide_archived' : 'tpl.show_archived', { N: archivedN })}</button>` : ''}
       ${all.length ? `<button type="button" class="btn small danger" id="tp-purge"${online ? '' : ' disabled'}>${ICON.trash}<span>${bi('tpl.purge_many')}</span></button>` : ''}</div></div>
     ${online ? '' : `<p class="banner warn">${bi('sync.need_network')}</p>`}
@@ -58,6 +60,7 @@ export async function renderTemplates(view, { shell }) {
   if (ab) ab.addEventListener('click', () => { showArchived = !showArchived; renderTemplates(view, { shell }); });
   $('#tp-iso', view).addEventListener('click', async (ev) => { if (await isoDialog(ev.currentTarget, 'ISO')) renderTemplates(view, { shell }); });
   $('#tp-daily', view).addEventListener('click', async (ev) => { if (await isoDialog(ev.currentTarget, 'DAILY')) renderTemplates(view, { shell }); });
+  $('#tp-forms', view).addEventListener('click', async (ev) => { if (await isoDialog(ev.currentTarget, 'FORMS')) renderTemplates(view, { shell }); });
   const pg = $('#tp-purge', view);
   if (pg) pg.addEventListener('click', async () => {
     const ids = await pickPurge(all);
@@ -65,10 +68,11 @@ export async function renderTemplates(view, { shell }) {
   });
 }
 
-/** Chữ của hai bộ mẫu soạn sẵn */
+/** Chữ của các bộ mẫu soạn sẵn */
 const PRESET_TEXT = {
   ISO: { title: 'tpl.iso_title', hint: 'tpl.iso_hint', none: 'tpl.iso_none_left' },
-  DAILY: { title: 'tpl.daily_title', hint: 'tpl.daily_hint', none: 'tpl.daily_none_left' }
+  DAILY: { title: 'tpl.daily_title', hint: 'tpl.daily_hint', none: 'tpl.daily_none_left' },
+  FORMS: { title: 'tpl.forms_title', hint: 'tpl.forms_hint', none: 'tpl.forms_none_left', migrate: 'tpl.forms_migrate' }
 };
 
 /**
@@ -89,12 +93,12 @@ async function isoDialog(btn, set) {
   const upd = list.filter((t) => t.exists && t.updatable > 0);
   const row = (t) => `<label class="check lib-pick iso-pick"><input type="checkbox" value="${esc(t.key)}"${t.exists ? ' disabled' : ' checked'}>
     <span><span class="code">${esc(t.form_code || t.key)}</span> ${esc(nameText(t))}
-    <span class="muted small"> · ${bi('freq_each.' + t.frequency)} · ${bi('home.items_n', { N: t.items })}${t.exists ? ` · <span class="badge t-grey">${bi('tpl.iso_exists', { C: t.template_code })}</span>` : ''}${t.exists && t.updatable > 0 ? ` <span class="tag warn">${bi('tpl.preset_updatable', { N: t.updatable })}</span>` : ''}</span></span></label>`;
+    <span class="muted small"> · ${bi('freq_each.' + t.frequency)} · ${bi('home.items_n', { N: t.items })}${t.off_days ? ' · ' + bi('tpl.off_days_short') : ''}${t.exists ? ` · <span class="badge t-grey">${bi('tpl.iso_exists', { C: t.template_code })}</span>` : ''}${t.exists && t.updatable > 0 ? ` <span class="tag warn">${bi('tpl.preset_updatable', { N: t.updatable })}</span>` : ''}</span></span></label>`;
   const pick = await dialog({
     title: bi(tx.title),
     wide: true,
     body: `<p class="muted small">${bi(tx.hint)}</p>
-      ${r.data.migrated === false ? `<p class="banner warn" id="iso-migrate">${bi('tpl.iso_migrate')}</p>` : ''}
+      ${r.data.migrated === false ? `<p class="banner warn" id="iso-migrate">${bi(tx.migrate || 'tpl.iso_migrate')}</p>` : ''}
       ${left.length ? `<label class="check"><input type="checkbox" id="iso-all" checked><span>${bi('tpl.iso_all', { N: left.length })}</span></label>` : `<p class="muted">${bi(tx.none)}</p>`}
       ${upd.length ? `<p class="banner warn" id="iso-upd-hint">${bi('tpl.preset_update_hint', { N: upd.length })}</p>` : ''}
       <div class="lib-list" id="iso-list">${list.map(row).join('')}</div>`,
@@ -165,6 +169,8 @@ export async function renderTemplateForm(view, { shell, params }) {
         <div class="fld" data-field="shifts" id="shift-box"${freq === 'SHIFT' ? '' : ' hidden'}><label>${bi('tpl.shifts')}</label>
           <div class="row">${sh.map((s) => `<label class="check"><input type="checkbox" data-shift="${s.no}"${curShifts.includes(String(s.no)) ? ' checked' : ''}><span>${bi('shift.name' + s.no)} <span class="muted small">${esc(s.start)}–${esc(s.end)}</span></span></label>`).join('')}</div><div class="ferr"></div></div>
       </div>
+      <div class="fld" data-field="off_days" id="off-box"${freq === 'SHIFT' || freq === 'DAY' ? '' : ' hidden'}><label class="check"><input type="checkbox" id="f-off_days"${tpl && tpl.off_days === true ? ' checked' : ''}><span>${bi('tpl.off_days')}</span></label>
+        <div class="muted small">${bi('tpl.off_days_hint')}</div><div class="ferr"></div></div>
       <div class="fld" data-field="form_code"><label for="f-form_code">${bi('tpl.form_code')}</label>
         <input class="inp" id="f-form_code" maxlength="40" autocomplete="off" value="${esc(tpl ? tpl.form_code || '' : '')}" placeholder="BM-CĐ-07-02"><div class="muted small">${bi('tpl.form_code_hint')}</div><div class="ferr"></div></div>
       ${bilingualInputs('note', tpl, { labelKey: 'tpl.note', required: false, maxlength: 300, area: true })}
@@ -206,7 +212,7 @@ export async function renderTemplateForm(view, { shell, params }) {
     if (del) items.splice(Number(del.dataset.del), 1);
     draw();
   });
-  $('#f-frequency', view).addEventListener('change', (e) => { freq = e.target.value; $('#shift-box', view).hidden = freq !== 'SHIFT'; });
+  $('#f-frequency', view).addEventListener('change', (e) => { freq = e.target.value; $('#shift-box', view).hidden = freq !== 'SHIFT'; $('#off-box', view).hidden = freq !== 'SHIFT' && freq !== 'DAY'; });
   $('#tp-lib', view).addEventListener('click', async () => { sync(); const add = await pickFromLibrary(); add.forEach((x) => open.add(x)); items.push(...add); draw(); });
   $('#tp-blank', view).addEventListener('click', () => {
     sync();
@@ -225,7 +231,7 @@ export async function renderTemplateForm(view, { shell, params }) {
     const p = {
       template_id: id, name_vi: $('#f-name_vi', view).value.trim(), name_zh: $('#f-name_zh', view).value.trim(),
       note_vi: $('#f-note_vi', view).value.trim(), note_zh: $('#f-note_zh', view).value.trim(),
-      form_code: $('#f-form_code', view).value.trim(),
+      form_code: $('#f-form_code', view).value.trim(), off_days: $('#f-off_days', view).checked,
       frequency: $('#f-frequency', view).value, shifts: $$('[data-shift]', view).filter((c) => c.checked).map((c) => c.dataset.shift), items: its
     };
     if (!p.name_vi && !p.name_zh) errs.push({ field: 'name', key: 'field.one_lang' });

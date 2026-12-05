@@ -214,6 +214,112 @@ export async function renderShifts(view, { shell }) {
   draw();
 }
 
+/* ====================== Lịch ngày nghỉ (d1.11) ====================== */
+
+const OFF_KINDS = ['HOLIDAY', 'TET'];
+const p2 = (n) => String(n).padStart(2, '0');
+const isoAdd = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const wdOf = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
+
+/**
+ * Lịch ngày nghỉ công ty: nghỉ hằng tuần (mặc định Chủ nhật) + ngày lễ, nghỉ Tết theo năm. Mẫu có "Nghỉ theo lịch" không phải kiểm
+ * những ngày này (không báo bỏ sót, ô xám trên bảng tháng). Lưu 2 cài đặt off_weekdays, off_dates_json (cần PIN).
+ */
+let odEdit = null; // chỗ đang sửa: giữ khi màn vẽ lại (đồng bộ, sự kiện định tuyến đến trễ), bỏ khi vào lại từ màn khác hoặc đã lưu
+
+export async function renderOffDays(view, { shell, entered = true }) {
+  shell.setScreen({ title: 'admin.offdays', back: '/account' });
+  if (offline(view)) return;
+  const st = session.settings || {};
+  const oldServer = st.off_weekdays === undefined && st.off_dates_json === undefined;
+  if (entered || !odEdit) {
+    const wd0 = new Set(String(st.off_weekdays ?? '').split(',').map((x) => Number(x.trim())).filter((n) => n >= 1 && n <= 7));
+    const dates0 = new Map((Array.isArray(st.off_dates_json) ? st.off_dates_json : []).filter((o) => o && OFF_KINDS.includes(o.t)).map((o) => [o.d, o.t]));
+    const ty = Number(todayIso().slice(0, 4));
+    const hasYear = (y) => [...dates0.keys()].some((d) => d.startsWith(y + '-'));
+    odEdit = { wd: wd0, dates: dates0, orig: JSON.stringify([[...wd0].sort(), [...dates0.entries()].sort()]), year: !hasYear(ty) && hasYear(ty + 1) ? ty + 1 : ty, mode: 'HOLIDAY' };
+  }
+  const E = odEdit;
+  const { wd, dates, orig } = E;
+  let year = E.year, mode = E.mode;
+  const monthHtml = (m) => {
+    const first = `${year}-${p2(m)}-01`;
+    const n = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    const cells = [];
+    for (let i = 1; i < wdOf(first); i++) cells.push('<span class="oc-d blank"></span>');
+    for (let d = 1; d <= n; d++) {
+      const iso = `${year}-${p2(m)}-${p2(d)}`;
+      const k = dates.get(iso) || (wd.has(wdOf(iso)) ? 'WEEKLY' : '');
+      cells.push(`<button type="button" class="oc-d${k ? ' k-' + k.toLowerCase() : ''}" data-d="${iso}" title="${esc(fmtDateVi(iso))}${k ? ' · ' + esc(biText('off.' + k)) : ''}">${d}</button>`);
+    }
+    return `<div class="oc-m"><div class="oc-mt">${bi('od.month_n', { M: m })}</div>
+      <div class="oc-g oc-h">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<span>${esc(biText('wd_short.' + w).split(' · ')[0])}</span>`).join('')}</div>
+      <div class="oc-g">${cells.join('')}</div></div>`;
+  };
+  const yearList = () => {
+    const list = [...dates.entries()].filter(([d]) => d.startsWith(year + '-')).sort();
+    // Gộp ngày liền nhau cùng loại: 01/02 – 14/02
+    const runs = [];
+    list.forEach(([d, t]) => {
+      const last = runs[runs.length - 1];
+      if (last && last.t === t && isoAdd(last.to, 1) === d) last.to = d; else runs.push({ from: d, to: d, t });
+    });
+    return runs.length ? runs.map((r) => `<span class="chip off-chip k-${r.t.toLowerCase()}">${esc(biText('off.' + r.t).split(' · ')[0])}: ${esc(fmtDateVi(r.from).slice(0, 5))}${r.to !== r.from ? ' – ' + esc(fmtDateVi(r.to).slice(0, 5)) : ''}</span>`).join('') : `<span class="muted">${bi('od.none_year', { Y: year })}</span>`;
+  };
+  const draw = () => {
+    E.year = year; E.mode = mode;
+    const changed = JSON.stringify([[...wd].sort(), [...dates.entries()].sort()]) !== orig;
+    view.innerHTML = `${oldServer ? `<p class="banner warn">${bi('od.old_server')}</p>` : ''}
+    <section class="card"><h2>${bi('od.weekly')}</h2>
+      <div class="row od-wd">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<label class="check"><input type="checkbox" data-wd="${w}"${wd.has(w) ? ' checked' : ''}><span>${bi('weekday.' + w)}</span></label>`).join('')}</div>
+      <p class="muted small">${bi('od.hint')}</p></section>
+    <section class="card"><div class="row between"><h2>${bi('od.dates')}</h2>
+        <div class="row"><button type="button" class="icon-btn" id="od-prev" aria-label="${esc(biText('od.prev_year'))}">‹</button><strong class="od-year">${year}</strong><button type="button" class="icon-btn" id="od-next" aria-label="${esc(biText('od.next_year'))}">›</button></div></div>
+      <div class="row od-mode"><span class="small">${bi('od.mode')}</span>${['HOLIDAY', 'TET', ''].map((k) => `<button type="button" class="chip${mode === k ? ' on' : ''}" data-mode="${k}">${bi(k ? 'off.' + k : 'od.mode_clear')}</button>`).join('')}</div>
+      <div class="row od-range"><input class="inp" type="date" id="od-from" min="${year}-01-01" max="${year}-12-31"><span>–</span><input class="inp" type="date" id="od-to" min="${year}-01-01" max="${year}-12-31">
+        <button type="button" class="btn small" id="od-range">${bi('od.range_apply')}</button></div>
+      <div class="od-list">${yearList()}</div>
+      <div class="oc-months">${Array.from({ length: 12 }, (_, i) => monthHtml(i + 1)).join('')}</div>
+      <div class="cal-legend small"><span><i class="oc-dot k-holiday"></i>${bi('off.HOLIDAY')}</span><span><i class="oc-dot k-tet"></i>${bi('off.TET')}</span><span><i class="oc-dot k-weekly"></i>${bi('off.WEEKLY')}</span></div>
+    </section>
+    <div class="row form-actions"><button type="button" class="btn primary" id="od-save"${oldServer || !changed ? ' disabled' : ''}>${bi('btn.save')}</button>
+      ${changed ? `<span class="muted small">${bi('od.unsaved')}</span>` : ''}</div>
+    <p class="muted small">${bi('od.note')}</p>`;
+    $$('[data-wd]', view).forEach((c) => c.addEventListener('change', () => { const w = Number(c.dataset.wd); if (c.checked) wd.add(w); else wd.delete(w); draw(); }));
+    $('#od-prev', view).addEventListener('click', () => { year--; draw(); });
+    $('#od-next', view).addEventListener('click', () => { year++; draw(); });
+    $$('[data-mode]', view).forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; draw(); }));
+    $$('[data-d]', view).forEach((b) => b.addEventListener('click', () => {
+      const d = b.dataset.d;
+      if (!mode || dates.get(d) === mode) dates.delete(d); else dates.set(d, mode);
+      draw();
+    }));
+    $('#od-range', view).addEventListener('click', () => {
+      const a = $('#od-from', view).value, z = $('#od-to', view).value || a;
+      if (!a || z < a || isoAdd(a, 60) < z) { toast(bi('od.range_bad'), 'err'); return; }
+      for (let d = a; d <= z; d = isoAdd(d, 1)) { if (mode) dates.set(d, mode); else dates.delete(d); }
+      draw();
+    });
+    $('#od-save', view).addEventListener('click', async (ev) => {
+      const reason = await askText('admin.offdays', 'field.reason', { required: false });
+      if (reason === null) return;
+      const changes = {};
+      const w = [...wd].sort().join(',');
+      if (w !== String(st.off_weekdays ?? '')) changes.off_weekdays = w;
+      changes.off_dates_json = [...dates.entries()].sort().map(([d, t]) => ({ d, t }));
+      busy(ev.target, true);
+      const res = await writeWithPin('settings.edit', { changes, reason });
+      busy(ev.target, false);
+      if (res.ok) { toast(bi('form.saved'), 'ok'); odEdit = null; await afterCommit(); renderOffDays(view, { shell }); return; }
+      writeFail(res);
+    });
+  };
+  draw();
+}
+
+const todayIso = () => { const t = new Date(Date.now() + 7 * 3600 * 1000); return t.toISOString().slice(0, 10); };
+const fmtDateVi = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
 /* ====================== Kết nối M&E ====================== */
 
 export async function renderMeLink(view, { shell }) {
@@ -349,6 +455,7 @@ export async function renderAudit(view, { shell }) {
 function settingValue(s) {
   if (s.type === 'BOOL') return s.value ? '✓' : '✗';
   if (s.key === 'shifts_json' && Array.isArray(s.value)) return esc(s.value.map((x) => `${x.no}: ${x.start}–${x.end}`).join(' · '));
+  if (s.key === 'off_dates_json' && Array.isArray(s.value)) return bi('od.n_dates', { N: s.value.length });
   if (s.type === 'JSON') return esc(JSON.stringify(s.value));
   if (s.type === 'INT' || s.type === 'NUMBER') return esc(fmtNumber(s.value));
   return esc(String(s.value ?? ''));
@@ -396,7 +503,7 @@ export async function renderStatus(view, { shell }) {
       <div class="table-wrap"><table class="tbl"><tbody>${checks}</tbody></table></div></section>
     <section class="card"><h2>${bi('adm.status.settings')}</h2>
       <div class="table-wrap"><table class="tbl settings"><tbody>${d.settings.map((s) => `<tr><td>${esc(s.description_vi)} · ${esc(s.description_zh)}<div class="muted small"><code>${esc(s.key)}</code></div></td>
-        <td>${settingValue(s)}</td><td>${s.readonly ? badge('adm.status.readonly') : (s.key === 'shifts_json' ? `<a class="btn small" href="#/admin/shifts">${ICON.edit}${bi('btn.edit')}</a>` : `<button type="button" class="btn small" data-set="${esc(s.key)}">${ICON.edit}${bi('btn.edit')}</button>`)}</td></tr>`).join('')}</tbody></table></div></section>`;
+        <td>${settingValue(s)}</td><td>${s.readonly ? badge('adm.status.readonly') : (s.key === 'shifts_json' ? `<a class="btn small" href="#/admin/shifts">${ICON.edit}${bi('btn.edit')}</a>` : s.key === 'off_weekdays' || s.key === 'off_dates_json' ? `<a class="btn small" href="#/admin/offdays">${ICON.edit}${bi('btn.edit')}</a>` : `<button type="button" class="btn small" data-set="${esc(s.key)}">${ICON.edit}${bi('btn.edit')}</button>`)}</td></tr>`).join('')}</tbody></table></div></section>`;
   $$('[data-set]', view).forEach((b) => b.addEventListener('click', async () => {
     const s = d.settings.find((x) => x.key === b.dataset.set);
     if (s && await editSetting(s)) renderStatus(view, { shell });

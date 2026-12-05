@@ -57,6 +57,10 @@ test('template.isoSeed bộ FORMS: ký hiệu như biểu (✓ Đạt, ✗ Khôn
   assert.equal(nk[2].name_vi, 'Áp suất cấp khí');
   assert.equal(nk[2].std_text_vi, '0,60 ~ 0,80 MPa');
   assert.match(nk[2].how_vi, /^Màn hình: .*Không đạt: Áp thấp/);
+  // Tiêu chuẩn in trên màn kiểm, bảng tháng: chữ của biểu (app và máy chủ cùng quy tắc)
+  assert.equal(env.g.stdText_(nk[2], 'vi'), '0,60 ~ 0,80 MPa');
+  assert.equal(J.stdText(nk[2], 'vi'), '0,60 ~ 0,80 MPa');
+  assert.equal(J.stdText({ ...nk[2], std_text_vi: '', std_text_zh: '' }, 'vi'), 'Đạt / Đã vệ sinh / Đã thay linh kiện / Máy dừng, dự phòng');
   assert.deepEqual(nk[2].choices_json.map((c) => [c.sym, c.code, c.result]),
     [['✓', 'OK', 'OK'], ['✗', 'NG', 'FAIL'], ['△', 'ADJ', 'WARN'], ['○', 'CLEAN', 'OK'], ['●', 'REPL', 'OK'], ['B', 'STOP', 'OK']]);
   const gen = itemsOf(env, 'KB-09');

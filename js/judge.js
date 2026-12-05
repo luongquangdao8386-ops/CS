@@ -136,7 +136,10 @@ export function stdText(it, lang = 'vi') {
     const head = t ? t + (lang === 'zh' ? '（每相）' : ' mỗi pha') : custom;
     t = head ? head + (lang === 'zh' ? '，不平衡 ≤ ' : ', lệch ≤ ') + imb : (lang === 'zh' ? '不平衡 ≤ ' : 'Lệch ≤ ') + imb;
   } else if (it.input_type === 'CHOICE') {
-    t = (Array.isArray(it.choices_json) ? it.choices_json : []).filter((c) => c && c.result === 'OK').map((c) => (lang === 'zh' ? (c.zh || c.vi) : (c.vi || c.zh))).join(' / ');
+    const cs = Array.isArray(it.choices_json) ? it.choices_json : [];
+    // Ghi ký hiệu như biểu (✓ ✗ △ ○ ● B): tiêu chuẩn là chữ của biểu, không phải danh sách lựa chọn Đạt
+    if (custom && cs.some((c) => c && c.sym)) return custom;
+    t = cs.filter((c) => c && c.result === 'OK').map((c) => (lang === 'zh' ? (c.zh || c.vi) : (c.vi || c.zh))).join(' / ');
   }
   if (it.input_type === 'PASS_FAIL' || it.input_type === 'TEXT' || !t) return custom || t;
   return t;

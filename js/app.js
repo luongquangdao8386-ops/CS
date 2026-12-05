@@ -131,7 +131,10 @@ export async function afterCommit() {
 /** Mở máy vừa quét: một mẫu đang tới kỳ → vào thẳng màn kiểm; nhiều mẫu → màn máy để chọn */
 export async function openMachine(machineId, { replace = false } = {}) {
   const due = (await dueList({ all: true })).filter((d) => d.mac.machine_id === machineId && d.period);
-  if (due.length === 1) { navigate('/check/' + encodeURIComponent(due[0].asg.assignment_id), { replace }); return; }
+  // Ngày nghỉ theo lịch: mẫu nghỉ hôm nay không tính khi chọn (vd Chủ nhật máy phát chỉ còn biểu chạy thử tuần)
+  const work = due.filter((d) => d.state.key !== 'OFFDAY');
+  const one = work.length === 1 ? work[0] : due.length === 1 ? due[0] : null;
+  if (one) { navigate('/check/' + encodeURIComponent(one.asg.assignment_id), { replace }); return; }
   navigate('/m/' + encodeURIComponent(machineId), { replace });
 }
 
@@ -194,6 +197,7 @@ function registerRoutes() {
   route('/admin/users', lazy('./pages/admin.js', 'renderUsers'), { nav: 'account' });
   route('/admin/status', lazy('./pages/admin.js', 'renderStatus'), { nav: 'account' });
   route('/admin/shifts', lazy('./pages/admin.js', 'renderShifts'), { nav: 'account' });
+  route('/admin/offdays', lazy('./pages/admin.js', 'renderOffDays'), { nav: 'account' });
   route('/admin/me-link', lazy('./pages/admin.js', 'renderMeLink'), { nav: 'account' });
   route('/admin/report-logo', lazy('./pages/admin.js', 'renderReportLogo'), { nav: 'account' });
   route('/admin/backup', lazy('./pages/admin.js', 'renderBackup'), { nav: 'account' });

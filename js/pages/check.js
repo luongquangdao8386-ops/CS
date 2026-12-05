@@ -4,7 +4,7 @@
 import { bi, biText, esc, session, uuid, isoNowVN, fmtDate, fmtDateTime, nameText, blobToB64 } from '../core.js';
 import { ICON, toast, dialog, $, $$ } from '../ui.js';
 import { enqueue } from '../sync.js';
-import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, users, userName, queuedRuns, backdateDays, currentShift } from '../data.js';
+import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, users, userName, queuedRuns, backdateDays, currentShift, offDay } from '../data.js';
 import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft } from '../form.js';
 import { processPhoto } from '../media.js';
@@ -117,6 +117,12 @@ export async function renderCheck(view, { shell, params, query }) {
   // Kỳ chưa bắt đầu (vd chọn ca 3 lúc đang ca 1): chưa cho kiểm trước
   const notYet = !run && !queued && periodSpan(tpl.frequency, { date: per.work_date, last: per.work_date }, per.shift, sh).start > nowMs() + EARLY_MIN * 60000;
   const ro = !canCheck || locked || others || tooOld || notYet || !mac.active || (!run && (!asg.active || !tpl.active));
+  const offK = offDay(tpl, per.work_date); // ngày nghỉ theo lịch: không bắt buộc kiểm, kiểm vẫn được
+  // Điền nhanh như ghi biểu: "Tất cả ✓" (hạng mục chọn có lựa chọn Đạt, Đạt/Không đạt) · "Máy dừng (B)" (hạng mục có lựa chọn B)
+  const okChoice = (it) => (it.choices_json || []).find((c) => c.sym === '✓') || (it.choices_json || []).find((c) => c.result === 'OK' && c.code === 'OK') || null;
+  const stopChoice = (it) => (it.choices_json || []).find((c) => c.code === 'STOP') || null;
+  const fillOk = items.filter((it) => it.input_type === 'PASS_FAIL' || (it.input_type === 'CHOICE' && okChoice(it)));
+  const fillStop = items.filter((it) => it.input_type === 'CHOICE' && stopChoice(it));
   const roWhy = !canCheck ? 'check.ro_level' : locked ? 'check.ro_locked' : others ? 'check.ro_others' : tooOld ? 'check.ro_old' : notYet ? 'check.ro_future' : 'check.ro_inactive';
 
   // ---- Giá trị ban đầu: nháp đang gõ > bản trong hàng chờ > bản máy chủ ----
@@ -193,7 +199,9 @@ export async function renderCheck(view, { shell, params, query }) {
         <div class="ci-imb muted small">${bi('chk.imb')}: <b data-imb="${i}">—</b></div>`;
     }
     if (it.input_type === 'CHOICE') {
-      return `<div class="ci-opts">${(it.choices_json || []).map((c) => `<button type="button" class="opt res-${(c.result || 'OK').toLowerCase()}${v.choice === c.code ? ' on' : ''}" data-i="${i}" data-choice="${esc(c.code)}"${dis}><span class="vi">${esc(c.vi || c.zh)}</span><span class="zh">${esc(c.zh || '')}</span></button>`).join('')}</div>`;
+      // Ký hiệu như biểu giấy (✓ ✗ △ ○ ● B): ký hiệu to, chữ nhỏ bên dưới, 3 nút một hàng
+      const syms = (it.choices_json || []).some((c) => c.sym);
+      return `<div class="ci-opts${syms ? ' syms' : ''}">${(it.choices_json || []).map((c) => `<button type="button" class="opt res-${(c.result || 'OK').toLowerCase()}${v.choice === c.code ? ' on' : ''}" data-i="${i}" data-choice="${esc(c.code)}"${dis}>${c.sym ? `<span class="opt-sym">${esc(c.sym)}</span>` : ''}<span class="vi">${esc(c.vi || c.zh)}</span><span class="zh">${esc(c.zh || '')}</span></button>`).join('')}</div>`;
     }
     if (it.input_type === 'PASS_FAIL') {
       return `<div class="ci-opts two"><button type="button" class="opt res-ok${v.pass === true ? ' on' : ''}" data-i="${i}" data-pass="1"${dis}>${bi('res.PASS')}</button>
@@ -202,7 +210,11 @@ export async function renderCheck(view, { shell, params, query }) {
     return `<textarea class="inp ci-text" id="v-${i}" data-i="${i}" data-f="text" rows="2" maxlength="500"${dis}>${esc(v.text || '')}</textarea>`;
   };
   const itemHtml = (it, i) => {
-    const how = it.how_vi || it.how_zh ? `<div class="ci-how muted small">${bi('chk.how')}: ${esc([it.how_vi, it.how_zh].filter(Boolean).join(' · '))}</div>` : '';
+    // Cách kiểm tra (và xử lý khi không đạt): ngắn thì hiện luôn, dài thì gập lại, chạm để xem
+    const howT = [it.how_vi, it.how_zh].filter(Boolean);
+    const how = !howT.length ? '' : howT.join('').length <= 90
+      ? `<div class="ci-how muted small">${bi('chk.how')}: ${esc(howT.join(' · '))}</div>`
+      : `<details class="ci-how small"><summary>${bi('chk.how')}</summary>${howT.map((x) => `<p class="ci-how-t">${esc(x)}</p>`).join('')}</details>`;
     const nDocs = docs.filter((d) => d.item_key === it.item_key).length;
     return `<div class="ci" id="ci-${i}" data-i="${i}">
       <div class="ci-head"><div class="ci-name"><div class="vi">${esc(it.name_vi || it.name_zh)}</div>${it.name_zh && it.name_vi ? `<div class="zh">${esc(it.name_zh)}</div>` : ''}${it.required === false ? `<span class="tag ci-opt">${bi('chk.optional')}</span>` : ''}</div><span class="ci-pill" id="pill-${i}"></span></div>
@@ -240,10 +252,12 @@ export async function renderCheck(view, { shell, params, query }) {
         ${ro ? '' : `<button type="button" class="btn tiny" id="ck-period">${ICON.calendar}<span>${bi('check.change_period')}</span></button>`}</div>
     </section>
     ${offShift && !query.d ? `<p class="banner warn">${bi('check.off_shift')}</p>` : ''}
+    ${offK && !run && !queued ? `<p class="banner info">${bi('check.offday', { K: biText('off.' + offK) })}</p>` : ''}
     ${ro ? `<p class="banner warn">${bi(roWhy)}</p>` : ''}
     ${queued ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
     ${run && !ro ? `<p class="banner info">${bi('check.editing')}</p>` : ''}
     <div class="ck-progress"><div class="row between small"><span>${bi('chk.filled')} <b id="ck-filled"></b></span><span id="ck-pct"></span></div><div class="bar-track"><div class="bar-fill" id="ck-bar"></div></div></div>
+    ${ro || !fillOk.length ? '' : `<div class="row ck-fill"><button type="button" class="btn small" id="ck-all-ok">${bi('chk.all_ok')}</button>${fillStop.length ? `<button type="button" class="btn small" id="ck-all-stop">${bi('chk.all_stop')}</button>` : ''}<span class="muted small">${bi('chk.fill_hint')}</span></div>`}
     ${body}
     <div class="fld"><label for="ck-note">${bi('chk.overall_note')}</label><textarea class="inp" id="ck-note" rows="2" maxlength="500"${ro ? ' disabled' : ''}>${esc(overallNote)}</textarea></div>
     <div class="ck-spacer"></div>
@@ -343,6 +357,23 @@ export async function renderCheck(view, { shell, params, query }) {
     const an = e.target.closest('[data-addnote]');
     if (an) { const i = Number(an.dataset.addnote); $('#note-' + i, R).dataset.open = '1'; paint(i); $('#n-' + i, R).focus(); }
   });
+  // Điền nhanh: chỉ điền hạng mục còn trống, không đè hạng mục đã chọn; số đo, chữ vẫn nhập tay
+  const fill = (list, pick) => {
+    let n = 0;
+    list.forEach((it) => {
+      const i = items.indexOf(it), v = vals[it.item_key];
+      if (it.input_type === 'PASS_FAIL') { if (v.pass === true || v.pass === false) return; v.pass = true; }
+      else { if (v.choice) return; v.choice = pick(it).code; }
+      n++;
+      $$(`button[data-i="${i}"]`, R).forEach((x) => x.classList.toggle('on', x.dataset.choice !== undefined ? x.dataset.choice === v.choice : (x.dataset.pass === '1' ? v.pass === true : v.pass === false)));
+      paint(i);
+    });
+    summary(); saveDraftSoon();
+    toast(n ? bi('chk.filled_quick', { N: n }) : bi('chk.filled_none'));
+  };
+  const bOk = $('#ck-all-ok', R), bStop = $('#ck-all-stop', R);
+  if (bOk) bOk.addEventListener('click', () => fill(fillOk, okChoice));
+  if (bStop) bStop.addEventListener('click', () => fill(fillStop, stopChoice));
   R.addEventListener('change', async (e) => {
     const f = e.target.closest('input[data-photo]');
     if (!f) return;

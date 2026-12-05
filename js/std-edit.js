@@ -19,6 +19,7 @@ const numVal = (v) => (v === null || v === undefined || v === '' ? '' : fmtNumVi
 const opt = (v, cur, label) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${label}</option>`;
 const fld = (k, labelKey, inner, cls = '') => `<div class="fld ${cls}" data-field="${k}"><label>${bi(labelKey)}</label>${inner}<div class="ferr"></div></div>`;
 const txt = (k, v, extra = '') => `<input class="inp" type="text" data-k="${k}" value="${esc(v ?? '')}" autocomplete="off" ${extra}>`;
+const area = (k, v, max) => `<textarea class="inp" data-k="${k}" rows="3" maxlength="${max}">${esc(v ?? '')}</textarea>`;
 const num = (k, v) => `<input class="inp" type="text" inputmode="decimal" data-k="${k}" value="${esc(numVal(v))}" autocomplete="off">`;
 
 /** Phần tiêu chuẩn số (dùng cả ở tiêu chuẩn riêng theo máy). needStd: có ô "Mỗi máy phải đặt số" (chỉ ở mẫu, thư viện) */
@@ -41,6 +42,7 @@ export function stdFieldsHtml(it, { needStd = false } = {}) {
 
 function choiceRow(c, j) {
   return `<div class="ch-row" data-ch="${j}">
+    <input class="inp ch-sym" type="text" data-c="sym" value="${esc(c.sym || '')}" placeholder="${esc(biText('ie.choice_sym'))}" title="${esc(biText('ie.choice_sym_hint'))}" maxlength="3">
     <input class="inp" type="text" data-c="vi" value="${esc(c.vi || '')}" placeholder="${esc(biText('i18n.lang_vi'))}" maxlength="60">
     <input class="inp" type="text" data-c="zh" value="${esc(c.zh || '')}" placeholder="${esc(biText('i18n.lang_zh'))}" maxlength="60">
     <select class="inp sel" data-c="result">${['OK', 'WARN', 'FAIL'].map((r) => opt(r, c.result || 'OK', biText('res.' + r))).join('')}</select>
@@ -74,8 +76,8 @@ export function itemEditorHtml(it, i, { move = false, del = false, count = 0, cl
     <div class="form-grid">
       ${fld('std_text_vi', 'ie.std_text_vi', txt('std_text_vi', it.std_text_vi, 'maxlength="200"'))}
       ${fld('std_text_zh', 'ie.std_text_zh', txt('std_text_zh', it.std_text_zh, 'maxlength="200"'))}
-      ${fld('how_vi', 'ie.how_vi', txt('how_vi', it.how_vi, 'maxlength="300"'))}
-      ${fld('how_zh', 'ie.how_zh', txt('how_zh', it.how_zh, 'maxlength="300"'))}
+      ${fld('how_vi', 'ie.how_vi', area('how_vi', it.how_vi, 600))}
+      ${fld('how_zh', 'ie.how_zh', area('how_zh', it.how_zh, 600))}
     </div>
     <div class="row ie-flags">
       <label class="check"><input type="checkbox" data-k="required"${it.required === false ? '' : ' checked'}><span>${bi('ie.required')}</span></label>
@@ -121,10 +123,11 @@ export function readItem(box, errs = [], prefix = '') {
     const used = new Set();
     it.choices_json = $$('.ch-row', box).map((r, j) => {
       const c = { vi: $('[data-c="vi"]', r).value.trim(), zh: $('[data-c="zh"]', r).value.trim(), result: $('[data-c="result"]', r).value, code: $('[data-c="code"]', r).value };
+      const sym = ($('[data-c="sym"]', r) || { value: '' }).value.trim().slice(0, 3);
       let code = /^[A-Z0-9_]{1,20}$/.test(c.code) && !used.has(c.code) ? c.code : '';
       if (!code) { let k = j + 1; while (used.has('OPT' + k)) k++; code = 'OPT' + k; }
       used.add(code);
-      return { ...c, code };
+      return sym ? { ...c, code, sym } : { ...c, code };
     }).filter((c) => c.vi || c.zh);
   }
   return it;
