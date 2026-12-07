@@ -154,7 +154,8 @@ test('web: Bảng tháng 01/2027 — lễ 01/01, Chủ nhật ô xám, không t�
     await page.waitForSelector('.mgrid');
     const tab = page.locator(`[data-tab^="${env.g.isoUuid_('KB-01')}|"]`);
     if (await tab.count()) { await tab.click(); await page.waitForSelector(`[data-tab^="${env.g.isoUuid_('KB-01')}|"].on`); }
-    const offHead = await page.locator('.mgrid thead .gc-h.off').allTextContents();
+    // Ô ngày có thêm thứ (T2…CN) dưới số: chỉ lấy số ngày
+    const offHead = await page.locator('.mgrid thead .gc-h.off').evaluateAll((els) => els.map((e) => e.firstChild.textContent));
     for (const d of ['1', '3', '10', '17', '24', '31']) assert.ok(offHead.includes(d), 'ô xám ' + d);
     assert.ok(!offHead.includes('2') && !offHead.includes('4'));
     // Bỏ sót: 02 (Thứ Bảy), 05 (Thứ Ba); lễ 01/01 và Chủ nhật 03 không tính

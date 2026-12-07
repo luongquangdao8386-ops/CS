@@ -1217,6 +1217,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .mgrid .gc-std { color: var(--graphite); font-size: 0.75rem; max-width: 120px; white-space: normal; }
 .mgrid .gc-h { text-align: center; min-width: 34px; }
 .mgrid .gc-h.sun { color: var(--red); }
+.mgrid .gc-h .gc-wd { display: block; font-size: 0.625rem; font-weight: 600; line-height: 1.1; opacity: 0.85; }
 .mgrid .gc { text-align: center; font-variant-numeric: tabular-nums; }
 .mgrid .gc.res-ok { color: var(--green); }
 .mgrid .gc.res-warn { background: #FFF4D6; color: #7A4D00; font-weight: 700; }

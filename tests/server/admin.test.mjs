@@ -95,6 +95,8 @@ test('logo báo cáo + PDF bảng tháng của máy (logo đầu trang, bảng c
   assert.doesNotMatch(text, /PHIẾU KIỂM TRA THIẾT BỊ/);
   assert.ok(text.includes(String(macs.find((m) => m.machine_id === a.machine_id).name_vi).toUpperCase()), 'tiêu đề = tên thiết bị');
   assert.match(text, /5,4/);
+  assert.match(text, /\b4\nCN\b/, 'dưới số ngày có thứ (04/10/2026 là Chủ nhật)');
+  assert.match(text, /\b1\nT5\b/);
   assert.match(text, /Ký, ghi rõ họ tên/);
   assert.ok(doc.header, 'có đầu trang logo');
   const mac = macs.find((m) => m.machine_id === a.machine_id);

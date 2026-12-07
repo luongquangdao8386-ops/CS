@@ -2,7 +2,7 @@
 // tải Excel (dựng trên máy, dùng được cả khi mất mạng với tháng còn trên máy)
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes, session } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, today, inMyAreas, users, userName } from '../data.js';
+import { recs, today, weekday, inMyAreas, users, userName } from '../data.js';
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
@@ -153,6 +153,7 @@ async function buildExcel(d, model, logo, um) {
     aoa.push([`${biText('rpt.month')}: ${ymLabel(d.ym || f.ym)}`, '', `${nameText(g.tpl)}${g.shift ? ' · ' + biText('shift.n', { N: g.shift }) : ''} (${g.tpl.template_code})`]);
     aoa.push([]);
     aoa.push([biText('rpt.col_item'), biText('rpt.col_std'), ...g.cols.map((c) => c.label)]);
+    if (g.tpl.frequency === 'DAY' || g.tpl.frequency === 'SHIFT') aoa.push(['', '', ...g.cols.map((c) => biText('wd_short.' + weekday(c.date)).split(' · ')[0])]);
     const resBy = g.cols.map((c) => new Map(((c.run && c.run.results_json) || []).map((r) => [r.item_key, r])));
     g.rows.forEach((row) => {
       aoa.push([nameText(row), row.std_vi || '', ...g.cols.map((c, k) => {

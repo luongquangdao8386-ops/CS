@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.12
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.13
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.12';
+var SERVER_VERSION = '1.0.0-d1.13';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.3.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -6015,7 +6015,15 @@ function monthGrid_(md, tpl, shift, people) {
     if (run) { counts.due++; counts.done++; counts.fail += run.fail_count || 0; counts.warn += run.warn_count || 0; } else if (due) counts.due++;
     return { run: run, miss: !run && due, excused: !!missedBy[per.key], future: !started, off: off };
   });
-  var head = ['#', lab_('rpt.col_item'), lab_('rpt.col_std')].concat(periods.map(function (p) { return p.label; }));
+  // Kiểm theo ngày/ca: dưới số ngày ghi thứ viết tắt (T2…CN), Chủ nhật chữ đỏ (người dùng yêu cầu 07/12/2026)
+  var byDay = tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT';
+  var sun = [];
+  var head = ['#', lab_('rpt.col_item'), lab_('rpt.col_std')].concat(periods.map(function (p, j) {
+    if (!byDay) return p.label;
+    var wd = new Date(p.date + 'T00:00:00Z').getUTCDay() || 7;
+    if (wd === 7) sun.push(j + 3);
+    return p.label + '\n' + ((LABELS['wd_short.' + wd] || [''])[0]);
+  }));
   var rows = [], colors = [];
   keys.forEach(function (k, i) {
     var row = [String(i + 1), (k.vi || '') + (k.zh ? '\n' + k.zh : ''), k.std || ''];
@@ -6042,7 +6050,7 @@ function monthGrid_(md, tpl, shift, people) {
     conf.push(ok ? '✓' : ''); cc.push(ok ? PDF_CELL_C_.OKMARK : null);
   });
   rows.push(who, conf); colors.push(wc, cc);
-  return { head: head, rows: rows, colors: colors, counts: counts, nCols: head.length };
+  return { head: head, rows: rows, colors: colors, counts: counts, nCols: head.length, sun: sun };
 }
 
 /** Bảng lưới tháng trong PDF: cột hẹp đều cho các kỳ, ô màu theo kết quả */
@@ -6063,8 +6071,9 @@ function pdfGrid_(pd, g) {
     var hc = hr.getCell(h);
     hc.setBackgroundColor(PDF_C_.head);
     pdfCellPad_(hc, 1, 1);
-    if (h >= 3) pdfCellAlign_(hc, 'CENTER');
+    if (h >= 3) { pdfCellAlign_(hc, 'CENTER'); pdfCellLine_(hc, 1); }
   }
+  (g.sun || []).forEach(function (c) { pdfText_(hr.getCell(c), fs, PDF_C_.bad, true); });
   for (var r = 0; r < g.rows.length; r++) {
     if (!pdfTimeLeft_(pd)) break;
     var row = t.getRow(r + 1);

@@ -280,6 +280,10 @@ test('Mẫu checksheet: tạo mẫu mới từ thư viện, gán cho máy; máy 
     if (rpMac) assert.equal(rpTitle, String(rpMac.name_vi).toUpperCase());
     assert.equal(await page.locator('.rp-paper .paper-tile').count(), 0);
     assert.equal(await page.locator('.rp-paper .paper-sumline > span').count(), 4);
+    // Mẫu theo ngày: dưới số ngày có thứ T2…CN (tháng 10/2026: ngày 4 là Chủ nhật)
+    assert.equal(await page.locator('.rp-paper .mgrid thead .gc-h.sun .gc-wd').first().textContent(), 'CN');
+    const wds = await page.locator('.rp-paper .mgrid thead .gc-h .gc-wd').allTextContents();
+    assert.ok(wds.length >= 7 && wds.every((w) => ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].includes(w)), wds.join(','));
     await page.click('#rp-pdf');
     await page.waitForSelector('#of-open', { timeout: 15000 });
     assert.ok(app.calls.includes('report.pdf'));

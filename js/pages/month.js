@@ -127,7 +127,8 @@ export function cellText(res) {
 export function gridHtml(g, { clickable = true } = {}) {
   const resBy = g.cols.map((c) => new Map(((c.run && c.run.results_json) || []).map((r) => [r.item_key, r])));
   const t = today();
-  const tdHead = g.cols.map((c) => `<th class="gc-h${weekday(c.date) === 7 && g.tpl.frequency !== 'WEEK' && g.tpl.frequency !== 'MONTH' ? ' sun' : ''}${c.off ? ' off' : ''}${c.date <= t && c.last >= t ? ' today' : ''}"${c.off ? ` title="${esc(biText('off.' + c.off))}"` : ''}>${esc(c.label)}</th>`).join('');
+  const byDay = g.tpl.frequency === 'DAY' || g.tpl.frequency === 'SHIFT'; // dưới số ngày ghi thứ T2…CN
+  const tdHead = g.cols.map((c) => `<th class="gc-h${weekday(c.date) === 7 && g.tpl.frequency !== 'WEEK' && g.tpl.frequency !== 'MONTH' ? ' sun' : ''}${c.off ? ' off' : ''}${c.date <= t && c.last >= t ? ' today' : ''}"${c.off ? ` title="${esc(biText('off.' + c.off))}"` : ''}>${esc(c.label)}${byDay ? `<span class="gc-wd">${esc(biText('wd_short.' + weekday(c.date)).split(' · ')[0])}</span>` : ''}</th>`).join('');
   const rowHtml = (row) => `<tr${clickable && (row.input_type === 'NUMBER' || row.input_type === 'THREE_PHASE') ? ` class="trend-row" data-item="${esc(row.item_key)}"` : ''}>
     <th class="gc-item"><span class="vi">${esc(row.name_vi || row.name_zh)}</span>${row.name_zh && row.name_vi ? `<span class="zh">${esc(row.name_zh)}</span>` : ''}</th>
     <td class="gc-std">${esc(row.std_vi || '')}</td>

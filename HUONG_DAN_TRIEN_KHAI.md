@@ -514,6 +514,12 @@ Thay đổi (người dùng yêu cầu 07/12/2026): PDF/xem trước/Excel báo 
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần U — Bản 1.0.0-d1.13: Thứ trong tuần dưới số ngày
+
+Thay đổi (người dùng yêu cầu 07/12/2026): bảng tháng của mẫu kiểm theo ngày/ca ghi thêm **thứ viết tắt T2 · T3 · … · T7 · CN** dưới số ngày (Chủ nhật chữ đỏ) — trên PDF báo cáo máy, bản xem trước, Bảng tháng web và Excel (thêm một hàng thứ dưới hàng ngày). Mẫu theo tuần/tháng không đổi.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.
