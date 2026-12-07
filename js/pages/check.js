@@ -6,10 +6,10 @@ import { ICON, toast, dialog, $, $$ } from '../ui.js';
 import { enqueue } from '../sync.js';
 import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, users, userName, queuedRuns, backdateDays, currentShift, offDay } from '../data.js';
 import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts } from '../judge.js';
-import { loadFormDraft, saveFormDraft, clearFormDraft } from '../form.js';
+import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
-import { app, syncNow, updateSyncStatus, refreshAfterSend } from '../app.js';
-import { navigate } from '../router.js';
+import { app, syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
+import { navigate, refresh } from '../router.js';
 
 const MAX_PHOTOS = 3;
 /** Cho kiểm sớm trước giờ bắt đầu kỳ tối đa (phút) */
@@ -253,7 +253,7 @@ export async function renderCheck(view, { shell, params, query }) {
     </section>
     ${offShift && !query.d ? `<p class="banner warn">${bi('check.off_shift')}</p>` : ''}
     ${offK && !run && !queued ? `<p class="banner info">${bi('check.offday', { K: biText('off.' + offK) })}</p>` : ''}
-    ${ro ? `<p class="banner warn">${bi(roWhy)}</p>` : ''}
+    ${ro ? `<p class="banner warn">${bi(roWhy)}${locked && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
     ${queued ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
     ${run && !ro ? `<p class="banner info">${bi('check.editing')}</p>` : ''}
     <div class="ck-progress"><div class="row between small"><span>${bi('chk.filled')} <b id="ck-filled"></b></span><span id="ck-pct"></span></div><div class="bar-track"><div class="bar-fill" id="ck-bar"></div></div></div>
@@ -389,6 +389,8 @@ export async function renderCheck(view, { shell, params, query }) {
       paint(i);
     } catch (err) { toast(bi('chk.photo_fail'), 'err'); }
   });
+  const ub = $('#ck-unlock', R);
+  if (ub) ub.addEventListener('click', () => unconfirmDay(per.work_date, mac.area_id, ub));
   const pb = $('#ck-period', R);
   if (pb) pb.addEventListener('click', () => pickPeriod(tpl, per, sh, asg));
 
@@ -479,4 +481,22 @@ async function pickPeriod(tpl, per, sh, asg) {
   const now = currentPeriod(tpl, new Date(nowMs()), sh);
   if (now && now.work_date === v.d && now.shift === v.s) { navigate('/check/' + encodeURIComponent(asg.assignment_id), { replace: true }); return; }
   navigate(`/check/${encodeURIComponent(asg.assignment_id)}?d=${v.d}${v.s ? '&s=' + v.s : ''}`, { replace: true });
+}
+
+/** Trưởng BP bỏ xác nhận ngày (khu vực của máy) để kiểm bổ sung; cần lý do + PIN, ghi nhật ký */
+async function unconfirmDay(workDate, areaId, btn) {
+  const area_ids = [...new Set((await recs('DAY_CONFIRM')).filter((c) => c.work_date === workDate && (c.area_id === '*' || c.area_id === areaId)).map((c) => String(c.area_id)))];
+  if (!area_ids.length) { refresh(); return; }
+  const reason = await dialog({
+    title: bi('check.unconfirm'),
+    body: `<p>${bi('check.unconfirm_q', { D: fmtDate(workDate) })}</p><label class="lbl" for="uc-reason">${bi('check.unconfirm_reason')}</label><textarea class="inp" id="uc-reason" rows="3" maxlength="300"></textarea>`,
+    actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('check.unconfirm'), kind: 'primary', read: (w) => $('#uc-reason', w).value.trim() }]
+  });
+  if (reason === null || reason === undefined) return;
+  if (!reason) { toast(bi('field.required'), 'err'); return; }
+  btn.disabled = true;
+  const res = await writeWithPin('day.unconfirm', { work_date: workDate, area_ids, reason });
+  if (res.ok) { toast(bi('check.unconfirmed', { D: fmtDate(workDate) }), 'ok'); await afterCommit(); refresh(); return; }
+  btn.disabled = false;
+  writeFail(res);
 }

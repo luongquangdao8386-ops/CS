@@ -561,6 +561,16 @@ Người dùng chọn 07/12/2026 ("cách 1"): mọi biểu giữ cùng khung (31
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần AA — Bản 1.0.0-d1.19: Bỏ xác nhận ngày
+
+Lý do (07/12/2026): ngày đã được Trưởng bộ phận **xác nhận** thì mọi lượt kiểm của ngày đó trong khu vực bị khóa — kể cả máy **chưa kiểm** (màn kiểm hiện dòng vàng "Ngày này đã được Trưởng bộ phận xác nhận — không sửa được nữa", không bấm được ô kiểm).
+- Trên dòng vàng, người **cấp 3 trở lên** (Trưởng bộ phận, Quản trị) có nút **Bỏ xác nhận ngày** → nhập **lý do** → nhập lại **PIN** (nếu hết hạn) → ngày mở lại cho khu vực của máy, kiểm/sửa được ngay. Người kiểm (cấp 2) thấy dòng nhắc "nhờ Trưởng bộ phận … bấm Bỏ xác nhận ngày".
+- Chỉ bỏ được xác nhận khu vực mình phụ trách; xác nhận "tất cả khu vực" (`*`) chỉ người không giới hạn khu vực bỏ được. Lý do ghi vào **Nhật ký** (nhóm Xác nhận ngày).
+- Kiểm xong → **Chờ xử lý › Ngày** → **Xác nhận ngày** lại như cũ.
+- Khi xác nhận **hôm nay** mà còn máy (mẫu theo ca/ngày) chưa kiểm, hộp xác nhận hiện cảnh báo vàng kèm danh sách máy để khỏi khóa nhầm.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

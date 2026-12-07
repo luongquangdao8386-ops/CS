@@ -1,7 +1,7 @@
 // Chờ xử lý (Trưởng bộ phận): mục Không đạt chưa xử lý, máy bỏ sót kỳ kiểm, ngày chưa xác nhận — cần mạng để ghi
 import { bi, esc, fmtDate, fmtDateTime, nameText, uuid } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
-import { openAbnormals, missedPeriods, unconfirmedDays, mapOf, recs, roleLevel, myAreas, today, users, userName, weekday, backdateDays } from '../data.js';
+import { openAbnormals, missedPeriods, unconfirmedDays, dueList, mapOf, recs, roleLevel, myAreas, today, users, userName, weekday, backdateDays } from '../data.js';
 import { addDaysIso } from '../judge.js';
 import { writeOnline, writeWithPin, writeFail, oneLang, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
@@ -112,9 +112,12 @@ export async function renderPending(view, { shell }) {
   }));
   $$('[data-confirm]', view).forEach((b) => b.addEventListener('click', async () => {
     const wd = b.dataset.confirm;
+    // Còn máy chưa kiểm hôm nay (kỳ ca/ngày đang mở) → nhắc trước khi khóa ngày
+    const left = wd === today() ? (await dueList()).filter((d) => d.period && d.period.work_date === wd && (d.tpl.frequency === 'SHIFT' || d.tpl.frequency === 'DAY') && d.state.key === 'TODO') : [];
+    const leftHtml = left.length ? `<div class="banner warn"><p>${bi('pend.confirm_unchecked', { N: left.length })}</p><ul class="small">${left.slice(0, 8).map((d) => `<li>${esc(d.mac.machine_code)} · ${esc(nameText(d.mac))}</li>`).join('')}${left.length > 8 ? '<li>…</li>' : ''}</ul></div>` : '';
     const ok = await dialog({
       title: bi('pend.confirm_day'),
-      body: `<p>${bi('pend.confirm_q', { D: fmtDate(wd) })}</p><p class="muted small">${bi('pend.confirm_lock')}</p>`,
+      body: `${leftHtml}<p>${bi('pend.confirm_q', { D: fmtDate(wd) })}</p><p class="muted small">${bi('pend.confirm_lock')}</p>`,
       actions: [{ label: bi('btn.cancel'), value: false }, { label: bi('pend.confirm_day'), kind: 'primary', value: true }]
     });
     if (!ok) return;

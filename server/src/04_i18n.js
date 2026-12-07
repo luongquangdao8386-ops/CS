@@ -81,6 +81,7 @@ var SUB_MSG = {
   ASSIGNMENT_EXISTS: ['Máy đã được gán mẫu này', '设备已分配该模板'],
   FUTURE_DATE: ['Không xác nhận ngày chưa tới', '不能确认未来日期'],
   ALREADY_CONFIRMED: ['Ngày này đã được xác nhận', '该日已确认'],
+  NOT_CONFIRMED: ['Ngày này chưa được xác nhận (hoặc đã bỏ xác nhận)', '该日未确认（或已取消确认）'],
   ME_LINK_FAILED: ['Không kết nối được M&E (kiểm tra link /exec và mã kết nối)', '无法连接 M&E（请检查 /exec 链接和连接密钥）'],
   KEY_FORMAT: ['Mã kết nối phải dài ít nhất 24 ký tự', '连接密钥至少24个字符'],
   // Điện nước (d1.7)

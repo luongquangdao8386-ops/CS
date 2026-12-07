@@ -216,6 +216,16 @@ test('web: menu trái, Chờ xử lý — xử lý Không đạt, xác nhận ng
     assert.ok((await page.textContent('.check-page')).includes('đã được Trưởng bộ phận xác nhận'));
     assert.equal(await page.locator('#ck-save').count(), 0);
     assert.ok(await noOverflow(page));
+    // d1.19: Trưởng BP bỏ xác nhận ngày (lý do + PIN) → kiểm bổ sung được
+    await page.click('#ck-unlock');
+    await page.fill('#uc-reason', 'Còn máy chưa kiểm');
+    await page.click('.modal .btn.primary');
+    // PIN vừa nhập lúc xác nhận ngày còn hạn → không hỏi lại
+    await page.waitForSelector('#ck-save', { timeout: 15000 });
+    assert.equal(await page.locator('.pin-input').count(), 0);
+    assert.equal(await page.locator('#ck-unlock').count(), 0);
+    env.g.dbReset_();
+    assert.ok(env.rows('DayConfirms')[0].archived_at, 'xác nhận ngày đã bỏ');
     assert.deepEqual(await noRawKeys(page), []);
     assert.deepEqual(app.consoleErrors, []);
   } finally { await app.close(); }

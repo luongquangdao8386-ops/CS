@@ -108,3 +108,41 @@ function dayConfirm_(ctx) {
     }
   });
 }
+
+/**
+ * day.unconfirm {work_date, area_ids, reason} (nhập lại PIN) — Trưởng bộ phận bỏ xác nhận ngày (d1.19, người dùng báo 07/12/2026:
+ * xác nhận ngày khi còn máy chưa kiểm thì máy đó không kiểm được nữa). area_ids = khu vực của các dòng xác nhận cần bỏ ('*' = cả ngày);
+ * người có khu vực phụ trách chỉ bỏ được khu vực của mình (không bỏ được '*'). Dòng xác nhận lưu trữ (archived_at), lý do ghi nhật ký.
+ */
+function dayUnconfirm_(ctx) {
+  var p = ctx.req.payload || {};
+  var wd = trimStr_(p.work_date);
+  var reason = trimStr_(p.reason).slice(0, 300);
+  var errs = [];
+  if (!isDateStr_(wd)) errs.push(fieldError_('work_date', 'INVALID_DATE'));
+  if (!reason) errs.push(fieldError_('reason', 'REQUIRED'));
+  if (!Array.isArray(p.area_ids) || !p.area_ids.length) errs.push(fieldError_('area_ids', 'REQUIRED'));
+  if (errs.length) throw validationError_(errs);
+  var want = p.area_ids.map(String);
+  var mine = userAreas_(ctx.user);
+  if (mine.length && want.some(function (a) { return a === '*' || mine.indexOf(a) < 0; })) throw apiError_('FORBIDDEN');
+  return executeWrite_(ctx, {
+    entity_type: 'DAY', entity_id: wd,
+    build: function () {
+      var rows = findAll_('DayConfirms', 'work_date', wd).filter(function (c) { return !c.archived_at && want.indexOf(String(c.area_id)) >= 0; });
+      if (!rows.length) throw validationError_([fieldError_('work_date', 'NOT_CONFIRMED')]);
+      var nowIso = isoVN_(now_());
+      var writes = rows.map(function (c) {
+        var row = Object.assign({}, c, { archived_at: nowIso });
+        delete row.__row;
+        cUpdate_(ctx, row);
+        return { sheet: 'DayConfirms', mode: 'update', row: row };
+      });
+      return {
+        writes: writes,
+        result: { removed: rows.map(function (c) { return c.confirm_id; }) },
+        audit: { entity_type: 'DAY', entity_id: wd, before_json: { areas: rows.map(function (c) { return c.area_id; }) }, after_json: { areas: [], reason: reason } }
+      };
+    }
+  });
+}

@@ -275,6 +275,24 @@ test('Trưởng bộ phận: xử lý bất thường, lý do bỏ sót, xác nh
   assert.equal(r.data.runs.length, 1);
   assert.equal(r.data.abnormals.length, 1);
   assert.equal(r.data.confirms.length, 1);
+  // d1.19 Bỏ xác nhận ngày: cần lý do, chỉ khu vực của mình (không bỏ '*'), xong thì sửa/kiểm lại được, nhật ký có lý do
+  assert.equal(kt.write('day.unconfirm', { work_date: '2026-10-27', area_ids: ['loc-a'], reason: 'x' }).code, 'FORBIDDEN');
+  assert.equal(c3.write('day.unconfirm', { work_date: '2026-10-27', area_ids: ['loc-a'] }).errors[0].code, 'REQUIRED');
+  assert.equal(c3.write('day.unconfirm', { work_date: '2026-10-27', area_ids: ['*'], reason: 'x' }).code, 'FORBIDDEN');
+  assert.equal(c3.write('day.unconfirm', { work_date: '2026-10-27', area_ids: ['loc-b'], reason: 'x' }).code, 'FORBIDDEN');
+  r = c3.write('day.unconfirm', { work_date: '2026-10-27', area_ids: ['loc-a'], reason: 'Xác nhận nhầm, còn máy chưa kiểm' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.removed.length, 1);
+  assert.equal(c3.write('day.unconfirm', { work_date: '2026-10-27', area_ids: ['loc-a'], reason: 'x' }).errors[0].code, 'NOT_CONFIRMED');
+  assert.ok(env.rows('AuditLogs').some((l) => l.action === 'day.unconfirm' && JSON.stringify(l.after_json).includes('Xác nhận nhầm')));
+  r = kt.write('check.submit', { run_id: runId, results: [{ item_key: k, value: 6.5 }] }, { expected_version: 1 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(kt.call('check.month', { machine_id: m7.machine_id, ym: '2026-10' }).data.confirms.length, 0);
+  // Đồng bộ: dòng xác nhận đã bỏ gửi xóa về máy
+  const ch = kt.call('sync.changes', { cursor: 0 }).data.changes.filter((c) => c.entity_type === 'DAY_CONFIRM');
+  assert.ok(ch.length && ch.every((c) => c.op === 'TOMBSTONE'), JSON.stringify(ch));
+  // Xác nhận lại được
+  assert.equal(c3.write('day.confirm', { work_date: '2026-10-27' }).ok, true);
 });
 
 test('thư viện hạng mục: có sẵn 34 mục; thêm mục mới; Người kiểm không sửa được', () => {

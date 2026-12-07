@@ -22,6 +22,7 @@ var HANDLERS_ = {
   'abnormal.resolve': function (ctx) { return abnormalResolve_(ctx); },
   'missed.reason': function (ctx) { return missedReason_(ctx); },
   'day.confirm': function (ctx) { return dayConfirm_(ctx); },
+  'day.unconfirm': function (ctx) { return dayUnconfirm_(ctx); },
   'template.edit': function (ctx) { return templateEdit_(ctx); },
   'template.archive': function (ctx) { return templateArchive_(ctx); },
   'template.isoList': function (ctx) { return templateIsoList_(ctx); },

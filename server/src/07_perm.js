@@ -30,6 +30,7 @@ var ACTION_TABLE_ = [
   'abnormal.resolve|3|net|W',
   'missed.reason|3|net|W',
   'day.confirm|3|pin|W',
+  'day.unconfirm|3|pin|W',
   // Mẫu, thư viện hạng mục, gán máy, thiết bị
   'template.edit|3|net|W',
   'template.archive|3|net|W',
