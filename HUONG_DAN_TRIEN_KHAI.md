@@ -520,6 +520,14 @@ Thay đổi (người dùng yêu cầu 07/12/2026): bảng tháng của mẫu ki
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần V — Bản 1.0.0-d1.14: Logo to hơn, hàng Người kiểm ghi tên
+
+Thay đổi (người dùng yêu cầu 07/12/2026), PDF báo cáo một máy:
+- **Logo to hơn** (cao khoảng 2,2 cm, trước 1,5 cm), đặt **cùng hàng với tiêu đề** (logo bên trái, tên thiết bị ở giữa) thay vì ở đầu trang — logo to mà phiếu không cao thêm, vẫn vừa một trang. Logo chỉ in ở trang đầu. Bản xem trước và Excel cũng hiện logo to hơn. Báo cáo điện nước giữ như cũ.
+- **Hàng Người kiểm ghi tên ngắn** (chữ cuối của tên, như bản xem trước), không còn ghi số 1, 2…; chú thích dưới bảng ghi tên đầy đủ: "dao = NV0001 luong quang dao".
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

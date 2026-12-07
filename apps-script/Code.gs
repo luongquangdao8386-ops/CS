@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.13
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.14
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.13';
+var SERVER_VERSION = '1.0.0-d1.14';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.3.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -5710,6 +5710,38 @@ function pdfTitle_(pd, vi, zh, compact) {
   if (zh && vi) pdfPara_(pd.body.appendParagraph(zh), { align: 'CENTER', after: gap, text: true, size: compact ? 10 : 12, color: PDF_C_.navy, bold: true });
 }
 
+var PDF_TITLE_LOGO_PX_H_ = 84; // logo cạnh tiêu đề phiếu máy (≈ 63 pt, 2,2 cm)
+
+/** Hàng tiêu đề có logo: [logo | tên Việt / Trung căn giữa | trống] — không logo thì như pdfTitle_ gọn */
+function pdfTitleLogo_(pd, logo, vi, zh) {
+  if (!logo) { pdfTitle_(pd, vi, zh, true); return; }
+  var p0 = pd.body.getParagraphs()[0];
+  p0.setText('');
+  pdfPara_(p0, { before: 0, after: 0 });
+  p0.setAttributes(pdfAttrs_({ FONT_SIZE: 1 }));
+  var side = Math.round(pd.width * 0.25);
+  var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', '']]));
+  t.setColumnWidth(0, side).setColumnWidth(1, pd.width - 2 * side).setColumnWidth(2, side);
+  var r = t.getRow(0);
+  for (var c = 0; c < 3; c++) { pdfCellPad_(r.getCell(c), 0, 0); r.getCell(c).setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER); }
+  try {
+    var lp = r.getCell(0).getChild(0).asParagraph();
+    var img = lp.appendInlineImage(logo);
+    var w0 = img.getWidth(), h0 = img.getHeight();
+    var h = PDF_TITLE_LOGO_PX_H_, w = w0 && h0 ? Math.round(h * w0 / h0) : h;
+    var maxW = Math.floor(side / 0.75) - 4;
+    if (w > maxW) { w = maxW; h = w0 && h0 ? Math.round(w * h0 / w0) : h; }
+    img.setWidth(w).setHeight(h);
+  } catch (e) { /* logo hỏng: bỏ qua, vẫn có tiêu đề */ }
+  var tc = r.getCell(1);
+  var tp = tc.getChild(0).asParagraph();
+  pdfPara_(tp, { align: 'CENTER', text: true, size: 14, color: PDF_C_.navy, bold: true });
+  if (zh && vi) pdfPara_(tc.appendParagraph(zh), { align: 'CENTER', text: true, size: 10, color: PDF_C_.navy, bold: true });
+  var gap = pd.body.appendParagraph('');
+  pdfPara_(gap, { before: 0, after: 0 });
+  gap.setAttributes(pdfAttrs_({ FONT_SIZE: 4 }));
+}
+
 function pdfHeading_(pd, text, before, size) {
   return pdfPara_(pd.body.appendParagraph(text), { before: before === undefined ? 12 : before, after: size ? 2 : 4, text: true, size: size || 10, color: PDF_C_.navy, bold: true });
 }
@@ -6043,7 +6075,8 @@ function monthGrid_(md, tpl, shift, people) {
   state.forEach(function (st, j) {
     if (st.run) {
       if (!people.map[st.run.checked_by]) { people.list.push(st.run.checked_by); people.map[st.run.checked_by] = people.list.length; }
-      who.push(String(people.map[st.run.checked_by])); wc.push(null);
+      // Tên ngắn (chữ cuối của tên, ≤ 6 ký tự) như bản xem trước trong app; không có tên thì số thứ tự
+      who.push(people.short ? people.short(st.run.checked_by) || String(people.map[st.run.checked_by]) : String(people.map[st.run.checked_by])); wc.push(null);
     } else { who.push(st.miss ? '–' : ''); wc.push(st.miss ? PDF_CELL_C_.MISS : (st.off ? PDF_CELL_C_.OFF : null)); }
     var per = periods[j];
     var ok = (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') && dayLocked_(per.date, md.machine.area_id, md.confirms);
@@ -6122,8 +6155,10 @@ function reportPdfAction_(ctx) {
   // Mã biểu mẫu ISO của các mẫu trong phiếu (Templates.form_code), in ở khối thông tin bên phải và chân trang
   var formCodes = tpls.map(function (t) { return trimStr_(t.form_code); }).filter(function (c, i, a) { return c && a.indexOf(c) === i; });
   var footer = (formCodes.length ? formCodes.join(', ') + ' · ' : '') + macName + ' · ' + code + ' · ' + mac.machine_code + ' · ' + lab_('rpt.generated_at') + ' ' + fmtDateVN_(nowIso) + ' ' + nowIso.slice(11, 16);
-  var pd = pdfStart_({ wide: true, footer: footer });
-  pdfTitle_(pd, titleVi, titleZh, true);
+  // Logo to đặt cạnh tiêu đề (cùng hàng), không đặt ở đầu trang: logo to hơn mà phiếu không cao thêm (người dùng yêu cầu 07/12/2026)
+  var logo = reportLogoBlob_();
+  var pd = pdfStart_({ wide: true, footer: footer, logo: null });
+  pdfTitleLogo_(pd, logo, titleVi, titleZh);
   var areaName = md.area ? (md.area.area_code ? md.area.area_code + ' · ' : '') + (md.area.name_vi || '') + (md.area.name_zh ? ' · ' + md.area.name_zh : '') : '';
   pdfMeta_(pd, [
     [lab_('rpt.machine'), mac.machine_code + ' · ' + macName],
@@ -6133,7 +6168,10 @@ function reportPdfAction_(ctx) {
     [lab_('rpt.number'), code],
     [lab_('rpt.generated_at'), fmtDateVN_(nowIso) + ' ' + nowIso.slice(11, 16)]
   ]), 8); // Người lập đã có ở khối ký cuối phiếu
-  var people = { list: [], map: {} };
+  var dir = userDirectory_();
+  var nm = function (id) { var u = dir[id]; return u ? u.employee_code + ' ' + u.display_name : ''; };
+  var shortNm = function (id) { var u = dir[id]; var w = u ? String(u.display_name || '').trim().split(/\s+/) : []; return w.length ? w[w.length - 1].slice(0, 6) : ''; };
+  var people = { list: [], map: {}, short: shortNm };
   var shiftsAll = shiftsCfg_();
   tpls.forEach(function (tpl) {
     var shifts = tpl.frequency === 'SHIFT' ? tplShifts_(tpl) : [''];
@@ -6159,9 +6197,7 @@ function reportPdfAction_(ctx) {
       pdfGrid_(pd, g);
     });
   });
-  var dir = userDirectory_();
-  var nm = function (id) { var u = dir[id]; return u ? u.employee_code + ' ' + u.display_name : ''; };
-  pdfText_(pdfNote_(pd, lab_('rpt.legend') + (people.list.length ? ' · ' + lab_('rpt.checkers') + ': ' + people.list.map(function (id, i) { return (i + 1) + ' = ' + nm(id); }).join(', ') : '')), 7);
+  pdfText_(pdfNote_(pd, lab_('rpt.legend') + (people.list.length ? ' · ' + lab_('rpt.checkers') + ': ' + people.list.map(function (id, i) { return (shortNm(id) || String(i + 1)) + ' = ' + nm(id); }).join(', ') : '')), 7);
   var abn = md.abnormals.filter(function (a) { return tpls.some(function (t) { return t.template_id === a.template_id; }); })
     .sort(function (a, b) { return String(a.work_date + a.shift).localeCompare(String(b.work_date + b.shift)); });
   pdfHeading_(pd, lab_('rpt.abnormals'), 6, 9);

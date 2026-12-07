@@ -143,7 +143,7 @@ async function buildExcel(d, model, logo, um) {
     used.add(out);
     return out;
   };
-  const top = logo ? 4 : 0; // chừa chỗ cho logo
+  const top = logo ? 5 : 0; // chừa chỗ cho logo
   const title = String(d.machine.name_vi || d.machine.name_zh || d.machine.machine_code).toUpperCase() + (d.machine.name_vi && d.machine.name_zh ? ' · ' + d.machine.name_zh : '');
   model.forEach((g) => {
     const aoa = [];
@@ -179,7 +179,7 @@ async function buildExcel(d, model, logo, um) {
   X.utils.book_append_sheet(wb, ws2, sheetName(biText('rpt.abnormals').split(' · ')[0]));
   let image = null;
   if (logo) {
-    const sz = await logoSize(logo, 56);
+    const sz = await logoSize(logo, 80);
     image = { sheet: 1, bytes: logoBytes(logo), mime: logo.mime, wPx: sz.w, hPx: sz.h };
   }
   return workbookFile(X, wb, `phieu-kiem-tra_${d.machine.machine_code}_${f.ym}.xlsx`, image);

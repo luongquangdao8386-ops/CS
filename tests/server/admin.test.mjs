@@ -98,7 +98,13 @@ test('logo báo cáo + PDF bảng tháng của máy (logo đầu trang, bảng c
   assert.match(text, /\b4\nCN\b/, 'dưới số ngày có thứ (04/10/2026 là Chủ nhật)');
   assert.match(text, /\b1\nT5\b/);
   assert.match(text, /Ký, ghi rõ họ tên/);
-  assert.ok(doc.header, 'có đầu trang logo');
+  // Logo to nằm cạnh tiêu đề trong thân phiếu (không ở đầu trang); hàng Người kiểm ghi tên ngắn như bản xem trước
+  assert.equal(doc.header, null);
+  const firstTbl = doc.body.children.find((x) => x.kind === 'table');
+  assert.ok(firstTbl.rows[0].cells[0].children.some((ch) => (ch.images || []).length), 'có logo cạnh tiêu đề');
+  const whoRow = text.split('\n').find((l) => l.startsWith(' | Người kiểm'));
+  assert.deepEqual(whoRow.split(' | ').slice(3).filter(Boolean), ['KT1'], whoRow);
+  assert.match(text, /Người kiểm · 点检人: KT1 = KT1/);
   const mac = macs.find((m) => m.machine_id === a.machine_id);
   assert.match(r.data.file_name, new RegExp(mac.machine_code));
 });

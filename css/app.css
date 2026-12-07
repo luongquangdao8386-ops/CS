@@ -1279,6 +1279,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 /* ---- Báo cáo ---- */
 .rp-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .rp-paper { margin-top: 8px; }
+.rp-paper .paper-logo { height: 80px; max-width: 260px; }
 .paper-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 2px solid var(--navy); padding-bottom: 10px; margin-bottom: 10px; }
 .paper-head .paper-title { flex: 1; border: 0; margin: 0; padding: 0; }
 .pt-vi { font-weight: 800; letter-spacing: 0.02em; }
