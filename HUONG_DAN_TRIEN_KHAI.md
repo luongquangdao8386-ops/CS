@@ -528,6 +528,12 @@ Thay đổi (người dùng yêu cầu 07/12/2026), PDF báo cáo một máy:
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần W — Bản 1.0.0-d1.15: Sửa lỗi "Lỗi máy chủ" khi tải PDF báo cáo máy
+
+Bản d1.14 tải PDF báo cáo máy báo *Lỗi máy chủ* trên máy chủ thật (máy giả lập không bị). Sửa: các bước trang trí mới (logo cạnh tiêu đề, dòng tóm tắt tô đậm, giãn dòng ô) chạy riêng từng bước — bước nào Google Docs không nhận thì bỏ qua, phiếu vẫn ra. Từ bản này, khi có *Lỗi máy chủ* app hiện thêm chi tiết lỗi trong ngoặc — chụp ảnh gửi là đủ, không cần mở nhật ký Apps Script.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

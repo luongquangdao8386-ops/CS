@@ -170,7 +170,7 @@ export function esc(s) {
 /** Lời báo của phản hồi máy chủ */
 export function resMsg(r) {
   if (!r) return '';
-  if (r.message_vi) return `${r.message_vi} · ${r.message_zh || ''}`;
+  if (r.message_vi) return `${r.message_vi} · ${r.message_zh || ''}${r.code === 'INTERNAL_ERROR' && r.data && r.data.detail ? ` (${r.data.detail})` : ''}`;
   if (r.code === 'UNKNOWN_RESULT') return biText('unknown_result');
   if (r.code === 'NETWORK_ERROR') return biText('network_error');
   return r.code || '';

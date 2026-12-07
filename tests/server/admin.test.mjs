@@ -105,6 +105,10 @@ test('logo báo cáo + PDF bảng tháng của máy (logo đầu trang, bảng c
   const whoRow = text.split('\n').find((l) => l.startsWith(' | Người kiểm'));
   assert.deepEqual(whoRow.split(' | ').slice(3).filter(Boolean), ['KT1'], whoRow);
   assert.match(text, /Người kiểm · 点检人: KT1 = KT1/);
+  // Bước trang trí hỏng không làm hỏng cả phiếu; lỗi máy chủ trả chi tiết ngắn cho app hiện
+  assert.equal(env.g.pdfTry_('x', () => { throw new Error('boom'); }), false);
+  const ie = env.g.internalError_({ action: 'report.pdf' }, new Error('Bad   thing\nhappened'));
+  assert.equal((ie.data || {}).detail, 'Bad thing happened');
   const mac = macs.find((m) => m.machine_id === a.machine_id);
   assert.match(r.data.file_name, new RegExp(mac.machine_code));
 });

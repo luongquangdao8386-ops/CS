@@ -180,34 +180,39 @@ function pdfTitle_(pd, vi, zh, compact) {
 
 var PDF_TITLE_LOGO_PX_H_ = 84; // logo cạnh tiêu đề phiếu máy (≈ 63 pt, 2,2 cm)
 
-/** Hàng tiêu đề có logo: [logo | tên Việt / Trung căn giữa | trống] — không logo thì như pdfTitle_ gọn */
+/**
+ * Hàng tiêu đề có logo: [logo | tên Việt / Trung căn giữa | trống] — không logo thì như pdfTitle_ gọn.
+ * Mỗi bước trang trí bọc try riêng (d1.15: bản d1.14 lỗi trên máy chủ thật): bước nào hỏng thì bỏ qua, phiếu vẫn ra.
+ */
 function pdfTitleLogo_(pd, logo, vi, zh) {
   if (!logo) { pdfTitle_(pd, vi, zh, true); return; }
-  var p0 = pd.body.getParagraphs()[0];
-  p0.setText('');
-  pdfPara_(p0, { before: 0, after: 0 });
-  p0.setAttributes(pdfAttrs_({ FONT_SIZE: 1 }));
   var side = Math.round(pd.width * 0.25);
   var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', '']]));
   t.setColumnWidth(0, side).setColumnWidth(1, pd.width - 2 * side).setColumnWidth(2, side);
   var r = t.getRow(0);
-  for (var c = 0; c < 3; c++) { pdfCellPad_(r.getCell(c), 0, 0); r.getCell(c).setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER); }
-  try {
-    var lp = r.getCell(0).getChild(0).asParagraph();
-    var img = lp.appendInlineImage(logo);
+  var tc = r.getCell(1);
+  pdfText_(tc, 14, PDF_C_.navy, true);
+  pdfCellAlign_(tc, 'CENTER');
+  if (zh && vi) pdfPara_(tc.appendParagraph(zh), { align: 'CENTER', text: true, size: 10, color: PDF_C_.navy, bold: true });
+  pdfTry_('title.pad', function () {
+    for (var c = 0; c < 3; c++) { pdfCellPad_(r.getCell(c), 0, 0); r.getCell(c).setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER); }
+  });
+  pdfTry_('title.logo', function () {
+    var img = r.getCell(0).getChild(0).asParagraph().appendInlineImage(logo);
     var w0 = img.getWidth(), h0 = img.getHeight();
     var h = PDF_TITLE_LOGO_PX_H_, w = w0 && h0 ? Math.round(h * w0 / h0) : h;
     var maxW = Math.floor(side / 0.75) - 4;
     if (w > maxW) { w = maxW; h = w0 && h0 ? Math.round(w * h0 / w0) : h; }
     img.setWidth(w).setHeight(h);
-  } catch (e) { /* logo hỏng: bỏ qua, vẫn có tiêu đề */ }
-  var tc = r.getCell(1);
-  var tp = tc.getChild(0).asParagraph();
-  pdfPara_(tp, { align: 'CENTER', text: true, size: 14, color: PDF_C_.navy, bold: true });
-  if (zh && vi) pdfPara_(tc.appendParagraph(zh), { align: 'CENTER', text: true, size: 10, color: PDF_C_.navy, bold: true });
-  var gap = pd.body.appendParagraph('');
-  pdfPara_(gap, { before: 0, after: 0 });
-  gap.setAttributes(pdfAttrs_({ FONT_SIZE: 4 }));
+  });
+  // Đoạn trống đầu tài liệu (trước bảng tiêu đề): thu nhỏ cho đỡ tốn chỗ
+  pdfTry_('title.p0', function () { pdfPara_(pd.body.getParagraphs()[0], { before: 0, after: 0, text: true, size: 2 }); });
+  pdfPara_(pd.body.appendParagraph(' '), { before: 0, after: 2, text: true, size: 4 });
+}
+
+/** Chạy một bước trang trí PDF; lỗi thì ghi nhật ký và bỏ qua (phiếu vẫn tạo được) */
+function pdfTry_(name, fn) {
+  try { fn(); return true; } catch (e) { console.warn('PDF_STEP ' + name + ' ' + (e && e.message ? e.message : e)); return false; }
 }
 
 function pdfHeading_(pd, text, before, size) {
@@ -240,10 +245,12 @@ function pdfCellAlign_(c, align) {
 
 /** Giãn dòng mọi đoạn trong ô */
 function pdfCellLine_(c, line) {
-  for (var i = 0; i < c.getNumChildren(); i++) {
-    var ch = c.getChild(i);
-    if (ch.getType() === DocumentApp.ElementType.PARAGRAPH) ch.asParagraph().setLineSpacing(line).setSpacingBefore(0).setSpacingAfter(0);
-  }
+  pdfTry_('cell.line', function () {
+    for (var i = 0; i < c.getNumChildren(); i++) {
+      var ch = c.getChild(i);
+      if (ch.getType() === DocumentApp.ElementType.PARAGRAPH) { var p = ch.asParagraph(); p.setLineSpacing(line); p.setSpacingBefore(0); p.setSpacingAfter(0); }
+    }
+  });
 }
 
 /** Thông tin hai cột: trái (kỳ, khu vực, lọc), phải (số báo cáo, ngày lập, người lập — căn phải). lines = [[nhãn, giá trị]] */
@@ -300,8 +307,10 @@ function pdfSumLine_(pd, items) {
     txt += String(it.value);
   });
   var p = pdfPara_(pd.body.appendParagraph(txt), { before: 0, after: 3, text: true, size: 8, color: PDF_C_.muted, bold: false });
-  var t = p.editAsText();
-  marks.forEach(function (m) { if (m[1] >= m[0]) { t.setBold(m[0], m[1], true); t.setForegroundColor(m[0], m[1], m[2]); } });
+  pdfTry_('sumline', function () {
+    var t = p.editAsText();
+    marks.forEach(function (m) { if (m[1] >= m[0]) { t.setBold(m[0], m[1], true); t.setForegroundColor(m[0], m[1], m[2]); } });
+  });
   return p;
 }
 

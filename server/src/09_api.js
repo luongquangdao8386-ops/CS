@@ -137,7 +137,9 @@ function envelope_(req, r) {
 function internalError_(req, err) {
   var id = uuid_();
   console.error('INTERNAL_ERROR ' + id + ' ' + (req && req.action) + ' ' + (err && err.stack ? err.stack : err));
-  return envelope_(req, { ok: false, code: 'INTERNAL_ERROR', data: { error_id: id } });
+  // Chi tiết ngắn cho người dùng chụp gửi (không cần mở nhật ký Apps Script) — chỉ thông điệp lỗi, không có dữ liệu
+  var detail = String(err && err.message ? err.message : err || '').replace(/\s+/g, ' ').slice(0, 200);
+  return envelope_(req, { ok: false, code: 'INTERNAL_ERROR', data: { error_id: id, detail: detail } });
 }
 
 function errorToResponse_(req, e) {
