@@ -534,6 +534,16 @@ Bản d1.14 tải PDF báo cáo máy báo *Lỗi máy chủ* trên máy chủ th
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần X — Bản 1.0.0-d1.16: Bảng chữ to hơn, bỏ dòng tên mẫu, vừa một trang
+
+Thay đổi (người dùng yêu cầu 07/12/2026), PDF báo cáo một máy:
+- **Bỏ dòng "MS-… · mã biểu · tên mẫu · Mỗi ngày · phiên bản"** trên bảng (chỉ còn khi phiếu có nhiều bảng, vd mẫu theo ca in cả 3 ca: dòng ngắn tên mẫu · ca).
+- **Chữ trong bảng to hơn**: hạng mục 7 pt (biểu ngày) / 8 pt (biểu tuần, tháng); **ô kiểm 8 pt / 10 pt chữ đậm**, căn giữa cả ngang lẫn dọc; kẻ khung đậm hơn. Biểu tuần/tháng: cột hạng mục, tiêu chuẩn rộng ra, tên Việt · Trung một dòng.
+- **Vẫn một trang**: số biểu, số phiếu, lập lúc chuyển lên ô phải hàng tiêu đề; thiết bị, khu vực, tháng một dòng; bỏ chân trang (thông tin đã có ở đầu phiếu); lề trên/dưới nhỏ hơn. Đã thử biểu 17 hạng mục (chạy thử tuần máy phát) và 13 hạng mục (chiller) đều vừa một trang.
+- Bản xem trước trong app: một bảng thì cũng bỏ dòng tên mẫu.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

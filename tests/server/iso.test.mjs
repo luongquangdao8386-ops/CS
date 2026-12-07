@@ -71,7 +71,7 @@ test('template.isoSeed: cần PIN; tạo mẫu kèm mã biểu mẫu, mọi ca; 
   assert.equal(owner.write('template.isoSeed', { keys: ['KHONG-CO'] }).errors[0].code, 'REQUIRED');
 });
 
-test('template.edit giữ/sửa form_code; PDF bảng tháng in mã biểu mẫu ở khối thông tin, tiêu đề mẫu và chân trang', () => {
+test('template.edit giữ/sửa form_code; PDF bảng tháng in mã biểu mẫu ở hàng tiêu đề', () => {
   const env = freshServer({ now: NOW });
   const owner = ownerClient(env);
   env.g.dbReset_();
@@ -96,9 +96,9 @@ test('template.edit giữ/sửa form_code; PDF bảng tháng in mã biểu mẫu
   r = ok(owner.call('report.pdf', { machine_id: mac.machine_id, ym: '2026-10', template_id: tpl.template_id, shift: '1' }));
   const doc = [...env.drive._docs.values()].pop();
   assert.match(doc.text(), /Mã biểu mẫu[^:\n]*: BM-CĐ-07-02\/A/);
-  assert.match(doc.text(), new RegExp(tpl.template_code + ' · BM-CĐ-07-02/A · '));
-  const foot = doc.footer.getText();
-  assert.ok(foot.startsWith('BM-CĐ-07-02/A · '), foot);
+  // d1.16: một bảng thì không in dòng mã/tên mẫu, không chân trang (mã biểu mẫu ở ô phải hàng tiêu đề)
+  assert.doesNotMatch(doc.text(), new RegExp(tpl.template_code + ' · '));
+  assert.equal(doc.footer, null);
   // Mẫu không có mã: PDF không có dòng mã biểu mẫu
   ok(owner.write('assignment.add', { template_id: nid, machine_ids: [mac.machine_id] }));
   ok(owner.call('report.pdf', { machine_id: mac.machine_id, ym: '2026-10', template_id: nid }));

@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.15
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.16
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.15';
+var SERVER_VERSION = '1.0.0-d1.16';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.3.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -5718,20 +5718,23 @@ var PDF_TITLE_LOGO_PX_H_ = 84; // logo cạnh tiêu đề phiếu máy (≈ 63 p
  * Hàng tiêu đề có logo: [logo | tên Việt / Trung căn giữa | trống] — không logo thì như pdfTitle_ gọn.
  * Mỗi bước trang trí bọc try riêng (d1.15: bản d1.14 lỗi trên máy chủ thật): bước nào hỏng thì bỏ qua, phiếu vẫn ra.
  */
-function pdfTitleLogo_(pd, logo, vi, zh) {
-  if (!logo) { pdfTitle_(pd, vi, zh, true); return; }
+function pdfTitleLogo_(pd, logo, vi, zh, right) {
   var side = Math.round(pd.width * 0.25);
-  var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', '']]));
+  var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', (right || []).join('\n')]]));
   t.setColumnWidth(0, side).setColumnWidth(1, pd.width - 2 * side).setColumnWidth(2, side);
   var r = t.getRow(0);
   var tc = r.getCell(1);
   pdfText_(tc, 14, PDF_C_.navy, true);
   pdfCellAlign_(tc, 'CENTER');
   if (zh && vi) pdfPara_(tc.appendParagraph(zh), { align: 'CENTER', text: true, size: 10, color: PDF_C_.navy, bold: true });
+  // Ô phải: mã biểu mẫu, số, lập lúc (căn phải, chữ nhỏ)
+  var rc = r.getCell(2);
+  pdfText_(rc, 8, PDF_C_.ink, false);
+  pdfCellAlign_(rc, 'RIGHT');
   pdfTry_('title.pad', function () {
     for (var c = 0; c < 3; c++) { pdfCellPad_(r.getCell(c), 0, 0); r.getCell(c).setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER); }
   });
-  pdfTry_('title.logo', function () {
+  if (logo) pdfTry_('title.logo', function () {
     var img = r.getCell(0).getChild(0).asParagraph().appendInlineImage(logo);
     var w0 = img.getWidth(), h0 = img.getHeight();
     var h = PDF_TITLE_LOGO_PX_H_, w = w0 && h0 ? Math.round(h * w0 / h0) : h;
@@ -6069,7 +6072,8 @@ function monthGrid_(md, tpl, shift, people) {
   }));
   var rows = [], colors = [];
   keys.forEach(function (k, i) {
-    var row = [String(i + 1), (k.vi || '') + (k.zh ? '\n' + k.zh : ''), k.std || ''];
+    // Ít cột kỳ (tuần/tháng): cột hạng mục rộng → Việt · Trung một dòng cho hàng thấp; theo ngày/ca: hai dòng
+    var row = [String(i + 1), (k.vi || '') + (k.zh ? (periods.length > 12 ? '\n' : ' · ') + k.zh : ''), k.std || ''];
     var col = [null, null, null];
     state.forEach(function (st) {
       if (st.run) {
@@ -6100,21 +6104,23 @@ function monthGrid_(md, tpl, shift, people) {
 /** Bảng lưới tháng trong PDF: cột hẹp đều cho các kỳ, ô màu theo kết quả */
 function pdfGrid_(pd, g) {
   var t = pd.body.appendTable([g.head].concat(g.rows));
-  t.setBorderWidth(1).setBorderColor(PDF_C_.line);
-  var nPer = g.nCols - 3;
-  var wNo = 14, wStd = 78, wItem = 140;
-  var wPer = Math.max(14, Math.floor((pd.width - wNo - wStd - wItem) / Math.max(1, nPer)));
-  if (nPer <= 6) { wPer = Math.floor((pd.width - wNo - wItem - wStd) / nPer); }
+  t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
+  var nPer = g.nCols - 3, many = nPer > 20;
+  // Cột kỳ: theo ngày thì chia đều phần còn lại; theo tuần/tháng (ít cột) thì cột kỳ ≤ 64 pt, phần thừa cho hạng mục/tiêu chuẩn (ít xuống dòng)
+  var wNo = 14, avail = pd.width - wNo;
+  var wPer = many ? Math.max(14, Math.floor((avail - 218) / nPer)) : Math.min(64, Math.floor((avail - 240) / Math.max(1, nPer)));
+  var rest = avail - wPer * nPer, wItem = Math.round(rest * 0.62), wStd = rest - wItem;
   t.setColumnWidth(0, wNo).setColumnWidth(1, wItem).setColumnWidth(2, wStd);
   for (var c = 3; c < g.nCols; c++) t.setColumnWidth(c, wPer);
-  var fs = nPer > 20 ? 6 : 7;
-  pdfText_(t, fs, PDF_C_.ink);
+  // Chữ to hơn (d1.16): hạng mục 7/8 pt, ô kiểm 8/10 pt đậm, căn giữa cả dọc
+  var fs = many ? 7 : 8, fsMark = many ? 8 : 10, padV = many || g.rows.length > 14 ? 1 : 2;
+  pdfText_(t, fsMark, PDF_C_.ink);
   var hr = t.getRow(0);
   pdfText_(hr, fs, PDF_C_.navy, true);
   for (var h = 0; h < g.nCols; h++) {
     var hc = hr.getCell(h);
     hc.setBackgroundColor(PDF_C_.head);
-    pdfCellPad_(hc, 1, 1);
+    pdfCellPad_(hc, 2, 1);
     if (h >= 3) { pdfCellAlign_(hc, 'CENTER'); pdfCellLine_(hc, 1); }
   }
   (g.sun || []).forEach(function (c) { pdfText_(hr.getCell(c), fs, PDF_C_.bad, true); });
@@ -6124,17 +6130,26 @@ function pdfGrid_(pd, g) {
     var extra = r >= g.rows.length - 2;
     for (var c2 = 0; c2 < g.nCols; c2++) {
       var cell = row.getCell(c2);
-      pdfCellPad_(cell, 1, 1);
-      if (c2 >= 3) pdfCellAlign_(cell, 'CENTER');
-      else pdfCellLine_(cell, 1); // ô hạng mục/tiêu chuẩn nhiều dòng: giãn dòng 1 để hàng thấp, phiếu vừa một trang
+      if (c2 >= 3) {
+        pdfCellPad_(cell, padV, 0);
+        pdfCellAlign_(cell, 'CENTER');
+        if (!many) pdfCellLine_(cell, 1); // ít cột: chữ ô kiểm to, giãn dòng 1 để hàng không cao thêm
+        cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+      } else {
+        pdfCellPad_(cell, padV, 2);
+        pdfText_(cell, fs, c2 === 0 ? PDF_C_.muted : PDF_C_.ink);
+        pdfCellLine_(cell, 1); // ô hạng mục/tiêu chuẩn nhiều dòng: giãn dòng 1 để hàng thấp, phiếu vừa một trang
+      }
       var col = g.colors[r][c2];
       if (col) {
         if (col.bg) cell.setBackgroundColor(col.bg);
-        pdfText_(cell, fs, col.fg, true);
-      }
+        pdfText_(cell, c2 >= 3 ? fsMark : fs, col.fg, true);
+      } else if (c2 >= 3) pdfText_(cell, fsMark, null, true);
     }
-    if (extra) { row.getCell(1).setBackgroundColor(PDF_C_.tile); pdfText_(row.getCell(1), fs, PDF_C_.navy, true); }
-    pdfText_(row.getCell(0), fs, PDF_C_.muted);
+    if (extra) {
+      row.getCell(1).setBackgroundColor(PDF_C_.tile); pdfText_(row.getCell(1), fs, PDF_C_.navy, true);
+      for (var c3 = 3; c3 < g.nCols; c3++) pdfText_(row.getCell(c3), fs, null, false);
+    }
   }
   return t;
 }
@@ -6165,38 +6180,46 @@ function reportPdfAction_(ctx) {
   var nowIso = isoVN_(now_());
   // Mã biểu mẫu ISO của các mẫu trong phiếu (Templates.form_code), in ở khối thông tin bên phải và chân trang
   var formCodes = tpls.map(function (t) { return trimStr_(t.form_code); }).filter(function (c, i, a) { return c && a.indexOf(c) === i; });
-  var footer = (formCodes.length ? formCodes.join(', ') + ' · ' : '') + macName + ' · ' + code + ' · ' + mac.machine_code + ' · ' + lab_('rpt.generated_at') + ' ' + fmtDateVN_(nowIso) + ' ' + nowIso.slice(11, 16);
   // Logo to đặt cạnh tiêu đề (cùng hàng), không đặt ở đầu trang: logo to hơn mà phiếu không cao thêm (người dùng yêu cầu 07/12/2026)
   var logo = reportLogoBlob_();
-  var pd = pdfStart_({ wide: true, footer: footer, logo: null });
-  pdfTitleLogo_(pd, logo, titleVi, titleZh);
-  var areaName = md.area ? (md.area.area_code ? md.area.area_code + ' · ' : '') + (md.area.name_vi || '') + (md.area.name_zh ? ' · ' + md.area.name_zh : '') : '';
-  pdfMeta_(pd, [
-    [lab_('rpt.machine'), mac.machine_code + ' · ' + macName],
-    [lab_('rpt.area'), areaName || '—'],
-    [lab_('rpt.month'), md.ym.slice(5, 7) + '/' + md.ym.slice(0, 4)]
-  ], (formCodes.length ? [[lab_('rpt.form_code'), formCodes.join(', ')]] : []).concat([
+  // Gọn một trang (d1.16): bỏ chân trang (thông tin đã có ở đầu phiếu), lề trên/dưới 28 pt; số biểu, số phiếu, lập lúc ở ô phải hàng tiêu đề;
+  // thiết bị, khu vực, tháng một dòng. Người lập đã có ở khối ký cuối phiếu.
+  var pd = pdfStart_({ wide: true, logo: null });
+  pdfTry_('margins', function () { pd.body.setMarginTop(28).setMarginBottom(28); });
+  var fmtL = function (l) { return l[0] + ': ' + l[1]; };
+  pdfTitleLogo_(pd, logo, titleVi, titleZh, (formCodes.length ? [[lab_('rpt.form_code'), formCodes.join(', ')]] : []).concat([
     [lab_('rpt.number'), code],
     [lab_('rpt.generated_at'), fmtDateVN_(nowIso) + ' ' + nowIso.slice(11, 16)]
-  ]), 8); // Người lập đã có ở khối ký cuối phiếu
+  ]).map(fmtL));
+  var areaName = md.area ? (md.area.area_code ? md.area.area_code + ' · ' : '') + (md.area.name_vi || '') + (md.area.name_zh ? ' · ' + md.area.name_zh : '') : '';
+  pdfSumLine_(pd, [
+    { label: lab_('rpt.machine'), value: mac.machine_code + ' · ' + macName },
+    { label: lab_('rpt.area'), value: areaName || '—' },
+    { label: lab_('rpt.month'), value: md.ym.slice(5, 7) + '/' + md.ym.slice(0, 4) }
+  ]);
   var dir = userDirectory_();
   var nm = function (id) { var u = dir[id]; return u ? u.employee_code + ' ' + u.display_name : ''; };
   var shortNm = function (id) { var u = dir[id]; var w = u ? String(u.display_name || '').trim().split(/\s+/) : []; return w.length ? w[w.length - 1].slice(0, 6) : ''; };
   var people = { list: [], map: {}, short: shortNm };
   var shiftsAll = shiftsCfg_();
-  tpls.forEach(function (tpl) {
+  // Đếm số bảng: một bảng thì không in dòng tên mẫu (người dùng bỏ dòng "MS-…" 07/12/2026); nhiều bảng thì dòng ngắn tên mẫu · ca
+  var shiftsOf = function (tpl) {
     var shifts = tpl.frequency === 'SHIFT' ? tplShifts_(tpl) : [''];
-    // Ca có lượt kiểm trong tháng mà mẫu/giờ ca đã bỏ: vẫn in (như Bảng tháng trên app)
     if (tpl.frequency === 'SHIFT') md.runs.forEach(function (r) { if (r.template_id === tpl.template_id && r.shift && shifts.indexOf(String(r.shift)) < 0) shifts.push(String(r.shift)); });
     if (tpl.frequency === 'SHIFT' && p.shift && shifts.indexOf(String(p.shift)) >= 0) shifts = [String(p.shift)];
-    shifts.forEach(function (sh) {
+    return shifts;
+  };
+  var nGrids = tpls.reduce(function (n, tpl) { return n + shiftsOf(tpl).length; }, 0);
+  tpls.forEach(function (tpl) {
+    // Ca có lượt kiểm trong tháng mà mẫu/giờ ca đã bỏ: vẫn in (như Bảng tháng trên app)
+    shiftsOf(tpl).forEach(function (sh) {
       var g = monthGrid_(md, tpl, sh, people);
       var shTxt = '';
       if (sh) {
         var sc = shiftsAll.filter(function (x) { return String(x.no) === sh; })[0];
         shTxt = ' · ' + lab_('rpt.shift', { N: sh }) + (sc ? ' (' + sc.start + ' – ' + sc.end + ')' : '');
       }
-      pdfHeading_(pd, tpl.template_code + (trimStr_(tpl.form_code) ? ' · ' + trimStr_(tpl.form_code) : '') + ' · ' + (tpl.name_vi || tpl.name_zh) + ' · ' + lab_('freq.' + tpl.frequency) + shTxt + ' · ' + lab_('rpt.revision', { N: tpl.revision }), 6, 9);
+      if (nGrids > 1) pdfHeading_(pd, (tpl.name_vi || tpl.name_zh) + shTxt, 6, 9);
       var rate = g.counts.due ? Math.round(g.counts.done / g.counts.due * 1000) / 10 : 0;
       // Tóm tắt một dòng (trước đây 4 ô to chiếm nhiều chỗ)
       pdfSumLine_(pd, [

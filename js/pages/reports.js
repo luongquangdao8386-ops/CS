@@ -81,7 +81,7 @@ export async function renderReports(view, { shell, query }) {
         <span>${bi('rpt.tile_rate')}: <strong>${tiles.rate} %</strong></span>
         <span>${bi('rpt.tile_fail')}: <strong class="${tiles.fail ? 't-red-text' : ''}">${tiles.fail}</strong></span>
         <span>${bi('rpt.tile_warn')}: <strong class="${tiles.warn ? 't-amber-text' : ''}">${tiles.warn}</strong></span></div>
-      ${model.map((g) => `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted">${bi('month.no_data')}</p>`}
+      ${model.map((g) => `${model.length > 1 ? `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>` : ''}${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted">${bi('month.no_data')}</p>`}
       <p class="muted small">${bi('rpt.legend')}</p>
       <h3 class="paper-sec">${bi('rpt.abnormals')}</h3>
       ${abn.length ? `<div class="table-wrap"><table class="tbl paper-tbl"><thead><tr><th>${bi('rp.date')}</th><th>${bi('rpt.col_item')}</th><th>${bi('pend.value')}</th><th>${bi('rpt.col_std')}</th><th>${bi('chk.note')}</th><th>${bi('pend.resolution')}</th></tr></thead>
