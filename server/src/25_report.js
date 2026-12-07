@@ -167,7 +167,7 @@ function pdfFinish_(pd) {
   }
 }
 
-function pdfTimeLeft_(pd) { return Date.now() - pd.t0 < PDF_STYLE_BUDGET_MS_; }
+function pdfTimeLeft_(pd) { return Date.now() - pd.t0 < (pd.budgetMs || PDF_STYLE_BUDGET_MS_); }
 
 /** Khối tiêu đề: dòng Việt to, dòng Trung dưới, căn giữa (dùng đoạn trống đầu thân tài liệu) */
 function pdfTitle_(pd, vi, zh, compact) {
@@ -561,7 +561,8 @@ function monthGrid_(md, tpl, shift, people) {
     } else { who.push(st.miss ? '–' : ''); wc.push(st.miss ? PDF_CELL_C_.MISS : (st.off ? PDF_CELL_C_.OFF : null)); }
     var per = periods[j];
     var ok = (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') && dayLocked_(per.date, md.machine.area_id, md.confirms);
-    conf.push(ok ? '✓' : ''); cc.push(ok ? PDF_CELL_C_.OKMARK : null);
+    // Ngày nghỉ: ô xám kéo hết xuống hàng Trưởng BP xác nhận (người dùng báo 07/12/2026)
+    conf.push(ok ? '✓' : ''); cc.push(ok ? PDF_CELL_C_.OKMARK : (state[j].off && !state[j].run ? PDF_CELL_C_.OFF : null));
   });
   rows.push(who, conf); colors.push(wc, cc);
   return { head: head, rows: rows, colors: colors, counts: counts, nCols: head.length, sun: sun };
@@ -580,41 +581,74 @@ function pdfGrid_(pd, g) {
   for (var c = 3; c < g.nCols; c++) t.setColumnWidth(c, wPer);
   // Chữ to hơn (d1.16): hạng mục 7/8 pt, ô kiểm 8/10 pt đậm, căn giữa cả dọc
   var fs = many ? 7 : 8, fsMark = many ? 8 : 10, padV = many || g.rows.length > 14 ? 1 : 2;
-  pdfText_(t, fsMark, PDF_C_.ink);
+  pdfText_(t, fsMark, PDF_C_.ink, true);
+  // d1.17: mỗi ô định dạng bằng một lệnh setAttributes (ô) + một lệnh (đoạn) thay vì ~10 lệnh lẻ — bản d1.16 hết 12 giây giữa chừng,
+  // các hàng sau giữ cỡ chữ mặc định và đẩy phiếu sang trang 2. Google không nhận cách gộp thì quay về lệnh lẻ.
+  var A = DocumentApp.Attribute, fast = true;
+  var cellA = function (pv, ph, bg) {
+    var o = {};
+    o[A.PADDING_TOP] = pv; o[A.PADDING_BOTTOM] = pv; o[A.PADDING_LEFT] = ph; o[A.PADDING_RIGHT] = ph;
+    o[A.VERTICAL_ALIGNMENT] = DocumentApp.VerticalAlignment.CENTER;
+    if (bg) o[A.BACKGROUND_COLOR] = bg;
+    return o;
+  };
+  var paraA = function (align, line, size, color, bold) {
+    var o = {};
+    if (align) o[A.HORIZONTAL_ALIGNMENT] = DocumentApp.HorizontalAlignment[align];
+    if (line) { o[A.LINE_SPACING] = line; o[A.SPACING_BEFORE] = 0; o[A.SPACING_AFTER] = 0; }
+    if (size) o[A.FONT_SIZE] = size;
+    if (color) o[A.FOREGROUND_COLOR] = color;
+    if (bold !== undefined && bold !== null) o[A.BOLD] = !!bold;
+    return o;
+  };
+  // style một ô: ca = thuộc tính ô, pa = thuộc tính mọi đoạn trong ô; slow() = cách cũ khi cách gộp lỗi
+  var style = function (cell, ca, pa, slow, one) {
+    if (fast) {
+      try {
+        cell.setAttributes(ca);
+        if (one) { cell.getChild(0).asParagraph().setAttributes(pa); return; } // ô kiểm chỉ một đoạn: bớt lệnh
+        var n = cell.getNumChildren();
+        for (var k = 0; k < n; k++) { var ch = cell.getChild(k); if (ch.getType() === DocumentApp.ElementType.PARAGRAPH) ch.asParagraph().setAttributes(pa); }
+        return;
+      } catch (e) { fast = false; console.warn('PDF_STEP grid.fast ' + (e && e.message ? e.message : e)); }
+    }
+    pdfTry_('grid.slow', slow);
+  };
   var hr = t.getRow(0);
-  pdfText_(hr, fs, PDF_C_.navy, true);
+  var sunSet = {};
+  (g.sun || []).forEach(function (c) { sunSet[c] = true; });
   for (var h = 0; h < g.nCols; h++) {
-    var hc = hr.getCell(h);
-    hc.setBackgroundColor(PDF_C_.head);
-    pdfCellPad_(hc, 2, 1);
-    if (h >= 3) { pdfCellAlign_(hc, 'CENTER'); pdfCellLine_(hc, 1); }
+    (function (hc, h) {
+      var col = sunSet[h] ? PDF_C_.bad : PDF_C_.navy;
+      style(hc, cellA(2, 1, PDF_C_.head), paraA(h >= 3 ? 'CENTER' : null, 1, fs, col, true), function () {
+        hc.setBackgroundColor(PDF_C_.head); pdfCellPad_(hc, 2, 1); pdfText_(hc, fs, col, true);
+        if (h >= 3) { pdfCellAlign_(hc, 'CENTER'); pdfCellLine_(hc, 1); }
+      });
+    })(hr.getCell(h), h);
   }
-  (g.sun || []).forEach(function (c) { pdfText_(hr.getCell(c), fs, PDF_C_.bad, true); });
   for (var r = 0; r < g.rows.length; r++) {
     if (!pdfTimeLeft_(pd)) break;
     var row = t.getRow(r + 1);
     var extra = r >= g.rows.length - 2;
     for (var c2 = 0; c2 < g.nCols; c2++) {
-      var cell = row.getCell(c2);
-      if (c2 >= 3) {
-        pdfCellPad_(cell, padV, 0);
-        pdfCellAlign_(cell, 'CENTER');
-        if (!many) pdfCellLine_(cell, 1); // ít cột: chữ ô kiểm to, giãn dòng 1 để hàng không cao thêm
-        cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
-      } else {
-        pdfCellPad_(cell, padV, 2);
-        pdfText_(cell, fs, c2 === 0 ? PDF_C_.muted : PDF_C_.ink);
-        pdfCellLine_(cell, 1); // ô hạng mục/tiêu chuẩn nhiều dòng: giãn dòng 1 để hàng thấp, phiếu vừa một trang
-      }
-      var col = g.colors[r][c2];
-      if (col) {
-        if (col.bg) cell.setBackgroundColor(col.bg);
-        pdfText_(cell, c2 >= 3 ? fsMark : fs, col.fg, true);
-      } else if (c2 >= 3) pdfText_(cell, fsMark, null, true);
-    }
-    if (extra) {
-      row.getCell(1).setBackgroundColor(PDF_C_.tile); pdfText_(row.getCell(1), fs, PDF_C_.navy, true);
-      for (var c3 = 3; c3 < g.nCols; c3++) pdfText_(row.getCell(c3), fs, null, false);
+      (function (cell, c2, col) {
+        var bg = col && col.bg ? col.bg : (extra && c2 === 1 ? PDF_C_.tile : null);
+        if (c2 >= 3) {
+          // Ô kiểm: chữ to đậm (đã đặt cho cả bảng); hai hàng cuối (Người kiểm, Trưởng BP) chữ thường cỡ hạng mục
+          var pa = paraA('CENTER', many ? null : 1, extra ? fs : null, col ? col.fg : null, extra ? !!col : null);
+          style(cell, cellA(padV, 0, bg), pa, function () {
+            pdfCellPad_(cell, padV, 0); pdfCellAlign_(cell, 'CENTER'); cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+            if (bg) cell.setBackgroundColor(bg);
+            pdfText_(cell, extra ? fs : fsMark, col ? col.fg : null, extra ? !!col : true);
+          }, true);
+        } else {
+          var fg = c2 === 0 ? PDF_C_.muted : (extra && c2 === 1 ? PDF_C_.navy : PDF_C_.ink);
+          var b = extra && c2 === 1;
+          style(cell, cellA(padV, 2, bg), paraA(null, 1, fs, fg, b), function () {
+            pdfCellPad_(cell, padV, 2); if (bg) cell.setBackgroundColor(bg); pdfText_(cell, fs, fg, b); pdfCellLine_(cell, 1);
+          });
+        }
+      })(row.getCell(c2), c2, g.colors[r][c2]);
     }
   }
   return t;
@@ -651,6 +685,7 @@ function reportPdfAction_(ctx) {
   // Gọn một trang (d1.16): bỏ chân trang (thông tin đã có ở đầu phiếu), lề trên/dưới 28 pt; số biểu, số phiếu, lập lúc ở ô phải hàng tiêu đề;
   // thiết bị, khu vực, tháng một dòng. Người lập đã có ở khối ký cuối phiếu.
   var pd = pdfStart_({ wide: true, logo: null });
+  pd.budgetMs = 30000; // phiếu một máy: đủ giờ định dạng hết bảng (app chờ tối đa 55 giây)
   pdfTry_('margins', function () { pd.body.setMarginTop(28).setMarginBottom(28); });
   var fmtL = function (l) { return l[0] + ': ' + l[1]; };
   pdfTitleLogo_(pd, logo, titleVi, titleZh, (formCodes.length ? [[lab_('rpt.form_code'), formCodes.join(', ')]] : []).concat([

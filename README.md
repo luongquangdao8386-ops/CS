@@ -18,6 +18,8 @@ Bản `1.0.0-d1.9` (05/12/2026, nhánh `claude/bold-curie-x31p6k`, phát hành T
 
 Bản `1.0.0-d1.10` (05/12/2026, nhánh `claude/sharp-carson-jbn8o0`, phát hành THẬT 05/12/2026 — máy chủ THẬT dán Code.gs theo Phần R, không cần migrate): **Điện nước Phiên 4** — báo cáo tháng điện nước (Báo cáo → thẻ Điện nước): mỗi loại một trang A4 có logo, mã biểu mẫu BM-CĐ-08-01, ô tóm tắt, biểu đồ theo ngày (cột rỗng = thiếu một phần), cân bằng tổng – nhánh (ngưỡng điện 3 % / nước 5 % trong Cấu hình), bảng theo ngày, chi tiết đồng hồ; lọc tháng / loại / khu vực / đồng hồ tổng; PDF (máy chủ) + Excel (trên máy) — xem Phần R.
 
+Bản `1.0.0-d1.17` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, chưa phát hành): sửa PDF báo cáo máy bị 2 trang (định dạng bảng nhanh hơn), cột ngày nghỉ xám hết xuống hàng cuối (HUONG_DAN Phần Y).
+
 Bản `1.0.0-d1.16` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, phát hành THẬT 07/12/2026 — gồm cả d1.15; dán Code.gs + Phiên bản mới, không migrate): PDF báo cáo máy **chữ bảng to hơn**, ô kiểm đậm, **bỏ dòng tên mẫu**, vẫn một trang (HUONG_DAN Phần X).
 
 Bản `1.0.0-d1.15` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, phát hành cùng d1.16): sửa *Lỗi máy chủ* khi tải PDF báo cáo máy (bước trang trí lỗi thì bỏ qua); *Lỗi máy chủ* hiện chi tiết (HUONG_DAN Phần W).

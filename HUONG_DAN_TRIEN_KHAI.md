@@ -544,6 +544,12 @@ Thay đổi (người dùng yêu cầu 07/12/2026), PDF báo cáo một máy:
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần Y — Bản 1.0.0-d1.17: Sửa phiếu bị 2 trang, cột ngày nghỉ xám hết xuống dưới
+
+Lỗi bản d1.16 (người dùng báo 07/12/2026): máy chủ chỉ kịp định dạng vài hàng đầu của bảng (quá 12 giây), các hàng sau giữ chữ to mặc định nên phiếu sang trang 2 và cột Chủ nhật không xám ở các hàng đó. Sửa: mỗi ô định dạng bằng 2 lệnh gộp thay vì khoảng 10 lệnh lẻ, cho thêm giờ (30 giây); hàng **Trưởng BP xác nhận** cũng tô xám ngày nghỉ.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.
