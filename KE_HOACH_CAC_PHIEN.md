@@ -17,7 +17,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 
 | Thứ tự | App | Câu mở phiên | Làm gì | Anh chuẩn bị |
 | --- | --- | --- | --- | --- |
-| 0 | Checksheet | *(không cần phiên mới)* | Cài bản **d1.11** (12 biểu KB, lịch ngày nghỉ, ký hiệu ✓✗△○●B) rồi phát hành | Làm theo mục "Bước 0" bên dưới |
+| 0 ✅ | Checksheet | *(không cần phiên mới)* | **Xong — phát hành 07/12/2026.** Cài bản **d1.11** (12 biểu KB, lịch ngày nghỉ, ký hiệu ✓✗△○●B) rồi phát hành | Làm theo mục "Bước 0" bên dưới |
 | 1 | Checksheet | `Checksheet – In hồ sơ tháng` | Khung in chung giống biểu giấy. Chọn tháng là ra **một tệp PDF cả tập**, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
 | 2 | Checksheet | `Checksheet – Chốt tháng` | In, ký xong thì **khóa tháng**: không ai sửa được dữ liệu tháng đó. Mở khóa phải có PIN Trưởng bộ phận, app ghi nhật ký | Không cần gì |
 | 3 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
@@ -44,8 +44,7 @@ Ghi chú:
 6. Nhắn **"phát hành Checksheet"**. Nhắn ở phiên này hoặc ở đầu phiên Checksheet tiếp theo đều được.
 
 ## Thông tin cho phiên sau (kỹ thuật)
-- **Checksheet:** bản d1.11 ở nhánh `claude/blissful-lamport-k9hel7` (commit f88783a), **chưa phát hành**.
-  - Nếu `main` chưa có d1.11 thì làm tiếp từ nhánh đó.
+- **Checksheet:** bản d1.11 **đã phát hành THẬT 07/12/2026** (`main` CS). Phiên sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
