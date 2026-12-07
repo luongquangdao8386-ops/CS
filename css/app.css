@@ -1284,6 +1284,10 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .pt-zh { font-size: 1rem; font-weight: 700; }
 .paper-sec { font-size: 0.9375rem; color: var(--navy); margin: 16px 0 6px; }
 .paper-tiles { margin: 8px 0; }
+.paper-sumline { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 4px 0 2px; color: var(--graphite); }
+.paper-sumline strong { color: var(--navy); }
+.paper-sumline strong.t-red-text { color: var(--red); }
+.paper-sumline strong.t-amber-text { color: var(--amber); }
 .paper-tile strong { font-size: 1.125rem; color: var(--navy); }
 .sign-line { height: 48px; border-bottom: 1px dashed #9AA5B1; margin: 0 20%; }
 .sign-name { margin-top: 10px; font-weight: 700; }

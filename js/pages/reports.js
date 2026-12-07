@@ -73,16 +73,14 @@ export async function renderReports(view, { shell, query }) {
     ${logo ? '' : `<p class="muted small">${bi('rp.no_logo')}${session.user && Number(session.user.role_level) >= 4 ? ` <a href="#/admin/report-logo">${bi('admin.report_logo')}</a>` : ''}</p>`}
     <div class="paper rp-paper">
       <div class="paper-head">${logo ? `<img class="paper-logo" src="${esc(logo.url)}" alt="">` : ''}
-        <div class="paper-title"><div class="pt-vi">${esc(biText('rpt.title').split(' · ')[0].toUpperCase())}</div><div class="pt-zh">${esc(biText('rpt.title').split(' · ')[1] || '')}</div></div>
+        <div class="paper-title"><div class="pt-vi">${esc(String(d.machine.name_vi || d.machine.name_zh || d.machine.machine_code).toUpperCase())}</div>${d.machine.name_vi && d.machine.name_zh ? `<div class="pt-zh">${esc(d.machine.name_zh)}</div>` : ''}</div>
         <div class="paper-meta-r small">${formCodes.length ? `${bi('rpt.form_code')}: <strong>${esc(formCodes.join(', '))}</strong><br>` : ''}${bi('rpt.month')}: <strong>${esc(ymLabel(f.ym))}</strong><br>${bi('rpt.generated_at')}: ${esc(fmtDateTime(new Date().toISOString()))}</div></div>
       <div class="paper-meta small"><span>${bi('rpt.machine')}: <strong>${esc(d.machine.machine_code)} · ${esc(nameText(d.machine))}</strong></span>
         <span>${bi('rpt.area')}: <strong>${esc(nameText(d.area) || '—')}</strong></span>${d.machine.model ? `<span>${bi('mac.model')}: ${esc(d.machine.model)}</span>` : ''}</div>
-      <div class="paper-tiles">
-        <div class="paper-tile"><span>${bi('rpt.tile_runs')}</span><strong>${tiles.done}/${tiles.due}</strong></div>
-        <div class="paper-tile"><span>${bi('rpt.tile_rate')}</span><strong>${tiles.rate} %</strong></div>
-        <div class="paper-tile"><span>${bi('rpt.tile_fail')}</span><strong class="t-red-text">${tiles.fail}</strong></div>
-        <div class="paper-tile"><span>${bi('rpt.tile_warn')}</span><strong class="t-amber-text">${tiles.warn}</strong></div>
-      </div>
+      <div class="paper-sumline small"><span>${bi('rpt.tile_runs')}: <strong>${tiles.done}/${tiles.due}</strong></span>
+        <span>${bi('rpt.tile_rate')}: <strong>${tiles.rate} %</strong></span>
+        <span>${bi('rpt.tile_fail')}: <strong class="${tiles.fail ? 't-red-text' : ''}">${tiles.fail}</strong></span>
+        <span>${bi('rpt.tile_warn')}: <strong class="${tiles.warn ? 't-amber-text' : ''}">${tiles.warn}</strong></span></div>
       ${model.map((g) => `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted">${bi('month.no_data')}</p>`}
       <p class="muted small">${bi('rpt.legend')}</p>
       <h3 class="paper-sec">${bi('rpt.abnormals')}</h3>
@@ -146,7 +144,7 @@ async function buildExcel(d, model, logo, um) {
     return out;
   };
   const top = logo ? 4 : 0; // chừa chỗ cho logo
-  const title = biText('rpt.title').toUpperCase();
+  const title = String(d.machine.name_vi || d.machine.name_zh || d.machine.machine_code).toUpperCase() + (d.machine.name_vi && d.machine.name_zh ? ' · ' + d.machine.name_zh : '');
   model.forEach((g) => {
     const aoa = [];
     for (let i = 0; i < top; i++) aoa.push([]);

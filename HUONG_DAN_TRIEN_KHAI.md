@@ -505,6 +505,15 @@ Dựng từ 12 biểu Excel năm 2027 (phần **kiểm tra hằng ngày** của 
 Quên bước 3: tạo bộ biểu báo *Máy chủ chưa chạy migrateSchema 1.3.0*, ô "Nghỉ theo lịch" báo *Máy chủ chưa chạy migrateSchema*; mẫu và
 lượt kiểm khác vẫn chạy — chạy bước 3 là xong (chạy lại nhiều lần không sao).
 
+## Phần T — Bản 1.0.0-d1.12: Phiếu báo cáo máy gọn một trang
+
+Thay đổi (người dùng yêu cầu 07/12/2026): PDF/xem trước/Excel báo cáo một máy (Báo cáo › Thiết bị)
+- **Tiêu đề = tên thiết bị** (dòng Việt in hoa, dòng Trung dưới), không còn chữ "Phiếu kiểm tra thiết bị".
+- 4 ô tóm tắt to → **một dòng**: Lượt kiểm · Hoàn thành · Không đạt (đỏ khi > 0) · Cần chú ý.
+- Gọn để vừa **một trang A4 ngang**: chữ tiêu đề/thông tin nhỏ hơn, bỏ dòng "Người lập" ở đầu (đã có ở khối ký), cột hạng mục rộng hơn và giãn dòng 1, không có bất thường thì chỉ một dòng chữ, khối ký thấp hơn. Mẫu theo ca in cả 3 ca thì vẫn nhiều trang — chọn một ca ở ô Mẫu nếu muốn một trang.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

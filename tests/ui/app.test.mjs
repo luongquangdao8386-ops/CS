@@ -270,10 +270,16 @@ test('Mẫu checksheet: tạo mẫu mới từ thư viện, gán cho máy; máy 
     assert.ok(env.rows('Assignments').some((a) => a.template_id === tpl.template_id && a.active));
     await go(page, '#/today');
     await page.waitForFunction(() => document.querySelectorAll('.due-item').length === 6, null, { timeout: 10000 });
-    // Báo cáo: xem trước có tiêu đề phiếu, PDF qua máy chủ
+    // Báo cáo: tiêu đề phiếu = tên thiết bị đang chọn, tóm tắt một dòng; PDF qua máy chủ
     await go(page, '#/reports');
     await page.waitForSelector('.rp-paper');
-    assert.ok((await page.textContent('.rp-paper')).includes('PHIẾU KIỂM TRA THIẾT BỊ'));
+    const rpMac = env.rows('Machines').find((m) => m.machine_id === (page.url().match(/[?&]m=([^&]+)/) || [])[1]) || null;
+    const rpTitle = (await page.textContent('.rp-paper .pt-vi')).trim();
+    assert.ok(!(await page.textContent('.rp-paper')).includes('PHIẾU KIỂM TRA THIẾT BỊ'));
+    assert.ok(env.rows('Machines').some((m) => String(m.name_vi).toUpperCase() === rpTitle), rpTitle);
+    if (rpMac) assert.equal(rpTitle, String(rpMac.name_vi).toUpperCase());
+    assert.equal(await page.locator('.rp-paper .paper-tile').count(), 0);
+    assert.equal(await page.locator('.rp-paper .paper-sumline > span').count(), 4);
     await page.click('#rp-pdf');
     await page.waitForSelector('#of-open', { timeout: 15000 });
     assert.ok(app.calls.includes('report.pdf'));

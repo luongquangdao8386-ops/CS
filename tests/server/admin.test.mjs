@@ -92,7 +92,8 @@ test('logo báo cáo + PDF bảng tháng của máy (logo đầu trang, bảng c
   assert.ok(r.data.content_b64.length > 10);
   const doc = [...env.drive._docs.values()].pop();
   const text = doc.text();
-  assert.match(text, /PHIẾU KIỂM TRA THIẾT BỊ/);
+  assert.doesNotMatch(text, /PHIẾU KIỂM TRA THIẾT BỊ/);
+  assert.ok(text.includes(String(macs.find((m) => m.machine_id === a.machine_id).name_vi).toUpperCase()), 'tiêu đề = tên thiết bị');
   assert.match(text, /5,4/);
   assert.match(text, /Ký, ghi rõ họ tên/);
   assert.ok(doc.header, 'có đầu trang logo');

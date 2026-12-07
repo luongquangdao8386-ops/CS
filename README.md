@@ -18,6 +18,8 @@ Bản `1.0.0-d1.9` (05/12/2026, nhánh `claude/bold-curie-x31p6k`, phát hành T
 
 Bản `1.0.0-d1.10` (05/12/2026, nhánh `claude/sharp-carson-jbn8o0`, phát hành THẬT 05/12/2026 — máy chủ THẬT dán Code.gs theo Phần R, không cần migrate): **Điện nước Phiên 4** — báo cáo tháng điện nước (Báo cáo → thẻ Điện nước): mỗi loại một trang A4 có logo, mã biểu mẫu BM-CĐ-08-01, ô tóm tắt, biểu đồ theo ngày (cột rỗng = thiếu một phần), cân bằng tổng – nhánh (ngưỡng điện 3 % / nước 5 % trong Cấu hình), bảng theo ngày, chi tiết đồng hồ; lọc tháng / loại / khu vực / đồng hồ tổng; PDF (máy chủ) + Excel (trên máy) — xem Phần R.
 
+Bản `1.0.0-d1.12` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, chưa phát hành): phiếu báo cáo một máy **gọn một trang** — tiêu đề là tên thiết bị, ô tóm tắt thành một dòng (HUONG_DAN Phần T).
+
 Bản `1.0.0-d1.11` (05/12/2026, nhánh `claude/blissful-lamport-k9hel7`, phát hành THẬT 07/12/2026 — máy chủ THẬT dán Code.gs + chạy `migrateSchema` (schema 1.3.0) theo Phần S): **Biểu kiểm tra & bảo dưỡng – Phiên 1** — **lịch ngày nghỉ** công ty (Quản trị › Lịch ngày nghỉ: nghỉ tuần, Lễ, Tết; mẫu theo ca/ngày bật *Nghỉ theo lịch công ty* thì ngày nghỉ không tính bỏ sót, ô xám trên bảng tháng/PDF); **ký hiệu như biểu giấy** ✓ ✗ △ ○ ● B, nút *Tất cả ✓* và *Máy dừng (B)*; **bộ 12 biểu kiểm tra & bảo dưỡng KB-01…12** (nút *Tạo bộ biểu kiểm tra & bảo dưỡng*; một biểu như biểu giấy — gán từng máy hoặc một thiết bị cho cả hệ thống). Kế hoạch các phiên tiếp theo: `KE_HOACH_CAC_PHIEN.md`.
 
 ## App làm gì
