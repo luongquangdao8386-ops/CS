@@ -127,3 +127,23 @@ test('system.status: kết nối M&E, trigger, thiết bị', () => {
   assert.equal(r.data.checks.find((x) => x.key === 'me_link').status, 'OK');
   assert.equal(r.data.me_link.linked, true);
 });
+
+test('PDF báo cáo máy tự giãn cỡ bảng: biểu ít hạng mục chữ to hơn, biểu dài cỡ nhỏ, nhiều bảng không giãn; ước lượng không vượt phần dành cho bảng', () => {
+  const env = freshServer();
+  const g = env.g;
+  const budget = 595 - 56 - 268 - 24;
+  const rowsOf = (key) => g.FORM_TEMPLATES_.find((t) => t.key === key).items
+    .map((it, i) => [String(i + 1), it.name_vi + '\n' + it.name_zh, it.std_text_vi || '']).concat([['', '', ''], ['', '', '']]);
+  const kb01 = g.pdfGridScale_({ rows: rowsOf('KB-01') }, true, 221, budget); // máy nén khí 10 mục
+  const kb05 = g.pdfGridScale_({ rows: rowsOf('KB-05') }, true, 221, budget); // chiller 13 mục
+  assert.ok(kb01.fs > kb05.fs && kb01.mark > kb05.mark, JSON.stringify([kb01, kb05]));
+  assert.equal(kb05.fs, 7);
+  assert.ok(kb01.minH > 0 && kb01.wItem + kb01.wStd === 221);
+  assert.equal(kb01.markLong, 8, 'số đo dài trong cột ngày giữ 8 pt');
+  const multi = g.pdfGridScale_({ rows: rowsOf('KB-01') }, true, 221, 0);
+  assert.deepEqual([multi.fs, multi.minH], [7, 0]);
+  // Ký tự Hán tính rộng gấp đôi
+  assert.equal(g.pdfEstLines_('一二三四五六七八九十', 60, 10), 2);
+  assert.equal(g.pdfEstLines_('abcdefghij', 60, 10), 1);
+  assert.equal(g.pdfEstLines_('a\nb', 50, 10), 2);
+});

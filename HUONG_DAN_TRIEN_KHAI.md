@@ -550,6 +550,17 @@ Lỗi bản d1.16 (người dùng báo 07/12/2026): máy chủ chỉ kịp đị
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần Z — Bản 1.0.0-d1.18: Bảng tự giãn theo số hạng mục
+
+Người dùng chọn 07/12/2026 ("cách 1"): mọi biểu giữ cùng khung (31 cột ngày, logo, tiêu đề, khối ký như nhau), nhưng **cỡ chữ và chiều cao hàng tự chọn theo biểu**: máy chủ ước lượng chiều cao từng hàng theo độ dài tên hạng mục/tiêu chuẩn, chọn cỡ to nhất còn vừa một trang, chia phần trống còn lại thành hàng cao đều nhau, và chia độ rộng cột Hạng mục/Tiêu chuẩn cho ít xuống dòng nhất.
+- Biểu ít hạng mục (máy nén khí 10, bình tích khí 8, máy phát 8…): chữ hạng mục 8 pt, ký hiệu ô kiểm 10 pt, hàng cao hơn.
+- Biểu dài (chiller 13, tháp giải nhiệt 12): giữ cỡ nhỏ (7/8 pt) để vừa một trang.
+- Số đo dài (vd 0,72) trong cột ngày luôn 8 pt để không xuống dòng (cột ngày chỉ ~6 mm).
+- Phiếu nhiều bảng (mẫu theo ca in cả 3 ca): cỡ nhỏ, không giãn.
+Đã thử bằng mô phỏng trang với cả 12 biểu KB: đều một trang.
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

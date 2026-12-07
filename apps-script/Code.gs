@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.17
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.18
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.17';
+var SERVER_VERSION = '1.0.0-d1.18';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.3.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -6103,18 +6103,70 @@ function monthGrid_(md, tpl, shift, people) {
 }
 
 /** Bảng lưới tháng trong PDF: cột hẹp đều cho các kỳ, ô màu theo kết quả */
-function pdfGrid_(pd, g) {
+/** Số dòng ước lượng của một ô chữ: ký tự Hán rộng 1 em, ký tự khác ~0,5 em (Arial), nới 2 % vì xuống dòng theo từ */
+function pdfEstLines_(text, widthPt, size) {
+  return String(text || '').split('\n').reduce(function (n, seg) {
+    var w = 0;
+    for (var i = 0; i < seg.length; i++) w += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(seg[i]) ? size : size * 0.5;
+    return n + Math.max(1, Math.ceil(w * 1.02 / Math.max(1, widthPt)));
+  }, 0);
+}
+
+/**
+ * Cỡ bảng tự giãn (d1.18, người dùng chọn 07/12/2026): khung giống nhau (cùng cột), biểu ít hạng mục / tên ngắn thì chữ to hơn,
+ * hàng cao hơn cho kín trang; biểu dài giữ cỡ nhỏ để vừa một trang. Ước lượng chiều cao từng hàng theo độ dài chữ (pdfEstLines_),
+ * chọn mức to nhất còn vừa phần dành cho các hàng hạng mục (budget), rồi chia phần thừa thành chiều cao tối thiểu đều nhau (minH).
+ * fs = chữ hạng mục/tiêu chuẩn, mark = ký hiệu ô kiểm (✓ ✗ △ …), markLong = số đo ≥ 4 ký tự (cột ngày ~17 pt: số > 8 pt xuống dòng),
+ * padV = đệm trên/dưới. Phiếu nhiều bảng (mẫu theo ca in cả 3 ca) hoặc không có budget: mức nhỏ nhất, không giãn.
+ */
+function pdfGridScale_(g, many, rest, budget) {
+  var levels = many
+    ? [{ fs: 9, mark: 11, markLong: 8, padV: 2 }, { fs: 8, mark: 10, markLong: 8, padV: 2 }, { fs: 8, mark: 9, markLong: 8, padV: 1 }, { fs: 7, mark: 8, markLong: 8, padV: 1 }]
+    : [{ fs: 10, mark: 12, markLong: 12, padV: 3 }, { fs: 9, mark: 11, markLong: 11, padV: 2 }, { fs: 8, mark: 10, markLong: 10, padV: 1 }];
+  var items = g.rows.slice(0, g.rows.length - 2);
+  var smallest = levels[levels.length - 1];
+  var w62 = Math.round(rest * 0.62);
+  if (!budget || !items.length) return { fs: smallest.fs, mark: smallest.mark, markLong: smallest.markLong, padV: smallest.padV, minH: 0, wItem: w62, wStd: rest - w62 };
+  for (var k = 0; k < levels.length; k++) {
+    var L = levels[k];
+    var lh = L.fs * 1.15, markH = L.mark * 1.15 * (many ? 1.15 : 1);
+    // Chia độ rộng Hạng mục / Tiêu chuẩn sao cho tổng chiều cao ước lượng nhỏ nhất (ít xuống dòng nhất)
+    var best = null;
+    [0.5, 0.55, 0.6, 0.65, 0.7, 0.75].forEach(function (ratio) {
+      var wI = Math.round(rest * ratio), wS = rest - wI;
+      var hh = items.map(function (row) {
+        var lines = Math.max(pdfEstLines_(row[1], wI - 4, L.fs), pdfEstLines_(row[2], wS - 4, L.fs));
+        return Math.max(lines * lh, markH) + 2 * L.padV + 1;
+      });
+      var tot = hh.reduce(function (a, x) { return a + x; }, 0);
+      if (!best || tot < best.tot - 0.01) best = { tot: tot, hs: hh, wItem: wI, wStd: wS };
+    });
+    var hs = best.hs;
+    var b = budget - (L.fs - smallest.fs) * 6; // hàng tiêu đề + 2 hàng cuối cao thêm theo cỡ chữ
+    var sum = hs.reduce(function (a, x) { return a + x; }, 0);
+    if (sum > b && k < levels.length - 1) continue;
+    // Chiều cao tối thiểu lớn nhất mà tổng vẫn ≤ b (hàng nhiều dòng vẫn cao hơn)
+    var minH = 0;
+    for (var m = 60; m > 0; m--) {
+      if (hs.reduce(function (a, x) { return a + Math.max(x, m); }, 0) <= b) { minH = m; break; }
+    }
+    return { fs: L.fs, mark: L.mark, markLong: L.markLong, padV: L.padV, minH: Math.max(0, minH - 1), wItem: best.wItem, wStd: best.wStd };
+  }
+}
+
+function pdfGrid_(pd, g, budget) {
   var t = pd.body.appendTable([g.head].concat(g.rows));
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
   var nPer = g.nCols - 3, many = nPer > 20;
   // Cột kỳ: theo ngày thì chia đều phần còn lại; theo tuần/tháng (ít cột) thì cột kỳ ≤ 64 pt, phần thừa cho hạng mục/tiêu chuẩn (ít xuống dòng)
   var wNo = 14, avail = pd.width - wNo;
   var wPer = many ? Math.max(14, Math.floor((avail - 218) / nPer)) : Math.min(64, Math.floor((avail - 240) / Math.max(1, nPer)));
-  var rest = avail - wPer * nPer, wItem = Math.round(rest * 0.62), wStd = rest - wItem;
-  t.setColumnWidth(0, wNo).setColumnWidth(1, wItem).setColumnWidth(2, wStd);
+  var rest = avail - wPer * nPer;
+  // Cỡ chữ, đệm, chiều cao hàng, chia cột Hạng mục/Tiêu chuẩn theo nội dung (pdfGridScale_); ô kiểm chữ đậm, căn giữa cả dọc
+  var sc = pdfGridScale_(g, many, rest, budget);
+  t.setColumnWidth(0, wNo).setColumnWidth(1, sc.wItem).setColumnWidth(2, sc.wStd);
   for (var c = 3; c < g.nCols; c++) t.setColumnWidth(c, wPer);
-  // Chữ to hơn (d1.16): hạng mục 7/8 pt, ô kiểm 8/10 pt đậm, căn giữa cả dọc
-  var fs = many ? 7 : 8, fsMark = many ? 8 : 10, padV = many || g.rows.length > 14 ? 1 : 2;
+  var fs = sc.fs, fsMark = sc.mark, padV = sc.padV;
   pdfText_(t, fsMark, PDF_C_.ink, true);
   // d1.17: mỗi ô định dạng bằng một lệnh setAttributes (ô) + một lệnh (đoạn) thay vì ~10 lệnh lẻ — bản d1.16 hết 12 giây giữa chừng,
   // các hàng sau giữ cỡ chữ mặc định và đẩy phiếu sang trang 2. Google không nhận cách gộp thì quay về lệnh lẻ.
@@ -6164,16 +6216,19 @@ function pdfGrid_(pd, g) {
     if (!pdfTimeLeft_(pd)) break;
     var row = t.getRow(r + 1);
     var extra = r >= g.rows.length - 2;
+    if (sc.minH && !extra) pdfTry_('grid.minh', function () { row.setMinimumHeight(sc.minH); });
     for (var c2 = 0; c2 < g.nCols; c2++) {
-      (function (cell, c2, col) {
+      (function (cell, c2, col, txt) {
         var bg = col && col.bg ? col.bg : (extra && c2 === 1 ? PDF_C_.tile : null);
         if (c2 >= 3) {
           // Ô kiểm: chữ to đậm (đã đặt cho cả bảng); hai hàng cuối (Người kiểm, Trưởng BP) chữ thường cỡ hạng mục
-          var pa = paraA('CENTER', many ? null : 1, extra ? fs : null, col ? col.fg : null, extra ? !!col : null);
+          // Số đo dài (≥ 4 ký tự, vd 0,72) dùng cỡ markLong để không xuống dòng trong cột hẹp
+          var size = extra ? fs : (txt.length >= 4 && sc.markLong < fsMark ? sc.markLong : null);
+          var pa = paraA('CENTER', many ? null : 1, size, col ? col.fg : null, extra ? !!col : null);
           style(cell, cellA(padV, 0, bg), pa, function () {
             pdfCellPad_(cell, padV, 0); pdfCellAlign_(cell, 'CENTER'); cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
             if (bg) cell.setBackgroundColor(bg);
-            pdfText_(cell, extra ? fs : fsMark, col ? col.fg : null, extra ? !!col : true);
+            pdfText_(cell, size || fsMark, col ? col.fg : null, extra ? !!col : true);
           }, true);
         } else {
           var fg = c2 === 0 ? PDF_C_.muted : (extra && c2 === 1 ? PDF_C_.navy : PDF_C_.ink);
@@ -6182,7 +6237,7 @@ function pdfGrid_(pd, g) {
             pdfCellPad_(cell, padV, 2); if (bg) cell.setBackgroundColor(bg); pdfText_(cell, fs, fg, b); pdfCellLine_(cell, 1);
           });
         }
-      })(row.getCell(c2), c2, g.colors[r][c2]);
+      })(row.getCell(c2), c2, g.colors[r][c2], String(g.rows[r][c2] || ''));
     }
   }
   return t;
@@ -6263,7 +6318,8 @@ function reportPdfAction_(ctx) {
         { label: lab_('rpt.tile_fail'), value: String(g.counts.fail), color: g.counts.fail ? PDF_C_.bad : null },
         { label: lab_('rpt.tile_warn'), value: String(g.counts.warn), color: g.counts.warn ? '#7A4D00' : null }
       ]);
-      pdfGrid_(pd, g);
+      // Một bảng: phần dành cho các hàng hạng mục = trang (595 − lề 2 × 28) − phần còn lại của phiếu (~268 pt, đo bằng mô phỏng) − dự phòng 24
+      pdfGrid_(pd, g, nGrids > 1 ? 0 : 595 - 56 - 268 - 24);
     });
   });
   pdfText_(pdfNote_(pd, lab_('rpt.legend') + (people.list.length ? ' · ' + lab_('rpt.checkers') + ': ' + people.list.map(function (id, i) { return (shortNm(id) || String(i + 1)) + ' = ' + nm(id); }).join(', ') : '')), 7);
