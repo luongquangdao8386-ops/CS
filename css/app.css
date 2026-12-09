@@ -124,7 +124,8 @@ label { display: block; font-size: 0.875rem; color: var(--graphite); margin: 14p
 .login-screen { min-height: 100vh; display: flex; flex-direction: column; background: #fff; }
 .login-hero {
   position: relative; height: 40vh; min-height: 230px; max-height: 360px;
-  background: url("../assets/bg/factory.jpg") center 40% / cover no-repeat;
+  /* --bg-login: ảnh Quản trị tải lên (js/bg.js), không có thì ảnh mặc định */
+  background: var(--bg-login, url("../assets/bg/factory.jpg")) center 40% / cover no-repeat;
   padding: calc(var(--safe-top) + 16px) 18px 0;
 }
 .login-hero::after {
@@ -347,7 +348,7 @@ main { padding: 10px 12px 24px; max-width: 1100px; margin: 0 auto; }
 /* Ảnh nền cao theo bề ngang (gần trọn ảnh 16:9 trên iPhone), thẻ bên dưới chỉ chồng lên mép ảnh, lớp mờ chỉ ở 12% cuối */
 .home-hero {
   position: relative; min-height: max(220px, calc(var(--safe-top) + 58vw)); padding: calc(var(--safe-top) + 14px) 16px 32px;
-  background: url("../assets/bg/home.jpg") center 45% / cover no-repeat;
+  background: var(--bg-home, url("../assets/bg/home.jpg")) center 45% / cover no-repeat;
 }
 .home-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(246,248,250,0) 88%, rgba(246,248,250,0.6) 96%, var(--bg) 100%); }
@@ -1059,7 +1060,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .nav-badge.inline { position: static; display: inline-block; margin-right: 6px; }
 
 /* ---- Hôm nay ---- */
-.cs-hero { position: relative; min-height: max(200px, calc(var(--safe-top) + 50vw)); padding: calc(var(--safe-top) + 14px) 16px 34px; background: url("../assets/bg/home.jpg") center 45% / cover no-repeat; }
+.cs-hero { position: relative; min-height: max(200px, calc(var(--safe-top) + 50vw)); padding: calc(var(--safe-top) + 14px) 16px 34px; background: var(--bg-home, url("../assets/bg/home.jpg")) center 45% / cover no-repeat; }
 .cs-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(246,248,250,0) 80%, rgba(246,248,250,0.7) 94%, var(--bg) 100%); }
 .cs-hero-brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; }
 .cs-hero-brand img { filter: drop-shadow(0 1px 3px rgba(0,0,0,0.18)); border-radius: 10px; }
@@ -1498,3 +1499,9 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .ds-lock-hist { margin: 6px 0; padding-left: 20px; }
 .ds-lock-hist li { margin: 4px 0; }
 #ds-lock .kv { margin: 4px 0 8px; }
+
+/* Quản trị → Ảnh nền (d1.23) */
+.bg-prev { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; border: 1px solid var(--line); background: #e9eef4 center / cover no-repeat; overflow: hidden; }
+.bg-prev .brand { position: absolute; left: 10px; top: 10px; transform: scale(0.8); transform-origin: left top; }
+.bg-prev .bg-tag { position: absolute; right: 8px; bottom: 8px; }
+.bg-slot + .bg-slot { margin-top: 16px; }

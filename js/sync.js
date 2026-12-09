@@ -1,5 +1,6 @@
 // Đồng bộ: bootstrap, changes, hàng chờ offline (lấy từ M&E)
 import { api, session, idb, ls, uuid, isoNowVN, todayVN, applyEnvTitle } from './core.js';
+import { syncBg } from './bg.js';
 
 const STOP_CODES = new Set(['AUTH_REQUIRED', 'SESSION_EXPIRED', 'DATASET_RESET', 'SYSTEM_MAINTENANCE', 'MUST_CHANGE_PIN', 'CLIENT_UPDATE_REQUIRED', 'QUOTA_EXCEEDED']);
 /** Không biết thao tác đã ghi hay chưa */
@@ -39,6 +40,7 @@ export async function bootstrap({ onPage, page1 = null } = {}) {
   await setMeta('cursor', cursor);
   await setMeta('epoch', session.epoch);
   await setMeta('last_sync', isoNowVN());
+  syncBg(first.bg);
   return { ok: true, data: first };
 }
 
@@ -102,6 +104,7 @@ export async function pullChanges({ first = null, onPage } = {}) {
     // Quản trị đổi cấu hình (giờ ca…) hoặc xóa hẳn mẫu: tải lại toàn bộ (mẫu, gán máy, lượt kiểm đã xóa không còn trên máy)
     if (boot && r.data.settings_rev !== undefined && Number(r.data.settings_rev) !== Number(boot.settings_rev || 0)) return reload();
     if (r.data.users) await setMeta('users', r.data.users);
+    if (guard === 0) syncBg(r.data.bg);
     const byType = {};
     for (const ch of r.data.changes) (byType[ch.entity_type] = byType[ch.entity_type] || []).push(ch);
     for (const [type, chs] of Object.entries(byType)) {

@@ -188,6 +188,7 @@ function syncBootstrap_(ctx) {
     out.me_link = { linked: meLinked_(), last_sync_at: stateGet_(st, 'me_last_sync_at', ''), last_sync_status: stateGet_(st, 'me_last_sync_status', '') };
     out.users = userDirList_();
     out.settings_rev = Number(stateGet_(st, 'settings_rev', 0));
+    out.bg = uiBgRevs_(st);
   }
   return out;
 }
@@ -248,6 +249,7 @@ function syncChanges_(ctx) {
   };
   if (Number(stateGet_(st, 'table_rev.Users', 0)) > cursor) out.users = userDirList_();
   out.settings_rev = Number(stateGet_(st, 'settings_rev', 0));
+  out.bg = uiBgRevs_(st);
   return out;
 }
 

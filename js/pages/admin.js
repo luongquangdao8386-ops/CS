@@ -6,6 +6,7 @@ import { isWide } from '../shell.js';
 import { roleLevel, isOwner, recs, boot } from '../data.js';
 import { textInput, selectInput, dateInput, wireForm, readField, showErrors, writeWithPin, writeFail, busy } from '../form.js';
 import { rememberReportLogo } from '../report-logo.js';
+import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
 import { shiftsFrom, shiftsOk } from '../judge.js';
 import { afterCommit } from '../app.js';
 
@@ -590,6 +591,84 @@ export async function renderReportLogo(view, { shell }) {
     if (res.ok) { await rememberReportLogo(null); toast(bi('logo.removed'), 'ok'); again(); return; }
     writeFail(res);
   });
+}
+
+/* ====================== Ảnh nền trang đăng nhập / trang chủ (d1.23) ====================== */
+
+const BG_MAX_EDGE = 1920;
+const BG_MAX_BYTES = 1500000;
+
+/** Ảnh người dùng chọn → JPEG cạnh dài ≤ 1920 px, ≤ 1,5 MB (giảm chất lượng dần nếu còn lớn) */
+async function shrinkBg(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = url; });
+    const w0 = img.naturalWidth, h0 = img.naturalHeight;
+    if (!w0 || !h0) throw new Error('size');
+    const k = Math.min(1, BG_MAX_EDGE / Math.max(w0, h0));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w0 * k)); cv.height = Math.max(1, Math.round(h0 * k));
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    let blob = null;
+    for (const q of [0.85, 0.75, 0.65, 0.55]) {
+      blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', q));
+      if (blob && blob.size <= BG_MAX_BYTES) break;
+    }
+    if (!blob || blob.size > BG_MAX_BYTES) throw new Error('big');
+    return { b64: await blobB64(blob), mime: 'image/jpeg', w: cv.width, h: cv.height };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const bgPrevHtml = (slot, url, custom) => `<div class="bg-prev" style="background-image:url('${esc(url)}')" data-prev="${slot}">
+  <div class="brand"><img class="brand-logo" src="assets/brand/cs-tile.svg" alt="" width="48" height="48"><div class="brand-text"><div class="brand-name">Checksheet</div><div class="brand-sub">${bi('brand.sub')}</div></div></div>
+  ${custom === null ? '' : `<span class="badge bg-tag ${custom ? 't-navy' : 't-grey'}">${bi(custom ? 'bg.custom' : 'bg.default')}</span>`}</div>`;
+
+export async function renderBackground(view, { shell }) {
+  shell.setScreen({ title: 'admin.bg', back: '/account' });
+  if (offline(view)) return;
+  view.innerHTML = spinner;
+  // Hỏi phiên bản ảnh trên máy chủ trước (máy khác vừa đổi ảnh thì máy này thấy ngay)
+  const ps = await api('system.getPublicState', {});
+  if (ps.ok && ps.data) await syncBg(ps.data.bg);
+  const cur = {};
+  for (const s of BG_SLOTS) cur[s] = await bgOf(s);
+  view.innerHTML = `<section class="card"><h2>${bi('admin.bg')}</h2><p class="muted small">${bi('bg.where')}</p>
+    ${BG_SLOTS.map((s) => `<div class="bg-slot"><p class="lbl">${bi('bg.' + s)}</p>${bgPrevHtml(s, cur[s].url, cur[s].custom)}
+      <div class="row"><label class="btn file${cur[s].custom ? '' : ' primary'}">${ICON.upload}<span>${bi('bg.pick')}</span><input type="file" data-slot="${s}" accept="image/jpeg,image/png" hidden></label>
+        ${cur[s].custom ? `<button type="button" class="btn" data-reset="${s}">${bi('bg.reset')}</button>` : ''}</div></div>`).join('')}
+    <p class="muted small">${bi('bg.hint')}</p></section>`;
+  const again = () => renderBackground(view, { shell });
+  $$('input[type=file][data-slot]', view).forEach((inp) => inp.addEventListener('change', async (e) => {
+    const slot = inp.dataset.slot;
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.type !== 'image/png' && f.type !== 'image/jpeg') { toast(bi('logo.bad_type'), 'err'); return; }
+    let out;
+    try { out = await shrinkBg(f); } catch (err) { toast(bi('bg.bad'), 'err'); return; }
+    const url = `data:${out.mime};base64,${out.b64}`;
+    const yes = await dialog({
+      title: bi('bg.' + slot), wide: true,
+      body: `${bgPrevHtml(slot, url, null)}<p class="muted small">${bi('bg.preview_note')}</p>${out.w < 1000 ? `<p class="banner warn">${bi('bg.small')}</p>` : ''}`,
+      actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('btn.save'), kind: 'primary', value: true }]
+    });
+    if (!yes) return;
+    const res = await writeWithPin('settings.bg.set', { slot, content_b64: out.b64, mime_type: out.mime });
+    if (res.ok) { await rememberBg(slot, { rev: res.data.rev, mime: out.mime, b64: out.b64 }); toast(bi('bg.saved'), 'ok'); again(); return; }
+    writeFail(res);
+  }));
+  $$('[data-reset]', view).forEach((b) => b.addEventListener('click', async () => {
+    const slot = b.dataset.reset;
+    const yes = await dialog({ title: bi('bg.reset'), body: `<p>${bi('bg.reset_q', { S: biText('bg.' + slot) })}</p>`,
+      actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('bg.reset'), kind: 'primary', value: true }] });
+    if (!yes) return;
+    const res = await writeWithPin('settings.bg.set', { slot, remove: true });
+    if (res.ok) { await rememberBg(slot, null); toast(bi('bg.reset_done'), 'ok'); again(); return; }
+    writeFail(res);
+  }));
 }
 
 /* ====================== Dữ liệu mẫu (chỉ máy chủ THỬ, owner) ====================== */

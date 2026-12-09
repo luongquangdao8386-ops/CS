@@ -312,7 +312,10 @@ function sysStateCached_() {
     last_reset_at: st.last_reset_at || '',
     last_restore_at: st.last_restore_at || '',
     restored_backup_at: st.restored_backup_at || '',
-    schema_version: st.schema_version || ''
+    schema_version: st.schema_version || '',
+    // Ảnh nền (d1.23, 39_ui_bg): màn đăng nhập hỏi phiên bản ảnh mỗi lần mở
+    'ui_bg.login': st['ui_bg.login'] || '',
+    'ui_bg.home': st['ui_bg.home'] || ''
   };
   cache_().put('sys:state', JSON.stringify(small), 60);
   return small;

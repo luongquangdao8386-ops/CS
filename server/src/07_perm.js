@@ -76,6 +76,9 @@ var ACTION_TABLE_ = [
   'dossier.get|3|net|R',
   'report.logo.get|1|net|R',
   'report.logo.set|4|pin|W',
+  // Ảnh nền trang đăng nhập / trang chủ (d1.23): lấy công khai (màn đăng nhập chưa có phiên), Quản trị đổi có PIN
+  'settings.bg.get|0|public|R',
+  'settings.bg.set|4|pin|W',
   // Người dùng, quản trị
   'user.pickList|3|net|R',
   'user.view|4|net|R',

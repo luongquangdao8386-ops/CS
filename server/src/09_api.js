@@ -58,6 +58,8 @@ var HANDLERS_ = {
   'dossier.get': function (ctx) { return dossierGet_(ctx); },
   'report.logo.get': function (ctx) { return reportLogoGet_(ctx); },
   'report.logo.set': function (ctx) { return reportLogoSet_(ctx); },
+  'settings.bg.get': function (req) { return uiBgGet_(req); },
+  'settings.bg.set': function (ctx) { return uiBgSet_(ctx); },
   'user.pickList': function (ctx) { return userPickList_(ctx); },
   'user.view': function (ctx) { return userView_(ctx); },
   'user.create': function (ctx) { return userCreate_(ctx); },
@@ -77,10 +79,10 @@ var HANDLERS_ = {
 };
 
 /** Action không cần phiên */
-var PUBLIC_ACTIONS_ = { 'auth.login': 1, 'system.getPublicState': 1, 'system.health': 1 };
+var PUBLIC_ACTIONS_ = { 'auth.login': 1, 'system.getPublicState': 1, 'system.health': 1, 'settings.bg.get': 1 };
 
 /** Action được chạy khi bảo trì */
-var MAINTENANCE_ALLOW_ = { 'system.health': 1, 'system.getPublicState': 1, 'auth.logout': 1 };
+var MAINTENANCE_ALLOW_ = { 'system.health': 1, 'system.getPublicState': 1, 'auth.logout': 1, 'settings.bg.get': 1 };
 
 function doPost(e) {
   var t0 = Date.now();
@@ -121,8 +123,14 @@ function publicState_(req) {
   return {
     app_id: APP_ID, api_contract_version: API_CONTRACT_VERSION, server_version: SERVER_VERSION,
     maintenance_mode: props.maintenance_mode, env: props.env, min_client_version: setting_('min_client_version'),
-    ready: !!prop_('BUSINESS_SPREADSHEET_ID')
+    ready: !!prop_('BUSINESS_SPREADSHEET_ID'),
+    bg: bgRevsSafe_()
   };
+}
+
+/** Phiên bản ảnh nền (màn đăng nhập) — máy chủ chưa cài xong thì {} */
+function bgRevsSafe_() {
+  try { return prop_('BUSINESS_SPREADSHEET_ID') ? uiBgRevs_() : {}; } catch (e) { return {}; }
 }
 
 /** Phong bì phản hồi chuẩn */

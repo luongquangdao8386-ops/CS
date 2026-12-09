@@ -663,3 +663,28 @@ Bản này gồm cả d1.21 (sửa "Đã lưu trên máy, chờ gửi").
 - **Bảo trì** (tạm dừng ghi): chạy `adminMaintenanceOn` / `adminMaintenanceOff`.
 - **Kiểm tra sức khỏe**: chạy `healthCheck` hoặc Quản trị → **Trạng thái hệ thống** (kết nối M&E, trigger, sao lưu, số ô bảng tính).
 - Lượt kiểm giữ trên điện thoại 40 ngày gần nhất; tháng cũ hơn xem ở Bảng tháng/Báo cáo khi có mạng.
+
+## Phần AE — Bản 1.0.0-d1.23: Thay ảnh nền trang đăng nhập và trang chủ
+
+Quản trị tự thay ảnh nền ở đầu **trang đăng nhập** và **trang chủ** (làm được trên iPhone).
+
+- Tài khoản → Quản trị → **Ảnh nền**: mỗi trang một ô xem trước (nhãn *Ảnh mặc định* hoặc *Ảnh đã tải lên*).
+- **Chọn ảnh** → chọn ảnh trong máy (JPEG/PNG) → hộp **xem trước** cùng logo Checksheet → **Lưu** → **PIN**.
+  App tự thu nhỏ còn cạnh dài 1920 px trước khi gửi.
+- Nên dùng ảnh **ngang 16:9**, phần đẹp nằm giữa; góc trên bên trái có logo nên tránh chữ ở đó. Trên điện thoại ảnh bị cắt bớt
+  hai bên, trên máy tính cắt bớt trên dưới.
+- **Về ảnh mặc định**: dùng lại ảnh có sẵn của app.
+- Ảnh lưu **riêng trên Drive** của app (thư mục dữ liệu), **không** đưa lên GitHub. Mọi máy tự nhận ảnh mới: màn đăng nhập hỏi
+  máy chủ mỗi lần hiện; đang dùng app thì nhận ở lần đồng bộ tiếp theo. Đổi ảnh **không** làm app tải lại dữ liệu.
+- Nhật ký thao tác ghi người đổi ảnh (nhóm Cài đặt).
+
+### Cập nhật (chỉ máy chủ THẬT; dán Code.gs + Phiên bản mới, KHÔNG cần migrate)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/trusting-johnson-83qpza/apps-script/Code.gs` → **Lưu**.
+3. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+4. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.23`, **Đạt**.
+5. Nói **"phát hành Checksheet"** → mở lại app 1–2 lần (Tài khoản hiện `1.0.0-d1.23`) → Tài khoản → **Ảnh nền**.
+
+Lần mở app đầu tiên sau khi lên bản mới, mỗi máy tải lại toàn bộ dữ liệu một lần nên có thể chậm (việc "app chậm" đang để làm sau).

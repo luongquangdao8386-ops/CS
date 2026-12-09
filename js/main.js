@@ -7,6 +7,7 @@ import { renderLogin, renderChangePin, renderUnlock, renderBoot, toast, dialog, 
 import { app, enterApp, syncNow } from './app.js';
 import { stopRouter } from './router.js';
 import { invalidate } from './data.js';
+import { applyBg, syncBg } from './bg.js';
 
 const root = document.getElementById('app');
 applyEnvTitle(ls.get('env'));
@@ -117,6 +118,8 @@ function leaveApp() {
 
 function showLogin(reason) {
   leaveApp();
+  // Ảnh nền trang đăng nhập: hỏi máy chủ phiên bản ảnh (không chờ — màn đăng nhập hiện ngay với ảnh đang giữ trên máy)
+  if (navigator.onLine && execUrl()) api('system.getPublicState', {}).then((r) => { if (r.ok && r.data) syncBg(r.data.bg); }).catch(() => {});
   renderLogin(root, {
     reason,
     onLoggedIn: async (_r, { status } = {}) => {
@@ -177,6 +180,7 @@ import('./core.js').then(({ onApiEvent }) => onApiEvent(async (r) => {
 }));
 
 async function start() {
+  await applyBg().catch(() => {});
   await loadSession();
   // Trang đã đổi máy chủ (THỬ → THẬT): dữ liệu của máy chủ cũ không dùng được nữa
   if (await checkServerBinding()) { applyEnvTitle(''); return showLogin(bi('auth.server_changed')); }

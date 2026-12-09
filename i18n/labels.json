@@ -1258,5 +1258,20 @@
   "lock.unlock_q": ["Mở khóa tháng {M} ({S})?", "解锁 {M}（{S}）？"],
   "lock.unlock_note": ["Mở khóa thì dữ liệu tháng sửa được lại. Sửa xong nhớ in lại hồ sơ, ký và chốt lại — bản in lại ghi ngày mở khóa.", "解锁后该月数据可再次修改。改完后请重新打印档案、签字并再次结账——重新打印的版本会注明解锁日期。"],
   "lock.unlock_reason": ["Lý do mở khóa", "解锁原因"],
-  "lock.unlocked": ["Đã mở khóa tháng {M}", "{M} 已解锁"]
+  "lock.unlocked": ["Đã mở khóa tháng {M}", "{M} 已解锁"],
+  "admin.bg": ["Ảnh nền", "背景图片"],
+  "bg.where": ["Ảnh nền ở đầu trang đăng nhập và trang chủ. Ảnh lưu riêng trên Drive của app; mọi máy tự nhận ảnh mới ở lần mở app hoặc đồng bộ tiếp theo.", "背景图片显示在登录页和首页顶部。图片单独保存在应用的云端硬盘中；所有设备在下次打开应用或同步时自动更新。"],
+  "bg.login": ["Trang đăng nhập", "登录页"],
+  "bg.home": ["Trang chủ", "首页"],
+  "bg.default": ["Ảnh mặc định", "默认图片"],
+  "bg.custom": ["Ảnh đã tải lên", "已上传图片"],
+  "bg.pick": ["Chọn ảnh", "选择图片"],
+  "bg.reset": ["Về ảnh mặc định", "恢复默认图片"],
+  "bg.reset_q": ["Dùng lại ảnh mặc định cho {S}?", "{S} 恢复使用默认图片？"],
+  "bg.reset_done": ["Đã về ảnh mặc định", "已恢复默认图片"],
+  "bg.saved": ["Đã lưu ảnh nền", "背景图片已保存"],
+  "bg.hint": ["Nên dùng ảnh ngang (16:9), phần đẹp nằm giữa ảnh; góc trên bên trái có logo Checksheet nên tránh chữ ở đó. App tự thu nhỏ còn cạnh dài 1920 px trước khi gửi.", "建议使用横向图片（16:9），主体居中；左上角有Checksheet标志，避免该处有文字。发送前应用自动缩小至最长1920像素。"],
+  "bg.preview_note": ["Xem trước: trên điện thoại ảnh bị cắt bớt hai bên, trên máy tính cắt bớt trên dưới.", "预览：手机上两侧会被裁切，电脑上上下会被裁切。"],
+  "bg.small": ["Ảnh nhỏ (dưới 1000 px) — trên máy tính có thể bị mờ", "图片较小（不足1000像素）——电脑上可能模糊"],
+  "bg.bad": ["Không đọc được ảnh này — chọn ảnh JPEG hoặc PNG khác", "无法读取此图片——请选择其他JPEG或PNG图片"]
 }
