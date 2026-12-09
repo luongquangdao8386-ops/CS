@@ -71,12 +71,20 @@ export async function updateSyncStatus() {
 }
 
 let syncing = null;
+let syncAgain = false; // có phiếu mới lưu trong lúc đang gửi: gửi tiếp ngay trong lượt này (trước đây phải chờ lượt đồng bộ sau)
 
 async function runSync() {
-  const f = await flushQueue();
+  let f = { sent: 0, committed: 0, stopped_code: null };
+  for (let i = 0; i < 20; i++) {
+    syncAgain = false;
+    const g = await flushQueue();
+    f = { ...g, sent: f.sent + g.sent, committed: f.committed + g.committed };
+    if (g.stopped_code || !syncAgain) break;
+  }
   if (f.stopped_code === 'SYSTEM_MAINTENANCE') { await setMaintenance(true); return { ok: false, code: f.stopped_code, committed: f.committed }; }
   if (f.stopped_code && app.onSessionError && await app.onSessionError({ code: f.stopped_code, data: f.response && f.response.data })) return { ok: false, code: f.stopped_code, handled: true, committed: f.committed };
-  const r = await pullChanges();
+  // Máy chủ gửi kèm thay đổi trong phản hồi gửi gộp → khỏi gọi sync.changes thêm một lượt
+  const r = await pullChanges({ first: takeWriteChanges(await getMeta('cursor')) });
   if (r.code === 'SYSTEM_MAINTENANCE') { await setMaintenance(true); return { ...r, committed: f.committed }; }
   invalidate();
   app.offline = false;
@@ -113,7 +121,11 @@ setInterval(recheckMaintenance, 60000);
  */
 export async function syncNow({ quiet = false } = {}) {
   if (!navigator.onLine) { if (!quiet) toast(bi('sync.need_network'), 'err'); return { ok: false, code: 'NETWORK_ERROR' }; }
-  const r = await (syncing || (syncing = runSync().finally(() => { syncing = null; })));
+  const start = () => syncing || (syncing = runSync().finally(() => { syncing = null; }));
+  if (syncing) syncAgain = true;
+  let r = await start();
+  // Lưu đúng lúc lượt trước đang lấy thay đổi (đã gửi xong): gửi thêm một lượt ngay
+  if (syncAgain && r.ok) r = await start();
   if (!r.ok) { if (!quiet && !r.handled) toast(esc(resMsg(r)), 'err'); return r; }
   if (r.committed) toast(bi('sync.committed_n', { N: r.committed }), 'ok');
   else if (!quiet) toast(bi('sync.done'), 'ok');

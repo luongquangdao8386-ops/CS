@@ -15,6 +15,7 @@ var HANDLERS_ = {
   'sync.bootstrap': function (ctx) { return syncBootstrap_(ctx); },
   'sync.changes': function (ctx) { return syncChanges_(ctx); },
   'sync.push': function (ctx) { return syncPush_(ctx); },
+  'sync.pushMany': function (ctx) { return syncPushMany_(ctx); },
   'sync.getOperationStatus': function (ctx) { return syncOpStatus_(ctx); },
   'check.submit': function (ctx) { return checkSubmit_(ctx); },
   'check.month': function (ctx) { return checkMonth_(ctx); },

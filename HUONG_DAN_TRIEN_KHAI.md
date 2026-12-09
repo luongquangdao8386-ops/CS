@@ -768,3 +768,32 @@ trạng thái (Đúng hạn · Làm muộn · Bỏ sót · Quá hạn · Đến 
    App thêm các việc bảo dưỡng vào cuối các biểu KB đã tạo (lên phiên bản) và điền lịch KH 2027; hạng mục, chữ anh đã sửa giữ nguyên.
    Biểu KB tạo mới từ nay có sẵn phần bảo dưỡng.
 8. Thử: mở một máy có lịch thứ Sáu đầu tiên (08/01/2027 trở đi) — trước năm 2027 phiếu chưa có phần bảo dưỡng (lịch bắt đầu 2027).
+
+## Phần AH — Bản 1.0.0-d1.26: Lưu phiếu nhanh (gửi gộp)
+
+Sửa lỗi anh báo 09/12/2026: kiểm xong nhiều máy liền nhau, các phiếu nằm mãi **"Đã lưu trên máy · chờ gửi"**.
+
+**Nguyên nhân.**
+- Mỗi phiếu (và mỗi ảnh) gửi lên máy chủ **một lượt gọi riêng**, mỗi lượt Apps Script mất 2–8 giây → 10 phiếu là cả phút.
+- Lưu phiếu thứ hai **trong lúc** app đang gửi phiếu đầu thì phiếu thứ hai không được gửi trong lượt đó, phải đợi lượt đồng bộ
+  sau (mở lại app / quay lại app sau hơn 1 phút) → nhìn như "lưu không xong".
+
+**Đã sửa.**
+- **Gửi gộp:** app gửi tối đa 20 phiếu (kèm ảnh, ≤ 1,5 MB) trong **một lượt gọi**; máy chủ ghi lần lượt từng phiếu rồi trả kèm luôn
+  thay đổi mới → khỏi gọi thêm lượt *lấy thay đổi*. 10 phiếu từ ~10 lượt gọi còn 1 lượt.
+- Phiếu lưu trong lúc đang gửi được **gửi tiếp ngay trong lượt đó**.
+- An toàn như cũ: phiếu nào bị máy chủ từ chối thì dừng ở phiếu đó (ảnh của phiếu đó không gửi), phiếu sau gửi lượt kế; mất mạng
+  giữa chừng thì lần sau gửi lại cùng mã thao tác, máy chủ **không ghi trùng**.
+- Máy chủ chưa dán Code.gs mới thì app tự gửi từng phiếu như trước (chỉ chậm như cũ, không lỗi).
+
+### Cập nhật — KHÔNG cần migrate
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/sleepy-lovelace-a8qgbg/apps-script/Code.gs` → **Lưu**.
+3. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+4. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.26`, **Đạt**.
+5. Nhắn **"phát hành Checksheet"** (Claude đẩy app d1.26 lên `/CS/`). Trên từng máy: mở app, kéo tải lại đến khi
+   Tài khoản → *Phiên bản app* `1.0.0-d1.26`.
+6. Thử: kiểm liền 3–4 máy rồi về **Kiểm tra hôm nay** — sau vài giây các thẻ hết "Đã lưu trên máy". Tài khoản → Đồng bộ →
+   **Nhật ký kết nối** có dòng `sync.pushMany` (một dòng cho nhiều phiếu). Còn chậm thì bấm **Sao chép** gửi Claude.

@@ -233,6 +233,46 @@ test('hàng chờ offline: check.submit + ảnh qua sync.push, gửi lại cùng
   assert.equal(env.rows('Runs')[0].machine_id, 'eq-7');
 });
 
+test('sync.pushMany: nhiều phiếu + ảnh một lượt gọi, dừng ở mục bị từ chối, gửi lại không ghi trùng, kèm thay đổi', () => {
+  const { env, owner } = setupLinked();
+  const { id, res } = makeTemplate(owner, env, { freq: 'DAY', shifts: '' });
+  const macs = env.rows('Machines');
+  const asg = {};
+  for (const code of ['TB-0007', 'TB-0008']) {
+    asg[code] = uuid();
+    owner.write('assignment.edit', { assignment_id: asg[code], machine_id: macs.find((m) => m.machine_code === code).machine_id, template_id: id });
+  }
+  const kt = userClient(env, 'KT1', 2, '583920');
+  const cur = kt.call('sync.changes', { cursor: 0, limit: 500 }).data.next_cursor;
+  const k = res.data.items[1].item_key;
+  const sub = (aid, runId, date = '2026-10-27') => ({ action: 'check.submit', operation_id: uuid(), expected_version: 0, entity_type: 'RUN', entity_id: runId, payload: { run_id: runId, assignment_id: aid, template_revision: 1, work_date: date, shift: '', results: [{ item_key: k, value: 6.5 }] } });
+  const r7 = uuid(), r8 = uuid();
+  const ops = [sub(asg['TB-0007'], r7), { action: 'doc.upload', operation_id: uuid(), expected_version: 0, payload: { document_id: uuid(), entity_type: 'RUN', entity_id: r7, item_key: k, kind: 'PHOTO_CHECK', mime_type: 'image/jpeg', content_b64: fakeJpegB64() } }, sub(asg['TB-0008'], r8)];
+  let r = kt.call('sync.pushMany', { ops, changes_since: cur, pack: 1 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.data.results.map((x) => x.state), ['COMMITTED', 'COMMITTED', 'COMMITTED']);
+  assert.equal(env.rows('Runs').length, 2);
+  assert.equal(env.rows('Documents').length, 1);
+  assert.ok(r.data.changes && r.data.changes.changes.some((c) => c.entity_type === 'RUN'), 'kèm thay đổi');
+  // Gửi lại cả gói (mất phản hồi): không ghi trùng
+  r = kt.call('sync.pushMany', { ops });
+  assert.deepEqual(r.data.results.map((x) => x.code), ['DUPLICATE_OPERATION', 'DUPLICATE_OPERATION', 'DUPLICATE_OPERATION']);
+  assert.equal(env.rows('Runs').length, 2);
+  // Mục bị từ chối (kỳ đã có lượt khác): dừng, mục sau chưa chạy
+  const again = sub(asg['TB-0007'], uuid());
+  const next = sub(asg['TB-0008'], uuid(), '2026-10-28');
+  r = kt.call('sync.pushMany', { ops: [again, next] });
+  assert.equal(r.data.results.length, 1);
+  assert.equal(r.data.results[0].ok, false);
+  assert.equal(env.rows('Runs').length, 2);
+  r = kt.call('sync.pushMany', { ops: [next] });
+  assert.equal(r.data.results[0].state, 'COMMITTED');
+  // Thao tác cần mạng không đi qua hàng chờ
+  r = kt.call('sync.pushMany', { ops: [{ action: 'abnormal.resolve', operation_id: uuid(), payload: {} }] });
+  assert.equal(r.data.results[0].code, 'VALIDATION_ERROR');
+  assert.equal(kt.call('sync.pushMany', { ops: [] }).code, 'VALIDATION_ERROR');
+});
+
 test('Trưởng bộ phận: xử lý bất thường, lý do bỏ sót, xác nhận ngày khóa sửa lượt kiểm', () => {
   const { env, owner } = setupLinked();
   const { id, res } = makeTemplate(owner, env, { freq: 'DAY', shifts: '' });

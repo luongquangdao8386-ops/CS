@@ -346,6 +346,47 @@ function syncPush_(ctx) {
   return { __envelope: env };
 }
 
+/*
+ * sync.pushMany (d1.26): nhiều thao tác của hàng chờ trong một lượt gọi (trước đây mỗi phiếu một lượt 2–8 giây → lưu
+ * 10 phiếu liền nhau mất cả phút). Chạy lần lượt như sync.push từng mục; dừng ở mục đầu tiên không COMMITTED
+ * (các mục sau của cùng phiếu, vd ảnh, không được ghi khi phiếu bị từ chối) hoặc khi quá PUSH_MANY_BUDGET_MS_;
+ * mục chưa chạy app gửi lại lượt sau. Gửi lại cùng operation_id không ghi trùng (DUPLICATE_OPERATION).
+ * payload {ops: [op…], changes_since?, pack?} → {results: [phản hồi từng mục theo thứ tự], changes?}
+ */
+var PUSH_MANY_MAX_ = 25;
+var PUSH_MANY_BUDGET_MS_ = 20000;
+function syncPushMany_(ctx) {
+  var p = ctx.req.payload || {};
+  if (!Array.isArray(p.ops) || !p.ops.length) throw validationError_([fieldError_('ops', 'REQUIRED')]);
+  var t0 = Date.now();
+  var results = [], committed = 0;
+  for (var i = 0; i < p.ops.length && i < PUSH_MANY_MAX_; i++) {
+    if (i > 0 && Date.now() - t0 > PUSH_MANY_BUDGET_MS_) break;
+    var op = p.ops[i];
+    var c2 = Object.create(ctx);
+    c2.req = Object.assign({}, ctx.req, { payload: { op: op } });
+    var env;
+    try {
+      env = syncPush_(c2).__envelope;
+    } catch (e) {
+      env = errorToResponse_({ action: op && op.action, operation_id: op && op.operation_id }, e);
+    }
+    results.push(env);
+    if (!(env && env.ok && env.state === 'COMMITTED')) break;
+    committed++;
+  }
+  var out = { results: results };
+  var since = Number(p.changes_since);
+  if (committed && p.changes_since !== undefined && p.changes_since !== null && p.changes_since !== '' && since >= 0) {
+    try {
+      var c3 = Object.create(ctx);
+      c3.req = { action: 'sync.changes', payload: { cursor: since, limit: 500, pack: !!p.pack }, device_id: ctx.req.device_id };
+      out.changes = syncChanges_(c3);
+    } catch (e2) { /* app tự gọi sync.changes */ }
+  }
+  return out;
+}
+
 function syncOpStatus_(ctx) {
   var id = (ctx.req.payload || {}).operation_id;
   if (!isUuidV4_(id)) throw validationError_([fieldError_('operation_id', 'ID_INVALID')]);

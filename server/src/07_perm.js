@@ -21,6 +21,7 @@ var ACTION_TABLE_ = [
   'sync.bootstrap|S|session|R',
   'sync.changes|S|session|R',
   'sync.push|S|session|R',
+  'sync.pushMany|S|session|R',
   'sync.getOperationStatus|S|session|R',
   // Kiểm tra
   'check.submit|2|offline|W',

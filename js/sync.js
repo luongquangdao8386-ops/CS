@@ -267,62 +267,44 @@ async function pruneDone() {
   }
 }
 
+/* Gửi gộp (d1.26): nhiều thao tác một lượt gọi sync.pushMany — mỗi lượt gọi Apps Script mất 2–8 giây dù gửi ít hay nhiều */
+const PUSH_MANY_MAX = 20;
+const PUSH_MANY_BYTES = 1500000;
+const PUSH_SMALL_BYTES = 60000; // thao tác "chưa rõ" nhỏ (phiếu, chỉ số) gửi lại thẳng trong gói; ảnh thì hỏi trạng thái trước
+let pushManyOff = false; // máy chủ cũ chưa có sync.pushMany → gửi từng thao tác như trước
+
+function opBody(op) {
+  return { action: op.action, operation_id: op.operation_id, entity_type: op.entity_type, entity_id: op.entity_id, expected_version: op.expected_version, payload: op.payload, local_created_at: op.local_created_at };
+}
+function isUnknown(op) { return op.state === 'UNKNOWN' || op.last_code === 'UNKNOWN_RESULT'; }
+
 /**
- * Gửi hàng chờ tuần tự, mỗi request một thao tác. Dừng khi gặp lỗi phiên/epoch/bảo trì.
+ * Gửi hàng chờ theo thứ tự, gộp nhiều thao tác một lượt gọi (sync.pushMany). Dừng khi gặp lỗi phiên/epoch/bảo trì/mạng.
  * Trả {sent, committed, stopped_code}
  */
 export async function flushQueue(onProgress) {
-  const all = (await queueItems()).filter((o) => o.user_id === (session.user && session.user.user_id) && o.dataset_epoch === session.epoch);
-  const items = all.filter((o) => o.state !== 'REJECTED');
+  const uid = session.user && session.user.user_id;
   let sent = 0, committed = 0;
-  // Hồ sơ có mục bị từ chối/xung đột: các mục sau của cùng hồ sơ chờ người dùng xử lý (5.1.1 mục 2)
-  const stuck = new Set();
-  for (const o of all) if (o.state === 'REJECTED' || o.state === 'CONFLICT') { if (o.entity_id) stuck.add(o.entity_id); if (o.parent_id) stuck.add(o.parent_id); }
   const lastVer = new Map();
-  for (const op of items) {
-    if (op.state === 'CONFLICT') continue;
-    const keys = [op.entity_id, op.parent_id].filter(Boolean);
-    if (keys.some((k) => stuck.has(k))) {
-      if (!op.blocked) { op.blocked = true; await idb.put('cs_data', 'queue', op.operation_id, op); }
-      continue;
-    }
-    if (op.blocked) op.blocked = false;
-    // Sửa nối tiếp: chưa gửi lần nào thì lấy phiên bản máy chủ vừa trả về cho hồ sơ này
-    if (op.chain && !op.attempts && lastVer.has(op.entity_id)) op.expected_version = lastVer.get(op.entity_id);
-    const wasUnknown = op.state === 'UNKNOWN' || op.last_code === 'UNKNOWN_RESULT';
-    op.state = 'SENDING'; op.attempts++;
-    await idb.put('cs_data', 'queue', op.operation_id, op);
-    if (onProgress) onProgress(op);
-    if (wasUnknown) {
-      // Chưa rõ lần trước đã ghi chưa: hỏi máy chủ trước, gửi lại cùng mã thao tác nếu chưa COMMITTED
-      const st = await api('sync.getOperationStatus', { operation_id: op.operation_id }, { retry: true });
-      if (st.ok && st.data.state === 'COMMITTED') {
-        if (op.chain && typeof st.data.record_version === 'number') lastVer.set(op.entity_id, st.data.record_version);
-        await markDone(op, { code: 'DUPLICATE_OPERATION', data: st.data.result }); committed++; continue;
-      }
-      if (!st.ok && (st.code === 'NETWORK_ERROR' || st.code === 'SERVER_BUSY')) {
-        op.state = 'UNKNOWN';
-        await idb.put('cs_data', 'queue', op.operation_id, op);
-        return { sent, committed, stopped_code: st.code };
-      }
-    }
-    const res = await api('sync.push', { op: { action: op.action, operation_id: op.operation_id, entity_type: op.entity_type, entity_id: op.entity_id, expected_version: op.expected_version, payload: op.payload, local_created_at: op.local_created_at } }, { timeoutMs: 55000, write: true, operation_id: op.operation_id, expected_version: op.expected_version });
+  const tried = new Set(); // mỗi thao tác gửi tối đa một lần trong một lượt
+  // Kết quả một thao tác: null = đi tiếp; object = dừng cả lượt
+  const settle = async (op, res, wasUnknown, stuck) => {
     sent++;
     if (res.ok && res.state === 'COMMITTED') {
       if (op.chain && typeof res.record_version === 'number') lastVer.set(op.entity_id, res.record_version);
-      await markDone(op, res); committed++; continue;
+      await markDone(op, res); committed++; return null;
     }
     op.last_code = res.code;
     if (UNSURE_CODES.has(res.code) || res.code === 'NETWORK_ERROR' || res.code === 'SERVER_BUSY') {
-      // Lỗi máy chủ giữa chừng cũng có thể đã ghi: giữ UNKNOWN, lần sau hỏi trạng thái trước (3.3)
+      // Lỗi máy chủ giữa chừng cũng có thể đã ghi: giữ UNKNOWN, lần sau hỏi trạng thái/gửi lại cùng mã thao tác (3.3)
       op.state = res.code === 'NETWORK_ERROR' || res.code === 'SERVER_BUSY' ? (wasUnknown ? 'UNKNOWN' : 'QUEUED') : 'UNKNOWN';
       await idb.put('cs_data', 'queue', op.operation_id, op);
-      return { sent, committed, stopped_code: res.code };
+      return { stopped_code: res.code };
     }
     if (STOP_CODES.has(res.code) || res.code === 'REAUTH_REQUIRED') {
       op.state = 'QUEUED';
       await idb.put('cs_data', 'queue', op.operation_id, op);
-      return { sent, committed, stopped_code: res.code, response: res };
+      return { stopped_code: res.code, response: res };
     }
     op.state = res.code === 'VERSION_CONFLICT' ? 'CONFLICT' : 'REJECTED';
     if (op.entity_id) stuck.add(op.entity_id);
@@ -331,8 +313,111 @@ export async function flushQueue(onProgress) {
     if (res.code === 'VERSION_CONFLICT') op.conflict = res.data || null; // bản máy chủ để màn Xử lý xung đột so sánh
     op.rejected_at = isoNowVN();
     await idb.put('cs_data', 'queue', op.operation_id, op);
+    return null;
+  };
+  const begin = async (op) => {
+    // Sửa nối tiếp: chưa gửi lần nào thì lấy phiên bản máy chủ vừa trả về cho hồ sơ này
+    if (op.chain && !op.attempts && lastVer.has(op.entity_id)) op.expected_version = lastVer.get(op.entity_id);
+    op.prev_state = op.state;
+    op.state = 'SENDING'; op.attempts++;
+    tried.add(op.operation_id);
+    await idb.put('cs_data', 'queue', op.operation_id, op);
+    if (onProgress) onProgress(op);
+  };
+  // Thao tác trong gói mà máy chủ chưa chạy tới: trả về như trước khi gửi, lượt sau gửi lại
+  const undo = async (op) => {
+    op.state = op.prev_state || 'QUEUED'; op.attempts = Math.max(0, op.attempts - 1);
+    tried.delete(op.operation_id);
+    await idb.put('cs_data', 'queue', op.operation_id, op);
+  };
+  const done = (stop) => ({ sent, committed, stopped_code: stop ? stop.stopped_code : null, ...(stop && stop.response ? { response: stop.response } : {}) });
+
+  for (let pass = 0; pass < 500; pass++) {
+    const all = (await queueItems()).filter((o) => o.user_id === uid && o.dataset_epoch === session.epoch);
+    // Hồ sơ có mục bị từ chối/xung đột: các mục sau của cùng hồ sơ chờ người dùng xử lý (5.1.1 mục 2)
+    const stuck = new Set();
+    for (const o of all) if (o.state === 'REJECTED' || o.state === 'CONFLICT') { if (o.entity_id) stuck.add(o.entity_id); if (o.parent_id) stuck.add(o.parent_id); }
+    const batch = [];
+    const ents = new Set();
+    let bytes = 0, single = null;
+    for (const op of all) {
+      if (op.state === 'REJECTED' || op.state === 'CONFLICT' || tried.has(op.operation_id)) continue;
+      const keys = [op.entity_id, op.parent_id].filter(Boolean);
+      if (keys.some((k) => stuck.has(k))) {
+        if (!op.blocked) { op.blocked = true; await idb.put('cs_data', 'queue', op.operation_id, op); }
+        continue;
+      }
+      if (op.blocked) op.blocked = false;
+      const size = JSON.stringify(op.payload || {}).length;
+      if (pushManyOff || (isUnknown(op) && size > PUSH_SMALL_BYTES)) { if (!batch.length) single = op; break; }
+      // Hai thao tác cùng hồ sơ không chung một gói (phiên bản của mục sau tính theo kết quả mục trước)
+      if (op.entity_id && ents.has(op.entity_id)) break;
+      if (batch.length && (batch.length >= PUSH_MANY_MAX || bytes + size > PUSH_MANY_BYTES)) break;
+      batch.push(op); bytes += size;
+      if (op.entity_id) ents.add(op.entity_id);
+    }
+    if (!single && !batch.length) break;
+
+    if (single) {
+      const op = single;
+      const wasUnknown = isUnknown(op);
+      await begin(op);
+      if (wasUnknown) {
+        // Chưa rõ lần trước đã ghi chưa: hỏi máy chủ trước, gửi lại cùng mã thao tác nếu chưa COMMITTED
+        const st = await api('sync.getOperationStatus', { operation_id: op.operation_id }, { retry: true });
+        if (st.ok && st.data.state === 'COMMITTED') {
+          if (op.chain && typeof st.data.record_version === 'number') lastVer.set(op.entity_id, st.data.record_version);
+          await markDone(op, { code: 'DUPLICATE_OPERATION', data: st.data.result }); committed++; continue;
+        }
+        if (!st.ok && (st.code === 'NETWORK_ERROR' || st.code === 'SERVER_BUSY')) {
+          op.state = 'UNKNOWN';
+          await idb.put('cs_data', 'queue', op.operation_id, op);
+          return done({ stopped_code: st.code });
+        }
+      }
+      const res = await api('sync.push', { op: opBody(op) }, { timeoutMs: 55000, write: true, operation_id: op.operation_id, expected_version: op.expected_version });
+      const stop = await settle(op, res, wasUnknown, stuck);
+      if (stop) return done(stop);
+      continue;
+    }
+
+    const unknownIds = new Set(batch.filter(isUnknown).map((o) => o.operation_id));
+    for (const op of batch) await begin(op);
+    const since = await getMeta('cursor');
+    const payload = { ops: batch.map(opBody), pack: 1 };
+    if (since !== null && since !== undefined) payload.changes_since = Number(since);
+    const res = await api('sync.pushMany', payload, { timeoutMs: 90000 });
+    if (!res.ok && (res.code === 'FORBIDDEN' || res.code === 'FEATURE_NOT_ENABLED')) {
+      // Máy chủ chưa cập nhật Code.gs: gửi từng thao tác như bản cũ
+      pushManyOff = true;
+      for (const op of batch) await undo(op);
+      continue;
+    }
+    if (!res.ok) {
+      if (STOP_CODES.has(res.code) || res.code === 'REAUTH_REQUIRED') {
+        // Bị chặn trước khi chạy (phiên, bảo trì…): chưa ghi gì
+        for (const op of batch) await undo(op);
+        return done({ stopped_code: res.code, response: res });
+      }
+      // Mất mạng/hết giờ/lỗi máy chủ giữa chừng: có thể đã ghi một phần → mọi mục thành "chưa rõ", lần sau gửi lại cùng mã thao tác
+      for (const op of batch) {
+        op.state = 'UNKNOWN'; op.last_code = 'UNKNOWN_RESULT';
+        await idb.put('cs_data', 'queue', op.operation_id, op);
+      }
+      return done({ stopped_code: res.code === 'NETWORK_ERROR' ? 'NETWORK_ERROR' : 'UNKNOWN_RESULT' });
+    }
+    if (res.data && res.data.changes && since !== null && since !== undefined) noteWriteChanges(since, res.data.changes);
+    const results = (res.data && Array.isArray(res.data.results)) ? res.data.results : [];
+    if (!results.length) { for (const op of batch) await undo(op); return done({ stopped_code: 'UNKNOWN_RESULT' }); }
+    let stop = null;
+    for (let i = 0; i < batch.length; i++) {
+      const op = batch[i];
+      if (i >= results.length || stop) { await undo(op); continue; }
+      stop = await settle(op, results[i], unknownIds.has(op.operation_id), stuck);
+    }
+    if (stop) return done(stop);
   }
-  return { sent, committed, stopped_code: null };
+  return done(null);
 }
 
 /**
