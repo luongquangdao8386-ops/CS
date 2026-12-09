@@ -52,6 +52,8 @@ var HANDLERS_ = {
   'meter.import': function (ctx) { return meterImport_(ctx); },
   'meter.report': function (ctx) { return meterReport_(ctx); },
   'meter.reportPdf': function (ctx) { return meterReportPdf_(ctx); },
+  'meter.balanceAlerts': function (ctx) { return meterBalanceAlerts_(ctx); },
+  'meter.balanceNote': function (ctx) { return meterBalanceNote_(ctx); },
   'report.pdf': function (ctx) { return reportPdfAction_(ctx); },
   'dossier.start': function (ctx) { return dossierStart_(ctx); },
   'dossier.step': function (ctx) { return dossierStep_(ctx); },

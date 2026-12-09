@@ -12,7 +12,7 @@ var METER_IMPORT_MAX_METERS_ = 300;
 var METER_IMPORT_MAX_READINGS_ = 3000;
 var METER_IMPORT_MAX_ERRORS_ = 300;
 var METER_IMPORT_FIELDS_ = ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'utility_type', 'area_code', 'parent_meter_code', 'read_freq',
-  'multiplier', 'serial', 'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'record_version'];
+  'multiplier', 'serial', 'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'loss_tol_pct', 'record_version'];
 
 function impBlank_(v) { return v === undefined || v === null || (typeof v === 'string' && v.trim() === ''); }
 function impStr_(v) { return impBlank_(v) ? '' : String(v).trim(); }
@@ -66,6 +66,7 @@ function meterImportPlan_(ctx, p, opts) {
   var counts = { meters_add: 0, meters_update: 0, meters_same: 0, readings_add: 0, readings_same: 0, readings_review: 0, baseline_moved: 0, flipped: 0, errors: 0 };
   var trNeeds = [];
   var lvl4 = Number(ctx.user.role_level) >= 4;
+  var tolReady = balReady_();
 
   /* ---- Sheet meters ---- */
   var mres = [];
@@ -144,6 +145,14 @@ function meterImportPlan_(ctx, p, opts) {
           ch('multiplier', mu);
         }
       }
+    }
+    // Ngưỡng thất thoát riêng (d1.27, schema 1.6.0): ô trống = dùng ngưỡng chung; máy chủ chưa migrate thì bỏ qua cột (ô có số → lỗi)
+    if (has('loss_tol_pct')) {
+      var tolBlank = impBlank_(rr.loss_tol_pct), tolN = tolBlank ? null : lossTolNum_(rr.loss_tol_pct);
+      var curTol = cur ? lossTolNum_(cur.loss_tol_pct) : null;
+      if (!tolBlank && tolN === null) err('loss_tol_pct', 'INVALID_VALUE');
+      else if (!tolBlank && !tolReady) err('loss_tol_pct', 'MIGRATE_REQUIRED');
+      else if (tolReady && tolN !== curTol) { if (add) q.loss_tol_pct = tolN; else ch('loss_tol_pct', tolN); }
     }
     // Chữ tùy chọn (ô trống = xóa)
     [['serial', 80], ['note', 500]].forEach(function (x) {
@@ -291,6 +300,7 @@ function meterImportPlan_(ctx, p, opts) {
         multiplier: mult, read_freq: q.read_freq || METER_READ_FREQ_DEFAULT_, position_vi: '', position_zh: '', qr_key: qk,
         active: q.active !== false, note: q.note || '', i18n_meta: {}
       });
+      if (q.loss_tol_pct !== undefined) row.loss_tol_pct = q.loss_tol_pct === null ? '' : q.loss_tol_pct;
       setText(row);
       memTouch_(ctx, reg, 'Meters', row, 'insert');
       var mem = memOf(res.meter_id);
@@ -316,6 +326,7 @@ function meterImportPlan_(ctx, p, opts) {
       memTouch_(ctx, reg, 'Meters', mrow);
       ['meter_code', 'area_id', 'parent_meter_id', 'read_freq', 'serial', 'note'].forEach(function (f) { if (q[f] !== undefined) mrow[f] = q[f]; });
       if (q.active !== undefined) mrow.active = q.active;
+      if (q.loss_tol_pct !== undefined) mrow.loss_tol_pct = q.loss_tol_pct === null ? '' : q.loss_tol_pct;
       if (trF.length) setText(mrow);
       if (q.multiplier !== undefined || q.serial !== undefined) {
         var m2 = memOf(cur.meter_id);

@@ -1,13 +1,15 @@
-// Chờ xử lý (Trưởng bộ phận): mục Không đạt chưa xử lý, máy bỏ sót kỳ kiểm, ngày chưa xác nhận — cần mạng để ghi
+// Chờ xử lý (Trưởng bộ phận): mục Không đạt chưa xử lý, máy bỏ sót kỳ kiểm, ngày chưa xác nhận, sự kiện đồng hồ chờ duyệt,
+// thất thoát điện nước tháng vừa xong (d1.27: vượt ngưỡng / nhánh lớn hơn tổng → ghi cách xử lý) — cần mạng để ghi
 import { bi, esc, fmtDate, fmtDateTime, nameText, uuid } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
-import { openAbnormals, missedPeriods, unconfirmedDays, dueList, mapOf, recs, roleLevel, myAreas, today, users, userName, weekday, backdateDays } from '../data.js';
+import { openAbnormals, missedPeriods, unconfirmedDays, dueList, mapOf, recs, roleLevel, myAreas, inMyAreas, monthLock, today, users, userName, weekday, backdateDays } from '../data.js';
 import { addDaysIso } from '../judge.js';
 import { writeOnline, writeWithPin, writeFail, oneLang, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { periodLabel } from './check.js';
 import { pendingMeterEvents } from '../meters.js';
 import { approveRole, pendingEventHtml, wireEventButtons } from './meter-events.js';
+import { balanceAlerts, lossCardHtml, lossSubHtml, rememberNote } from '../meter-balance.js';
 
 let tab = 'abn';
 
@@ -42,6 +44,18 @@ export async function renderPending(view, { shell }) {
   const tabs = [['abn', 'pend.tab_abn', abn.length], ['missed', 'pend.tab_missed', missed.length], ['days', 'pend.tab_days', days.length]];
   if (evs.length) tabs.push(['ev', 'pend.tab_events', evs.length]);
   else if (tab === 'ev') tab = 'abn';
+  // Thất thoát điện nước (tháng vừa xong): chưa ghi cách xử lý trước, đã ghi sau; tháng đã chốt thì chỉ xem
+  const bal = await balanceAlerts();
+  const loss = [];
+  if (bal) {
+    for (const x of bal.items) {
+      if (!inMyAreas(x.area_id) || (!x.note && x.status !== 'OVER' && x.status !== 'UNDER')) continue;
+      loss.push({ ...x, locked: !!(await monthLock(bal.ym, x.area_id)) });
+    }
+  }
+  const lossOpen = loss.filter((x) => !x.note && !x.locked);
+  if (loss.length) tabs.push(['loss', 'pend.tab_loss', lossOpen.length]);
+  else if (tab === 'loss') tab = 'abn';
   const backLimit = addDaysIso(today(), -backdateDays());
   let body = '';
   if (tab === 'abn') {
@@ -69,6 +83,11 @@ export async function renderPending(view, { shell }) {
       </div>`).join('') || `<div class="card empty-state"><p class="muted">${bi('pend.none_missed')}</p></div>`;
   } else if (tab === 'ev') {
     body = evs.map((x) => pendingEventHtml(x.e, x.m, x.role, { showMeter: true })).join('');
+  } else if (tab === 'loss') {
+    const disN = online && bal.migrated ? '' : ' disabled';
+    const ord = [...lossOpen, ...loss.filter((x) => !lossOpen.includes(x))];
+    body = (bal.migrated ? '' : `<p class="banner warn">${bi('bal.need_migrate')}</p>`) +
+      (ord.map((x) => lossCardHtml(bal.ym, x, { dis: disN, locked: x.locked })).join('') || `<div class="card empty-state"><p class="muted">${bi('pend.none_loss')}</p></div>`);
   } else {
     body = days.map((d) => {
       const miss = missed.filter((x) => x.work_date === d.work_date).length;
@@ -85,10 +104,36 @@ export async function renderPending(view, { shell }) {
   view.innerHTML = `<p class="muted small">${bi('pend.areas')}: ${mine.length ? mine.map((a) => esc(nameText(areas.get(a)) || a)).join(', ') : bi('pend.all_areas')}</p>
     <div class="chips" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" class="chip${tab === k ? ' on' : ''}" data-tab="${k}">${bi(l)} <b>${n}</b></button>`).join('')}</div>
     ${online ? '' : `<p class="banner warn">${bi('sync.need_network')}</p>`}
-    ${tab === 'days' ? `<p class="muted small">${bi('pend.confirm_hint')}</p>` : ''}
+    ${tab === 'days' ? `<p class="muted small">${bi('pend.confirm_hint')}</p>` : ''}${tab === 'loss' ? `<p class="muted small">${bi('pend.loss_hint')}</p>` : ''}
     <div class="cards">${body}</div>`;
   $$('[data-tab]', view).forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; again(); }));
   if (tab === 'ev') wireEventButtons(view, evs, again);
+  $$('[data-loss-note]', view).forEach((b) => b.addEventListener('click', async () => {
+    const x = loss.find((y) => y.meter_id === b.dataset.lossNote);
+    if (!x) return;
+    const n = x.note;
+    const v = await dialog({
+      title: bi(n ? 'bal.edit_note' : 'bal.write_note'),
+      body: `<p><span class="code">${esc(x.meter_code)}</span> ${esc(nameText(x))}</p><p class="small">${lossSubHtml(bal.ym, x)}</p>
+        <p class="muted small">${bi('bal.note_hint')}</p>
+        <label class="lbl" for="ask-text">${bi('bal.col.resolution')}</label><textarea class="inp" id="ask-text" rows="3" maxlength="500">${esc(n ? n.resolution_vi || n.resolution_zh : '')}</textarea>
+        <p class="muted small">${bi('pend.one_lang')}</p>`,
+      actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('btn.save'), kind: 'primary', read: (w) => $('#ask-text', w).value.trim() }]
+    });
+    if (v === null || v === undefined) return;
+    if (!v) { toast(bi('field.required'), 'err'); return; }
+    busy(b, true);
+    const res = await writeOnline('meter.balanceNote', { ym: bal.ym, meter_id: x.meter_id, ...oneLang('resolution', v) }, { expected_version: n ? n.record_version : 0 });
+    if (res.ok) {
+      await rememberNote(x.meter_id, res.data && res.data.note);
+      toast(bi('bal.note_saved'), 'ok');
+      await afterCommit();
+      again();
+      return;
+    }
+    busy(b, false);
+    writeFail(res);
+  }));
   $$('[data-resolve]', view).forEach((b) => b.addEventListener('click', async () => {
     const a = abn.find((x) => x.abnormal_id === b.dataset.resolve);
     if (!a) return;

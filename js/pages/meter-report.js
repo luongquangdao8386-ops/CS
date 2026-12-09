@@ -141,8 +141,20 @@ function balanceHtml(rows, unit) {
     <tbody>${rows.map((r) => `<tr class="bal-${esc(String(r.status).toLowerCase())}" data-meter="${esc(r.meter_id)}">
       <td style="padding-left:${8 + r.level * 14}px">${r.level ? '↳ ' : ''}<span class="code">${esc(r.meter_code)}</span> ${esc(r.name_vi || r.name_zh || '')}<div class="muted small">${bi('bal.n_children', { N: r.children_n })}</div></td>
       <td class="num">${r.consumption === null ? '—' : fmtNumber(r.consumption)}</td><td class="num">${r.children_sum === null ? '—' : fmtNumber(r.children_sum)}</td>
-      <td class="num bal-loss">${lossText(r.loss, r.pct)}</td><td class="num">${fmtNumber(r.tol, 1)} %</td>
+      <td class="num bal-loss">${lossText(r.loss, r.pct)}</td><td class="num">${fmtNumber(r.tol, 1)} %${r.tol_own ? `<div class="muted small">${bi('bal.tol_own')}</div>` : ''}</td>
       <td>${badge('balance_status.' + r.status)}${r.status === 'MISSING' && r.missing.length ? `<div class="muted small">${bi('bal.missing', { C: r.missing.slice(0, 4).join(', ') + (r.missing.length > 4 ? '…' : '') })}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/** Cách xử lý thất thoát Trưởng bộ phận đã ghi (d1.27, ghi ở Chờ xử lý) */
+function balanceNotesHtml(rows) {
+  const list = rows.filter((r) => r.note);
+  if (!list.length) return '';
+  return `<h3>${bi('bal.notes_title')}</h3><div class="table-wrap"><table class="tbl paper-tbl bal-notes"><thead><tr><th>${bi('bal.col.main')}</th><th>${bi('bal.col.result')}</th>
+    <th>${bi('bal.col.resolution')}</th><th>${bi('bal.col.noted_by')}</th></tr></thead>
+    <tbody>${list.map((r) => { const n = r.note; return `<tr data-meter="${esc(r.meter_id)}"><td><span class="code">${esc(r.meter_code)}</span> ${esc(r.name_vi || r.name_zh || '')}</td>
+      <td>${badge('balance_status.' + n.status)}${n.pct === null || n.pct === undefined ? '' : ` <span class="small">${pctText(n.pct)}</span>`}</td>
+      <td>${esc(n.resolution_vi || '')}${n.resolution_zh ? `<div class="zh">${esc(n.resolution_zh)}</div>` : ''}</td>
+      <td>${esc(n.resolved_by_name || '')}<div class="muted small">${esc(fmtDate(n.resolved_at))}</div></td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
 /** Phân bổ theo nhánh của một đồng hồ tổng: 10 nhánh dùng nhiều nhất, còn lại gộp, cộng phần thất thoát */
@@ -204,7 +216,7 @@ function pageHtml(d, t, logo) {
       <span>${bi('rpt.prepared_by')}: <strong>${esc(d.generated_by_name || '')}</strong></span></div>
     ${tilesHtml(tiles(d, t))}
     ${chartHtml(d, t)}
-    ${balanceHtml(bal, unit)}
+    ${balanceHtml(bal, unit)}${balanceNotesHtml(bal)}
     ${bd ? shareHtml(bal[0], t) + balanceDailyHtml(bd, unit) : dailyHtml(d, t)}
     <h3>${bi('mr.meters_detail')}</h3>${metersHtml(d.rows.filter((r) => r.utility_type === t))}
     <p class="paper-notes muted small">${notes.map((n) => bi(n)).join(' · ')}<br>${bi('ut.window_note', { W: d.window_hours })}</p>
@@ -390,10 +402,13 @@ async function buildExcel(d, logo) {
   const bal = (d.balance || []).filter((r) => d.types.includes(r.utility_type));
   if (bal.length) {
     const bh = [biText('bal.col.main'), biText('ut.col.meter'), biText('ut.col.type'), biText('bal.col.total'), biText('bal.n_children', { N: '' }).trim(), biText('bal.col.children'),
-      biText('bal.col.loss'), '%', biText('bal.col.tol') + ' (%)', biText('bal.col.result'), biText('bal.missing', { C: '' }).replace(/[:：]\s*$/, '')];
+      biText('bal.col.loss'), '%', biText('bal.col.tol') + ' (%)', biText('bal.tol_own'), biText('bal.col.result'), biText('bal.missing', { C: '' }).replace(/[:：]\s*$/, ''),
+      biText('bal.col.resolution'), biText('bal.col.noted_by')];
     const brows = bal.map((r) => [r.meter_code, [r.name_vi, r.name_zh].filter(Boolean).join(' · '), biText('utility_type.' + r.utility_type), r.consumption, r.children_n, r.children_sum,
-      r.loss, r.pct, r.tol, biText('balance_status.' + r.status), (r.missing || []).join(', ')]);
-    X.utils.book_append_sheet(wb, tableSheet(X, bh, brows, ['code', 'text', 'text', 'num', 'num', 'num', 'num', 'num', 'num', 'text', 'text'], [12, 30, 10, 14, 10, 14, 14, 8, 12, 24, 20]), 'Cân bằng · 平衡');
+      r.loss, r.pct, r.tol, r.tol_own ? '✓' : '', biText('balance_status.' + r.status), (r.missing || []).join(', '),
+      r.note ? [r.note.resolution_vi, r.note.resolution_zh].filter(Boolean).join(' · ') : '', r.note ? `${r.note.resolved_by_name || ''} ${fmtDate(r.note.resolved_at)}`.trim() : '']);
+    X.utils.book_append_sheet(wb, tableSheet(X, bh, brows, ['code', 'text', 'text', 'num', 'num', 'num', 'num', 'num', 'num', 'text', 'text', 'text', 'text', 'text'],
+      [12, 30, 10, 14, 10, 14, 14, 8, 12, 8, 24, 20, 40, 22]), 'Cân bằng · 平衡');
   }
   const bd = d.balance_daily;
   if (bd) {

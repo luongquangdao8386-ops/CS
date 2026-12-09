@@ -179,6 +179,11 @@ async function lockMonth(ym, btn, again, scopeTxt) {
   const warn = [];
   if (openN) warn.push(bi('lock.warn_open', { N: openN }));
   if (lp && lp.totals && lp.totals.miss) warn.push(bi('lock.warn_missed', { N: lp.totals.miss }));
+  // Thất thoát điện nước của tháng này chưa ghi cách xử lý (d1.27; chỉ có số của tháng vừa xong)
+  try {
+    const { lossPending, prevMonth } = await import('../meter-balance.js');
+    if (ym === prevMonth()) { const n = (await lossPending()).length; if (n) warn.push(bi('lock.warn_loss', { N: n })); }
+  } catch (e) { /* phần phụ */ }
   const ok = await dialog({
     title: bi('lock.btn'),
     body: `${warn.length ? `<div class="banner warn"><p>${warn.join('<br>')}</p><p class="small">${bi('lock.warn_after')}</p></div>` : ''}

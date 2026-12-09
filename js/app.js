@@ -288,6 +288,15 @@ window.addEventListener('online', async () => {
   refreshAfterSend(r);
 });
 window.addEventListener('offline', () => { updateSyncStatus(); if (app.shell && currentPath().startsWith('/account')) refresh(); });
+// Báo thất thoát điện nước (d1.27) hỏi máy chủ nền xong và có thay đổi: cập nhật số Chờ xử lý, vẽ lại Trang chủ / Chờ xử lý
+window.addEventListener('cs:pending-changed', async () => {
+  if (!app.shell) return;
+  await updateSyncStatus();
+  if (!['/', '/pending'].includes(currentPath()) || document.querySelector('.modal')) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('.view')) return;
+  refresh();
+});
 
 // Quay lại app/tab: lần đồng bộ cuối quá 1 phút thì lấy thay đổi của người khác; có thay đổi thì vẽ lại màn xem đang mở
 let lastReturnSync = 0;

@@ -3,24 +3,25 @@
 import { bi, biText, esc, fmtDate, session, nameText } from '../core.js';
 import { brandHtml, ICON } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, dueList, roleLevel, today, weekday, openAbnormals, missedPeriods, unconfirmedDays, users, userName, weekSummary } from '../data.js';
+import { recs, dueList, roleLevel, today, weekday, openAbnormals, missedPeriods, unconfirmedDays, users, userName, weekSummary, pendingCount } from '../data.js';
 import { queueItems } from '../sync.js';
 import { addDaysIso } from '../judge.js';
 import { navigate } from '../router.js';
 import { stateBadge } from './today.js';
 import { periodLabel } from './check.js';
 import { meterDueList, needsRead, pendingMeterEvents } from '../meters.js';
+import { lossPending } from '../meter-balance.js';
 
 const TODO = ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'];
 
 /** Ô "Chờ bạn xử lý" (Trưởng bộ phận, Quản trị) */
 async function pendingHtml() {
   if (roleLevel() < 3) return '';
-  const [abn, missed, days, evs] = [(await openAbnormals()).length, (await missedPeriods()).length, (await unconfirmedDays()).length, (await pendingMeterEvents()).length];
-  if (!abn && !missed && !days && !evs) return '';
+  const [abn, missed, days, evs, loss] = [(await openAbnormals()).length, (await missedPeriods()).length, (await unconfirmedDays()).length, (await pendingMeterEvents()).length, (await lossPending()).length];
+  if (!abn && !missed && !days && !evs && !loss) return '';
   return `<a class="card pend-card" href="#/pending">
     <div class="pend-title">${ICON.alert}<strong>${bi('home.pending_me')}</strong>${ICON.chevron}</div>
-    <div class="pend-rows">${abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: abn })}</span>` : ''}${missed ? `<span>${bi('pend.n_missed', { N: missed })}</span>` : ''}${days ? `<span>${bi('pend.n_days', { N: days })}</span>` : ''}${evs ? `<span class="t-amber-text">${bi('pend.n_events', { N: evs })}</span>` : ''}</div></a>`;
+    <div class="pend-rows">${abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: abn })}</span>` : ''}${missed ? `<span>${bi('pend.n_missed', { N: missed })}</span>` : ''}${days ? `<span>${bi('pend.n_days', { N: days })}</span>` : ''}${evs ? `<span class="t-amber-text">${bi('pend.n_events', { N: evs })}</span>` : ''}${loss ? `<span class="t-red-text">${bi('pend.n_loss', { N: loss })}</span>` : ''}</div></a>`;
 }
 
 /** Lịch tuần: mỗi ngày số phiếu Đạt / Cần chú ý / Không đạt / bỏ sót; ngày tới: số phiếu phải kiểm */
@@ -59,7 +60,7 @@ async function gridHtml(due) {
   const q = (await queueItems().catch(() => [])).filter((o) => o.user_id === uid && o.dataset_epoch === session.epoch).length;
   const from7 = addDaysIso(today(), -6);
   const runs7 = (await recs('RUN')).filter((r) => r.work_date >= from7).length;
-  const pend = lvl >= 3 ? (await openAbnormals()).length + (await missedPeriods()).length + (await unconfirmedDays()).length : 0;
+  const pend = lvl >= 3 ? await pendingCount() : 0;
   // Điện nước: ô chỉ hiện khi có đồng hồ ở khu vực mình (Trưởng bộ phận, Quản trị luôn thấy để thêm đồng hồ)
   const mts = await meterDueList();
   const mDue = lvl >= 2 ? mts.filter((x) => needsRead(x.due)).length : 0;

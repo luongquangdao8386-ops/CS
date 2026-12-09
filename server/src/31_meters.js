@@ -168,6 +168,7 @@ function checkMeterFields_(p, errs) {
   ['name_vi', 'name_zh', 'position_vi', 'position_zh'].forEach(function (f) { if (p[f] !== undefined && String(p[f] || '').length > 200) errs.push(fieldError_(f, 'INVALID_VALUE')); });
   if (p.opening_value !== undefined && p.opening_value !== '' && p.opening_value !== null && meterNum_(p.opening_value) === null) errs.push(fieldError_('opening_value', 'INVALID_VALUE'));
   if (p.active !== undefined && typeof p.active !== 'boolean') errs.push(fieldError_('active', 'INVALID_VALUE'));
+  if (p.loss_tol_pct !== undefined && p.loss_tol_pct !== '' && p.loss_tol_pct !== null && lossTolNum_(p.loss_tol_pct) === null) errs.push(fieldError_('loss_tol_pct', 'INVALID_VALUE'));
   checkTimeField_(p, 'opening_at', errs);
 }
 
@@ -201,7 +202,7 @@ function meterQrKey_() {
  * {meter_id, meter_code? (trống = máy chủ cấp DH-0001…), name_vi/zh, utility_type (khi thêm; không đổi sau đó), area_id?,
  *  parent_meter_id? (đồng hồ tổng cùng loại), serial?, multiplier? (hệ số nhân/biến dòng, mặc định 1), read_freq? (SHIFT/DAY/WEEK/MONTH,
  *  mặc định DAY), position_vi/zh?, note?, opening_value?, opening_at? (khi thêm: số mở giai đoạn đầu; không có thì lần đọc đầu là mốc gốc),
- *  active?, reason? (khi ngừng)}
+ *  active?, reason? (khi ngừng), loss_tol_pct? (d1.27: ngưỡng thất thoát riêng 0–50 % khi là đồng hồ tổng; '' = dùng ngưỡng chung)}
  * Khu vực phụ trách: người có khu vực chỉ thêm/sửa đồng hồ thuộc khu vực mình (đồng hồ không khu vực: chỉ người không gán khu vực).
  * Hệ số sửa được khi giai đoạn hiện tại chưa có chỉ số; có rồi thì phải ghi sự kiện đổi hệ số (Phiên 3).
  */
@@ -221,6 +222,13 @@ function meterEdit_(ctx) {
     if (p.opening_value !== undefined || p.opening_at !== undefined) errs.push(fieldError_('opening_value', 'INVALID_VALUE'));
   }
   checkMeterFields_(p, errs);
+  // Ngưỡng thất thoát riêng (d1.27): cột Meters.loss_tol_pct chỉ có sau migrateSchema 1.6.0; ô trống = dùng ngưỡng chung
+  var tolSet = p.loss_tol_pct !== undefined;
+  var tolVal = tolSet ? lossTolNum_(p.loss_tol_pct) : null;
+  if (tolSet && !balReady_()) {
+    if (tolVal !== null) errs.push(fieldError_('loss_tol_pct', 'MIGRATE_REQUIRED'));
+    tolSet = false;
+  }
   if (!add && p.active === false && cur0.active !== false && !trimStr_(p.reason)) errs.push(fieldError_('reason', 'REQUIRED'));
   if (errs.length) throw validationError_(errs);
   if (cur0) assertMeterArea_(ctx, cur0);
@@ -272,6 +280,7 @@ function meterEdit_(ctx) {
           position_zh: tr && tr.values.position_zh !== undefined ? tr.values.position_zh : '',
           qr_key: meterQrKey_(), active: true, note: trimStr_(p.note), i18n_meta: tr ? tr.meta : {}
         });
+        if (tolSet) row.loss_tol_pct = tolVal === null ? '' : tolVal;
         var seg = cNew_(ctx, {
           segment_id: segId, meter_id: p.meter_id, serial: row.serial, start_at: openAt, end_at: '', opening_value: hasOpen ? meterNum_(p.opening_value) : '',
           closing_value: '', multiplier: mult, event_id: '', status: 'ACTIVE', seq_no: 1
@@ -297,6 +306,7 @@ function meterEdit_(ctx) {
         if (p.serial !== undefined) row.serial = trimStr_(p.serial);
         if (p.note !== undefined) row.note = trimStr_(p.note);
         if (p.read_freq !== undefined) row.read_freq = p.read_freq;
+        if (tolSet) row.loss_tol_pct = tolVal === null ? '' : tolVal;
         var segs = meterSegments_(row.meter_id);
         var curSeg = segs[segs.length - 1];
         var segUpd = null;

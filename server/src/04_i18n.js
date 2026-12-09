@@ -125,6 +125,8 @@ var SUB_MSG = {
   MONTH_NOT_ENDED: ['Tháng chưa hết — chỉ chốt được tháng đã qua', '该月尚未结束——只能对已过去的月份结账'],
   ALREADY_LOCKED: ['Tháng này đã chốt', '该月已结账'],
   NOT_LOCKED: ['Tháng này chưa chốt (hoặc đã mở khóa)', '该月未结账（或已解锁）'],
+  // Thất thoát (d1.27)
+  BAL_NO_CHILDREN: ['Đồng hồ này không có đồng hồ nhánh nên không có cân bằng tổng – nhánh', '该仪表没有分表，无总表–分表平衡'],
   TIME_MISSING: ['Thiếu giờ đọc — ghi dd/mm/yyyy hh:mm hoặc chọn giờ đọc mặc định', '缺少读表时间——请填写 dd/mm/yyyy hh:mm 或选择默认读表时间']
 };
 

@@ -19,6 +19,7 @@ import {
   UTILITY_TYPES, UNIT, READ_FREQS, MAX_READ_PHOTOS, meterData, readingDue, needsRead, lastValidBefore, firstValidAfter, curMultiplier, useOf,
   segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs, baselineOf
 } from '../meters.js';
+import { tolOf, tolCommon, fetchBalanceAlerts } from '../meter-balance.js';
 
 const online = () => navigator.onLine && !app.offline;
 const TONE = { ELECTRICITY: 'elec', WATER: 'water' };
@@ -330,6 +331,7 @@ export async function renderMeter(view, ctx) {
       ${kv('rpt.area', esc(nameText(area) || '—'))}${kv('ut.read_freq', bi('freq_each.' + (m.read_freq || 'DAY')))}
       ${kv('ut.parent_meter', parent ? `<a href="#/meters/${encodeURIComponent(parent.meter_id)}">${esc(parent.meter_code)} · ${esc(nameText(parent))}</a>` : '')}
       ${kv('ut.children', kids.length ? kids.map((k) => `<a href="#/meters/${encodeURIComponent(k.meter_id)}">${esc(k.meter_code)}</a>`).join(', ') : '')}
+      ${kids.length ? kv('bal.col.tol', (() => { const t = tolOf(m); return `${fmtNumber(t.pct, 1)} % <span class="muted small">(${bi(t.own ? 'bal.tol_own' : 'bal.tol_common')})</span>`; })()) : ''}
       ${kv('ut.serial', esc(m.serial || ''))}${kv('ut.multiplier', fmtNumber(mult))}
       ${kv('ut.note', esc(m.note || ''))}${kv('ut.segments_n', segs.length > 1 ? String(segs.length) : '')}
     </div></details></div>`;
@@ -493,6 +495,16 @@ export async function renderMeterForm(view, ctx) {
     ? fieldWrap('utility_type', 'ut.col.type', `<div class="segs" id="f-utility_type" role="radiogroup">${UTILITY_TYPES.map((t) => `<button type="button" class="seg" data-ut="${t}" aria-pressed="false">${icoOf(t)} ${bi('meter_kind.' + t)}</button>`).join('')}</div>`, { required: true, hint: bi('ut.type_fixed') })
     : `<div class="kv"><span>${bi('ut.col.type')}</span><strong>${icoOf(rec.utility_type)} ${bi('meter_kind.' + rec.utility_type)} (${esc(unitOf(rec))})</strong></div>`;
   const nowLocal = vnLocal(nowMs());
+  // Ngưỡng thất thoát riêng (d1.27): đồng hồ tổng (có nhánh) hoặc đồng hồ chưa có tổng (có thể là tổng); nhánh thuần thì ẩn
+  const kidsN = add ? 0 : d.meters.filter((x) => x.parent_meter_id === rec.meter_id).length;
+  const ownTol = rec && rec.loss_tol_pct !== null && rec.loss_tol_pct !== undefined && rec.loss_tol_pct !== '' ? Number(rec.loss_tol_pct) : null;
+  const showTol = add || kidsN > 0 || !rec.parent_meter_id || ownTol !== null;
+  const tolField = (cur) => {
+    const t = st.type ? tolCommon(st.type) : null;
+    return fieldWrap('loss_tol_pct', 'bal.tol_field', `<input class="inp num" id="f-loss_tol_pct" name="loss_tol_pct" type="text" inputmode="decimal" autocomplete="off" data-num="dec" maxlength="5"
+      value="${esc(cur !== undefined ? cur : (ownTol === null ? '' : fmtNumber(ownTol, 1)))}" placeholder="${t === null ? '' : esc(fmtNumber(t, 1))}"><div class="amb" hidden></div>`,
+    { hint: bi('bal.tol_field_hint', { T: t === null ? '—' : fmtNumber(t, 1) }) });
+  };
   view.innerHTML = `<form class="form-card card ut-form" novalidate>
     ${online() ? '' : `<p class="banner warn">${bi('sync.need_network')}</p>`}
     ${typeSeg}
@@ -503,6 +515,7 @@ export async function renderMeterForm(view, ctx) {
     ${selectInput('read_freq', 'ut.read_freq', READ_FREQS.map((f) => [f, bi('freq_each.' + f)]), rec ? rec.read_freq || 'DAY' : 'DAY', { empty: null, hint: bi('ut.freq_hint') })}
     ${fieldWrap('multiplier', 'ut.multiplier', `<input class="inp num" id="f-multiplier" name="multiplier" type="text" inputmode="decimal" autocomplete="off" data-num="dec" value="${esc(fmtNumber(rec ? curMultiplier(rec, d.segsBy.get(rec.meter_id)) : 1))}"${used ? ' disabled' : ''}><div class="amb" hidden></div>`, { hint: bi(used ? 'ut.multiplier_event_hint' : 'ut.multiplier_hint') })}
     ${textInput('serial', 'ut.serial', rec ? rec.serial : '', { maxlength: 80 })}
+    ${showTol ? `<div id="tol-box">${tolField()}</div>` : ''}
     ${bilingualInputs('position', rec, { required: false, labelKey: 'ut.position' })}
     ${textArea('note', 'ut.note', rec ? rec.note : '', { rows: 2 })}
     ${add ? `<fieldset class="bi-pair"><legend>${bi('ut.opening_create')}</legend>
@@ -523,6 +536,8 @@ export async function renderMeterForm(view, ctx) {
     st.type = b.dataset.ut;
     $$('[data-ut]', form).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     paintParent();
+    const tb = $('#tol-box', form);
+    if (tb) { tb.innerHTML = tolField($('#f-loss_tol_pct', form).value); wireForm(tb); }
   }));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -536,6 +551,8 @@ export async function renderMeterForm(view, ctx) {
     if (myAreas().length && !val('area_id')) errs.push({ field: 'area_id', key: 'field.required' });
     const mult = $('#f-multiplier', form).disabled ? undefined : val('multiplier');
     if (mult !== undefined && (Number.isNaN(mult) || mult === null || mult <= 0)) errs.push({ field: 'multiplier', key: 'ut.value_bad' });
+    const tol = $('#f-loss_tol_pct', form) ? val('loss_tol_pct') : undefined;
+    if (tol !== undefined && tol !== null && (Number.isNaN(tol) || tol < 0 || tol > 50)) errs.push({ field: 'loss_tol_pct', key: 'bal.tol_bad' });
     let openV, openAt;
     if (add) {
       openV = val('opening_value');
@@ -560,6 +577,7 @@ export async function renderMeterForm(view, ctx) {
     ch('serial', val('serial'), rec && rec.serial);
     ch('note', val('note'), rec && rec.note);
     if (mult !== undefined && (add || Number(mult) !== curMultiplier(rec, d.segsBy.get(rec.meter_id)))) p.multiplier = mult;
+    if (tol !== undefined && (add ? tol !== null : (tol === null ? ownTol !== null : Math.round(tol * 10) / 10 !== ownTol))) p.loss_tol_pct = tol === null ? '' : tol;
     if (add && openV !== null) { p.opening_value = openV; p.opening_at = openAt; }
     if (!add && Object.keys(p).length === 1) { toast(bi('ut.nothing_changed')); return; }
     const btn = $('#mf-save', form);
@@ -574,6 +592,7 @@ export async function renderMeterForm(view, ctx) {
     toast(add ? bi('ut.meter_added', { C: res.data.display_code || '' }) : bi('form.saved'), 'ok');
     full.id = '';
     await afterCommit();
+    if (p.loss_tol_pct !== undefined || p.parent_meter_id !== undefined) fetchBalanceAlerts(); // ngưỡng / cây tổng – nhánh đổi: báo Chờ xử lý tính lại
     navigate('/meters/' + encodeURIComponent(p.meter_id), { replace: true });
   });
   const ab = $('#mf-active', form);

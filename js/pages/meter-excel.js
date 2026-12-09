@@ -15,8 +15,8 @@ import { meterData, curMultiplier, vnLocal } from '../meters.js';
 
 const online = () => navigator.onLine && !app.offline;
 export const METER_FIELDS = ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'utility_type', 'area_code', 'parent_meter_code', 'read_freq',
-  'multiplier', 'serial', 'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'record_version'];
-const METER_TYPES = ['code', 'code', 'text', 'text', 'code', 'code', 'code', 'code', 'num', 'code', 'text', 'text', 'text', 'num', 'text', 'bool', 'num'];
+  'multiplier', 'serial', 'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'loss_tol_pct', 'record_version'];
+const METER_TYPES = ['code', 'code', 'text', 'text', 'code', 'code', 'code', 'code', 'num', 'code', 'text', 'text', 'text', 'num', 'text', 'bool', 'num', 'num'];
 export const READING_FIELDS = ['meter_code', 'measured_at', 'cumulative_value', 'note_vi', 'note_zh'];
 const READING_TYPES = ['code', 'text', 'num', 'text', 'text'];
 const MAX_SHOW = 200;
@@ -101,7 +101,7 @@ export function toPayload(file, rows, hm) {
         let x = v[k];
         if (k === 'utility_type') x = TYPE_ALIAS[low(x)] || String(x ?? '').trim().toUpperCase();
         else if (k === 'read_freq') x = FREQ_ALIAS[low(x)] || String(x ?? '').trim().toUpperCase();
-        else if (k === 'multiplier' || k === 'opening_value' || k === 'record_version') x = numCell(x);
+        else if (k === 'multiplier' || k === 'opening_value' || k === 'record_version' || k === 'loss_tol_pct') x = numCell(x);
         else if (k === 'opening_at') x = timeCell(x, hm);
         else if (k === 'active') x = boolCell(x);
         else x = typeof x === 'string' ? x.trim() : (x === '' || x === null || x === undefined ? '' : String(x));
@@ -134,7 +134,8 @@ async function buildTemplate(withMeters) {
     const p = m.parent_meter_id ? d.byId.get(m.parent_meter_id) : null;
     const a = areaMap.get(m.area_id);
     return [m.meter_id, m.meter_code, m.name_vi || '', m.name_zh || '', m.utility_type, a ? a.area_code || '' : '', p ? p.meter_code : '', m.read_freq || 'DAY',
-      curMultiplier(m, d.segsBy.get(m.meter_id)), m.serial || '', m.position_vi || '', m.position_zh || '', m.note || '', '', '', m.active !== false, Number(m.record_version) || 1];
+      curMultiplier(m, d.segsBy.get(m.meter_id)), m.serial || '', m.position_vi || '', m.position_zh || '', m.note || '', '', '', m.active !== false,
+      m.loss_tol_pct === null || m.loss_tol_pct === undefined ? '' : m.loss_tol_pct, Number(m.record_version) || 1];
   });
   X.utils.book_append_sheet(wb, buildSheet(X, METER_FIELDS, METER_FIELDS.map((k) => pair('ut.x.' + k)), METER_TYPES, mrows, { textRows: mrows.length + 50 }), 'meters');
   X.utils.book_append_sheet(wb, buildSheet(X, READING_FIELDS, READING_FIELDS.map((k) => pair('ut.x.r_' + k)), READING_TYPES, [], { textRows: 300 }), 'readings');

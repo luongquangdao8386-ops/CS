@@ -67,7 +67,7 @@ test('họ khóa ghép động đủ thành viên', () => {
     'ut.event_type_help.': ['REPLACE', 'RESET', 'MULTIPLIER_CHANGE'],
     'ut.x.act_': ['ADD', 'UPDATE', 'SAME', 'ERROR'],
     'ut.x.': ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'utility_type', 'area_code', 'parent_meter_code', 'read_freq', 'multiplier', 'serial',
-      'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'record_version', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'],
+      'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'loss_tol_pct', 'record_version', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'],
     'ut.x.r_': ['meter_code', 'measured_at', 'cumulative_value', 'note_vi', 'note_zh']
   };
   // Dòng kiểm tra sức khỏe máy chủ (24_system.js add('khóa', …))

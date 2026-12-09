@@ -68,6 +68,9 @@ var ACTION_TABLE_ = [
   // Điện nước Phiên 4 (d1.10): báo cáo tháng (xem trước + Excel trên máy; PDF máy chủ dựng, mỗi loại một trang A4) — mọi cấp, khu vực mình
   'meter.report|1|net|R',
   'meter.reportPdf|1|net|R',
+  // Điện nước Phiên 5 (d1.27): báo thất thoát tháng vừa xong ở Chờ xử lý + ghi cách xử lý — Trưởng bộ phận, Quản trị (khu vực mình)
+  'meter.balanceAlerts|3|net|R',
+  'meter.balanceNote|3|net|W',
   // Báo cáo
   'report.pdf|1|net|R',
   // In hồ sơ tháng (d1.20): Trưởng bộ phận trở lên in cả tập theo tháng (dựng theo bước), xem/tải lại hồ sơ đã lưu Drive

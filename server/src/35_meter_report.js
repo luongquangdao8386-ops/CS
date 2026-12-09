@@ -9,8 +9,8 @@
  *
  * Cân bằng: mỗi đồng hồ có nhánh trực tiếp (Meters.parent_meter_id trỏ tới nó): Thất thoát = Tổng − cộng nhánh trực tiếp; % = Thất thoát ÷ Tổng.
  * |%| ≤ ngưỡng → OK; % > ngưỡng → OVER (vượt ngưỡng); % < −ngưỡng → UNDER (nhánh lớn hơn tổng); tổng hoặc một nhánh thiếu số → MISSING
- * (không tính, không đoán); kỳ chưa kết thúc → OPEN. Ngưỡng chung theo loại: Settings meter_loss_tol_elec (3 %) / meter_loss_tol_water (5 %).
- * Ngưỡng riêng từng đồng hồ tổng và báo ở Chờ xử lý: Phiên 5.
+ * (không tính, không đoán); kỳ chưa kết thúc → OPEN. Ngưỡng chung theo loại: Settings meter_loss_tol_elec (3 %) / meter_loss_tol_water (5 %);
+ * ngưỡng riêng của từng đồng hồ tổng: Meters.loss_tol_pct (Phiên 5, d1.27, schema 1.6.0). Báo ở Chờ xử lý + cách xử lý: 42_meter_loss.js.
  */
 
 var LOSS_TOL_DEFAULT_ = { ELECTRICITY: 3, WATER: 5 };
@@ -50,6 +50,28 @@ function lossTolCfg_() {
   return out;
 }
 
+/** Ngưỡng (%) nhập vào: 0–50, làm tròn 0,1; trống/sai → null */
+function lossTolNum_(v) {
+  if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+  var n = Number(String(v).replace(',', '.'));
+  if (!isFinite(n) || n < 0 || n > 50) return null;
+  return Math.round(n * 10) / 10;
+}
+
+/** Máy chủ đã chạy migrateSchema 1.6.0: Meters.loss_tol_pct, sheet BalanceNotes */
+function balReady_(st) {
+  try {
+    var v = st ? stateGet_(st, 'schema_version', '') : sysStateCached_().schema_version;
+    return cmpVersion_(v || '0', METER_BAL_SCHEMA_) >= 0;
+  } catch (e) { return false; }
+}
+
+/** Ngưỡng của một đồng hồ tổng: riêng (Meters.loss_tol_pct) nếu có, không thì ngưỡng chung của loại → {pct, own} */
+function lossTolOf_(m, tolCfg) {
+  var own = lossTolNum_(m.loss_tol_pct);
+  return own !== null ? { pct: own, own: true } : { pct: tolCfg[m.utility_type], own: false };
+}
+
 /** Nhánh trực tiếp của mỗi đồng hồ trong danh sách (đồng hồ ngừng dùng mà không có số nào trong khoảng thì bỏ) */
 function meterKids_(meters, d) {
   var kids = {};
@@ -75,7 +97,8 @@ function balanceVerdict_(P, S, tol) {
 /**
  * Cân bằng kỳ [a, b] cho các đồng hồ có nhánh trong `scope`. `calc` = scope + nhánh trực tiếp (để có số của nhánh ngoài phạm vi đang xem).
  * Dòng theo thứ tự cây: {meter_id, meter_code, name_vi, name_zh, utility_type, unit, level, consumption, children_n, children_sum, loss, pct,
- * tol, status: OK|OVER|UNDER|MISSING|OPEN, missing: [mã thiếu số], children: [{meter_id, meter_code, name_vi, name_zh, consumption, status}]}
+ * tol, tol_own (ngưỡng riêng của đồng hồ), area_id, status: OK|OVER|UNDER|MISSING|OPEN, missing: [mã thiếu số],
+ * children: [{meter_id, meter_code, name_vi, name_zh, consumption, status}]}
  */
 function meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg) {
   var kids = meterKids_(calc, d);
@@ -95,10 +118,11 @@ function meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg) {
     if (!kids[m.meter_id] || rows[m.meter_id]) return;
     var p = per(m);
     var ch = kids[m.meter_id].map(function (c) { return { m: c, r: per(c) }; });
+    var tol = lossTolOf_(m, tolCfg);
     var row = {
       meter_id: m.meter_id, meter_code: m.meter_code, name_vi: m.name_vi || '', name_zh: m.name_zh || '', utility_type: m.utility_type,
       unit: m.unit || UTILITY_UNIT_[m.utility_type], level: level(m), consumption: p.status === 'OK' ? p.consumption : null,
-      children_n: ch.length, children_sum: null, loss: null, pct: null, tol: tolCfg[m.utility_type], status: 'OK', missing: [],
+      area_id: m.area_id || '', children_n: ch.length, children_sum: null, loss: null, pct: null, tol: tol.pct, tol_own: tol.own, status: 'OK', missing: [],
       children: ch.map(function (x) {
         return { meter_id: x.m.meter_id, meter_code: x.m.meter_code, name_vi: x.m.name_vi || '', name_zh: x.m.name_zh || '',
           consumption: x.r.status === 'OK' ? x.r.consumption : null, status: x.r.status };
@@ -264,7 +288,8 @@ function meterReportData_(ctx, p) {
   var tolCfg = lossTolCfg_();
   var balance = meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg);
   var bd = null;
-  if (focus && ids[focus.meter_id]) bd = meterBalanceDaily_(d, calc, focus, a, b, W, nowMs, tolCfg[focus.utility_type]);
+  if (focus && ids[focus.meter_id]) bd = meterBalanceDaily_(d, calc, focus, a, b, W, nowMs, lossTolOf_(focus, tolCfg).pct);
+  balanceNotesAttach_(balance, f.ym);
   var types = UTILITY_TYPES_.filter(function (t) {
     return (!f.utility_type || f.utility_type === t) && rows.some(function (r) { return r.utility_type === t; });
   });
@@ -465,12 +490,27 @@ function utilBalanceTable_(pd, rows, unit) {
     var name = new Array(r.level * 2 + 1).join(' ') + (r.level ? '↳ ' : '') + r.meter_code + (r.name_vi ? ' · ' + r.name_vi : '') + '\n' + lab_('bal.n_children', { N: r.children_n });
     var res = lab_('balance_status.' + r.status) + (r.status === 'MISSING' && r.missing.length ? '\n' + lab_('bal.missing', { C: r.missing.slice(0, 4).join(', ') + (r.missing.length > 4 ? '…' : '') }) : '');
     return [name, r.consumption === null ? '—' : fmtQty_(r.consumption), r.children_sum === null ? '—' : fmtQty_(r.children_sum),
-      balLossText_(r.loss, r.pct), fmtQty_(r.tol, 1) + ' %', res];
+      balLossText_(r.loss, r.pct), fmtQty_(r.tol, 1) + ' %' + (r.tol_own ? '\n' + lab_('bal.tol_own') : ''), res];
   });
   return pdfTable_(pd, head, data, ['text', 'num', 'num', 'num', 'num', 'text'], {
     fontSize: 7,
     cellColor: function (i, c) { return c === 5 ? balColor_(rows[i].status) : (c === 3 && (rows[i].status === 'OVER' || rows[i].status === 'UNDER') ? PDF_C_.bad : null); }
   });
+}
+
+/** Cách xử lý thất thoát Trưởng bộ phận đã ghi (d1.27): Đồng hồ tổng | Kết quả lúc ghi | Cách xử lý | Người ghi, ngày */
+function utilBalanceNotes_(pd, rows) {
+  var list = rows.filter(function (r) { return r.note; });
+  if (!list.length) return;
+  pdfHeading_(pd, lab_('bal.notes_title'), 6);
+  var head = [lab_('bal.col.main'), lab_('bal.col.result'), lab_('bal.col.resolution'), lab_('bal.col.noted_by')];
+  var data = list.map(function (r) {
+    var n = r.note;
+    var res = lab_('balance_status.' + n.status).split(' · ')[0] + (n.pct === null || n.pct === undefined || n.pct === '' ? '' : ' ' + fmtQty_(n.pct, 2) + ' %');
+    return [r.meter_code + (r.name_vi ? ' · ' + r.name_vi : ''), res, [n.resolution_vi, n.resolution_zh].filter(String).join('\n'),
+      (n.resolved_by_name || '') + '\n' + fmtDateVN_(n.resolved_at)];
+  });
+  pdfTable_(pd, head, data, ['text', 'text', 'text', 'text'], { fontSize: 7 });
 }
 
 /** Phân bổ theo nhánh (lọc một đồng hồ tổng): 10 nhánh dùng nhiều nhất, còn lại gộp, cộng phần thất thoát */
@@ -579,6 +619,7 @@ function utilPage_(pd, data, ut, code, chartBlob, first) {
   if (bal.length) {
     pdfHeading_(pd, lab_('bal.title'), 6);
     utilBalanceTable_(pd, bal, unit);
+    utilBalanceNotes_(pd, bal);
   }
   if (bd) {
     utilBalanceShare_(pd, bal[0], ut);

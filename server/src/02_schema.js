@@ -57,7 +57,7 @@ var SHEETS = {
   // Đồng hồ là danh mục riêng của Checksheet (M&E không còn đồng hồ); khu vực lấy từ M&E (Areas). read_freq: SHIFT/DAY/WEEK/MONTH
   Meters: { book: 'B', dot: 1, key: 'meter_id', c: true, i18n: true,
     cols: 'meter_id meter_code name_vi name_zh utility_type area_id parent_meter_id current_segment_id serial unit multiplier ' +
-      'read_freq position_vi position_zh qr_key active note' },
+      'read_freq position_vi position_zh qr_key active note loss_tol_pct' },
   // Giai đoạn: thay đồng hồ / đặt lại / đổi hệ số mở giai đoạn mới (số đóng, số mở); giai đoạn 1 mở khi thêm đồng hồ
   MeterSegments: { book: 'B', dot: 1, key: 'segment_id', c: true,
     cols: 'segment_id meter_id serial start_at end_at opening_value closing_value multiplier event_id status seq_no' },
@@ -70,6 +70,10 @@ var SHEETS = {
   MeterEvents: { book: 'B', dot: 1, key: 'event_id', c: true, i18n: true,
     cols: 'event_id meter_id event_type event_at old_serial new_serial closing_value opening_value old_segment_id new_segment_id ' +
       'old_multiplier new_multiplier status approved_by approved_at reject_reason note_vi note_zh' },
+  // Thất thoát (d1.27, schema 1.6.0): Trưởng bộ phận ghi cách xử lý khi đồng hồ tổng vượt ngưỡng / nhánh lớn hơn tổng trong một tháng
+  // (một dòng mỗi đồng hồ tổng mỗi tháng; note_id cố định theo tháng + đồng hồ). Số liệu lúc ghi giữ lại để tra; báo cáo tính lại số mới.
+  BalanceNotes: { book: 'B', dot: 1, key: 'note_id', c: true, i18n: true,
+    cols: 'note_id ym meter_id utility_type status consumption children_sum loss pct tol resolution_vi resolution_zh resolved_by resolved_at' },
   // Chốt tháng (d1.22, schema 1.4.0): một dòng mỗi lần chốt một tháng cho một khu vực ('*' = cả nhà máy). Mở khóa: status UNLOCKED
   // (giữ dòng làm lịch sử, bản in lại ghi "chốt … · mở khóa …"); chốt lại = dòng mới
   MonthLocks: { book: 'B', dot: 1, key: 'lock_id', c: true,
@@ -107,7 +111,8 @@ var TYPE_OVERRIDES_ = {
   start_date: 'DATE', work_date: 'DATE',
   // Điện nước
   multiplier: 'NUMBER', opening_value: 'NUMBER', closing_value: 'NUMBER', cumulative_value: 'NUMBER', multiplier_at_reading: 'NUMBER',
-  seq_no: 'INT', serial: 'STRING', old_serial: 'STRING', new_serial: 'STRING', old_multiplier: 'NUMBER', new_multiplier: 'NUMBER'
+  seq_no: 'INT', serial: 'STRING', old_serial: 'STRING', new_serial: 'STRING', old_multiplier: 'NUMBER', new_multiplier: 'NUMBER',
+  loss_tol_pct: 'NUMBER', consumption: 'NUMBER', children_sum: 'NUMBER', loss: 'NUMBER', pct: 'NUMBER', tol: 'NUMBER', ym: 'STRING'
 };
 
 /** Kiểu cột suy theo tên. */
