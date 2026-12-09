@@ -44,7 +44,7 @@ Ghi chú:
 6. Nhắn **"phát hành Checksheet"**. Nhắn ở phiên này hoặc ở đầu phiên Checksheet tiếp theo đều được.
 
 ## Thông tin cho phiên sau (kỹ thuật)
-- **Checksheet:** bản **d1.22 Chốt tháng** (gồm d1.21) đã phát hành THẬT 09/12/2026 (`main` CS, schema 1.4.0). Phiên Checksheet sau làm tiếp từ `main`.
+- **Checksheet:** bản **d1.23 Ảnh nền** (trên d1.22 Chốt tháng, schema 1.4.0) đã phát hành THẬT 09/12/2026 (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
