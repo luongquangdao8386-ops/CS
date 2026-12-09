@@ -30,6 +30,8 @@ var HANDLERS_ = {
   'template.isoList': function (ctx) { return templateIsoList_(ctx); },
   'template.isoSeed': function (ctx) { return templateIsoSeed_(ctx); },
   'template.isoUpdate': function (ctx) { return templateIsoUpdate_(ctx); },
+  'template.pmApply': function (ctx) { return templatePmApply_(ctx); },
+  'pm.report': function (ctx) { return pmReport_(ctx); },
   'template.purgeInfo': function (ctx) { return templatePurgeInfo_(ctx); },
   'template.purge': function (ctx) { return templatePurge_(ctx); },
   'library.edit': function (ctx) { return libraryEdit_(ctx); },

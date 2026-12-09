@@ -53,7 +53,8 @@ test('template.isoSeed bộ FORMS: ký hiệu như biểu (✓ Đạt, ✗ Khôn
     assert.equal(t.frequency, k === 'KB-09' ? 'WEEK' : 'DAY');
   }
   const nk = itemsOf(env, 'KB-01');
-  assert.equal(nk.length, 10);
+  assert.equal(nk.filter((x) => !x.cycle).length, 10);
+  assert.deepEqual(nk.filter((x) => x.cycle).map((x) => x.cycle), ['W', 'W', 'M'], 'd1.25: phần bảo dưỡng định kỳ cuối mẫu');
   assert.equal(nk[2].name_vi, 'Áp suất cấp khí');
   assert.equal(nk[2].std_text_vi, '0,60 ~ 0,80 MPa');
   assert.match(nk[2].how_vi, /^Màn hình: .*Không đạt: Áp thấp/);

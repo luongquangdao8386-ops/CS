@@ -1284,4 +1284,12 @@ export const DICT = {"rpt.title":["Phiếu kiểm tra thiết bị","设备点�
 "bg.hint":["Nên dùng ảnh ngang (16:9), phần đẹp nằm giữa ảnh; góc trên bên trái có logo Checksheet nên tránh chữ ở đó. App tự thu nhỏ còn cạnh dài 1920 px trước khi gửi.","建议使用横向图片（16:9），主体居中；左上角有Checksheet标志，避免该处有文字。发送前应用自动缩小至最长1920像素。"],
 "bg.preview_note":["Xem trước: trên điện thoại ảnh bị cắt bớt hai bên, trên máy tính cắt bớt trên dưới.","预览：手机上两侧会被裁切，电脑上上下会被裁切。"],
 "bg.small":["Ảnh nhỏ (dưới 1000 px) — trên máy tính có thể bị mờ","图片较小（不足1000像素）——电脑上可能模糊"],
-"bg.bad":["Không đọc được ảnh này — chọn ảnh JPEG hoặc PNG khác","无法读取此图片——请选择其他JPEG或PNG图片"]};
+"bg.bad":["Không đọc được ảnh này — chọn ảnh JPEG hoặc PNG khác","无法读取此图片——请选择其他JPEG或PNG图片"],
+"cycle.W":["Tuần","每周"],
+"cycle.M":["Tháng","每月"],
+"cycle.Q":["Quý","每季"],
+"cycle.H":["6 tháng","半年"],
+"cycle.Y":["Năm","每年"],
+"rpt.row_maint":["Người bảo dưỡng","保养人"],
+"ds.pm_done":["BD {N}/{M}","保养 {N}/{M}"],
+"ds.pm_open":["BD chưa làm {N}","保养未做 {N}"]};

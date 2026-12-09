@@ -29,7 +29,7 @@ var SHEETS = {
   LibraryItems: { book: 'B', dot: 1, key: 'item_id', c: true, i18n: true,
     cols: 'item_id ' + STD_COLS_ + ' sort_order active builtin' },
   // off_days (d1.11): mẫu theo ca/ngày nghỉ theo lịch công ty (Settings off_weekdays, off_dates_json) — ngày nghỉ không phải kiểm.
-  // plan_json (d1.11, dùng từ Phiên 2 bảo dưỡng theo kế hoạch năm): lịch {ngày: [STT hạng mục]} của mẫu theo kế hoạch.
+  // plan_json (d1.11, dùng từ d1.25): lịch bảo dưỡng {v:1, items:{item_key: [ngày…]}} của mẫu theo Kế hoạch năm.
   Templates: { book: 'B', dot: 1, key: 'template_id', c: true, i18n: true,
     cols: 'template_id template_code name_vi name_zh frequency shifts revision active note_vi note_zh form_code off_days plan_json' },
   // Mỗi lần sửa mẫu = một phiên bản mới (đủ các dòng); item_key giữ nguyên qua các phiên bản (tiêu chuẩn riêng theo máy dựa vào đó)
@@ -38,10 +38,11 @@ var SHEETS = {
     cols: 'template_item_id template_id revision item_key step_no ' + STD_COLS_ + ' required photo_on_fail library_item_id cycle' },
   Assignments: { book: 'B', dot: 1, key: 'assignment_id', c: true,
     cols: 'assignment_id machine_id template_id active overrides_json start_date note' },
-  // Một lượt kiểm = một dòng (kết quả từng hạng mục và tiêu chuẩn lúc kiểm nằm trong results_json)
+  // Một lượt kiểm = một dòng (kết quả từng hạng mục và tiêu chuẩn lúc kiểm nằm trong results_json).
+  // pm_json (d1.25, schema 1.5.0): việc bảo dưỡng định kỳ đã ghi trong lượt [{k: item_key, r: kết quả, s: ký hiệu, b: người ghi}]
   Runs: { book: 'B', dot: 1, key: 'run_id', c: true,
     cols: 'run_id machine_id template_id template_revision assignment_id frequency period_key work_date shift status results_json ' +
-      'filled_count total_count fail_count warn_count checked_by checked_at note' },
+      'filled_count total_count fail_count warn_count checked_by checked_at note pm_json' },
   Abnormals: { book: 'B', dot: 1, key: 'abnormal_id', c: true, i18n: true,
     cols: 'abnormal_id run_id machine_id template_id item_key item_name_vi item_name_zh value_text std_text result note ' +
       'period_key work_date shift reported_by reported_at status resolution_vi resolution_zh resolved_by resolved_at' },

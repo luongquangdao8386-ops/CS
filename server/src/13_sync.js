@@ -37,7 +37,7 @@ var SYNC_PACK_PAGE_ROWS_ = 5000;
  * Phần tĩnh của một kết quả trong lượt kiểm (tên hạng mục, kiểu nhập, tiêu chuẩn, chữ tiêu chuẩn…): giống nhau ở mọi lượt kiểm
  * cùng hạng mục → gửi một lần trong `dict` của phản hồi; phần giá trị (✓ Đạt…) cũng vậy. Kết quả chỉ còn {"$s", "$v"}. Một lượt ~9,7 KB → ~1,3 KB.
  */
-var RUN_STATIC_KEYS_ = { item_key: 1, template_item_id: 1, step_no: 1, group_key: 1, name_vi: 1, name_zh: 1, input_type: 1, unit: 1, std: 1, std_vi: 1, std_zh: 1, overridden: 1 };
+var RUN_STATIC_KEYS_ = { item_key: 1, template_item_id: 1, step_no: 1, group_key: 1, name_vi: 1, name_zh: 1, input_type: 1, unit: 1, std: 1, std_vi: 1, std_zh: 1, overridden: 1, pm: 1, cycle: 1 };
 
 /** Các loại hồ sơ máy chủ đang gửi (theo schema đã migrate) */
 function syncEntities_(st) {

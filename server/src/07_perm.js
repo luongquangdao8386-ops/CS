@@ -40,6 +40,8 @@ var ACTION_TABLE_ = [
   'template.isoList|3|net|R',
   'template.isoSeed|3|pin|W',
   'template.isoUpdate|3|pin|W',
+  'template.pmApply|3|pin|W',
+  'pm.report|1|net|R',
   // Xóa hẳn mẫu: mẫu đã có dữ liệu kiểm thì chỉ owner (kiểm trong templatePurge_)
   'template.purgeInfo|3|net|R',
   'template.purge|3|pin|W',

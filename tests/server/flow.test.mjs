@@ -189,9 +189,13 @@ test('gán máy, tiêu chuẩn riêng; kiểm: đánh giá trên máy chủ, Kh�
   const abn = env.rows('Abnormals');
   assert.equal(abn.length, 1);
   assert.equal(abn[0].status, 'CANCELLED');
-  // Người kiểm khác không sửa được lượt của người khác
-  r = kt2.write('check.submit', { run_id: runId, results: fixed }, { expected_version: 2 });
-  assert.equal(r.code, 'FORBIDDEN');
+  // Người kiểm khác không sửa được mục người khác đã ghi (d1.25: chỉ điền mục còn trống / mục của mình — người bảo dưỡng ghi thêm)
+  const changed = fixed.map((x) => (x.item_key === key('Áp suất khí nén') ? { ...x, value: 7.3 } : x));
+  r = kt2.write('check.submit', { run_id: runId, results: changed }, { expected_version: 2 });
+  assert.equal(r.code, 'VALIDATION_ERROR');
+  assert.equal(r.errors[0].code, 'RESULT_NOT_YOURS');
+  r = kt2.write('check.submit', { run_id: runId, results: fixed.filter((x) => x.item_key !== key('Áp suất khí nén')) }, { expected_version: 2 });
+  assert.equal(r.errors[0].code, 'RESULT_NOT_YOURS', 'bỏ mục người khác đã ghi cũng không được');
   // Ca không thuộc mẫu, ngày quá cũ
   r = kt.write('check.submit', { run_id: uuid(), assignment_id: aid, work_date: '2026-10-28', shift: '4', results });
   assert.equal(r.errors[0].code, 'PERIOD_INVALID');

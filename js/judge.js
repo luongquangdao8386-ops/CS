@@ -3,7 +3,7 @@
 
 export const STD_FIELDS = ['unit', 'std_type', 'std_min', 'std_max', 'std_nominal', 'std_tol_pct', 'warn_lo', 'warn_hi', 'choices_json', 'extra_json', 'std_text_vi', 'std_text_zh'];
 const STD_LIMITS = ['std_min', 'std_max', 'std_nominal', 'std_tol_pct', 'warn_lo', 'warn_hi'];
-const ITEM_COPY =['item_key', 'template_item_id', 'step_no', 'group_key', 'name_vi', 'name_zh', 'input_type', 'how_vi', 'how_zh', 'required', 'photo_on_fail', 'i18n_meta'];
+const ITEM_COPY =['item_key', 'template_item_id', 'step_no', 'group_key', 'name_vi', 'name_zh', 'input_type', 'how_vi', 'how_zh', 'required', 'photo_on_fail', 'i18n_meta', 'cycle'];
 export const DEFAULT_SHIFTS = [{ no: 1, start: '06:00', end: '14:00' }, { no: 2, start: '14:00', end: '22:00' }, { no: 3, start: '22:00', end: '06:00' }];
 
 export function numOrNull(v) {
@@ -237,6 +237,53 @@ export function offDayKind(iso, settings) {
 export function tplOffDay(tpl, iso, settings) {
   if (!tpl || tpl.off_days !== true || (tpl.frequency !== 'DAY' && tpl.frequency !== 'SHIFT')) return '';
   return offDayKind(iso, settings);
+}
+
+/* Bảo dưỡng định kỳ trong biểu (d1.25) — như isPmItem_/pmPlan_/pmDueAt_/pmOccur_ của máy chủ (17_judge.js) */
+export const PM_CYCLES = ['W', 'M', 'Q', 'H', 'Y'];
+export const PM_CARRY_DAYS = 30;
+export function isPmItem(it) { return !!it && PM_CYCLES.includes(String(it.cycle || '')); }
+function pmDays(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+
+/** Lịch bảo dưỡng của mẫu: {item_key: [ngày tăng dần]} */
+export function pmPlan(tpl) {
+  let p = tpl ? tpl.plan_json : null;
+  if (typeof p === 'string') { try { p = p ? JSON.parse(p) : null; } catch (e) { p = null; } }
+  const items = p && typeof p === 'object' && p.items && typeof p.items === 'object' ? p.items : {};
+  const out = {};
+  for (const k of Object.keys(items)) {
+    const a = (Array.isArray(items[k]) ? items[k] : []).map(String).filter((d, i, arr) => /^\d{4}-\d{2}-\d{2}$/.test(d) && arr.indexOf(d) === i);
+    a.sort();
+    if (a.length) out[k] = a;
+  }
+  return out;
+}
+
+/** Việc bảo dưỡng của một hạng mục tại ngày day → {plan, overdue, late, done} | null */
+export function pmDueAt(dates, doneDates, day, carry = PM_CARRY_DAYS) {
+  let p = null;
+  for (let i = 0; i < (dates || []).length && dates[i] <= day; i++) p = dates[i];
+  if (!p) return null;
+  let done = null;
+  for (const d of doneDates || []) if (d >= p && d <= day && (!done || d < done)) done = d;
+  if (done && done < day) return null;
+  const late = pmDays(p, day);
+  if (!done && late > carry) return null;
+  return { plan: p, overdue: p < day, late, done };
+}
+
+/** Kế hoạch – thực hiện của một hạng mục → [{plan, done, status DONE|LATE|MISSED|OVERDUE|DUE|PLANNED, late}] */
+export function pmOccur(dates, done, today) {
+  return (dates || []).map((p, i) => {
+    const next = dates[i + 1] || null;
+    const hit = (done || []).find((x) => x.d >= p && (!next || x.d < next)) || null;
+    let st;
+    if (hit) st = hit.d === p ? 'DONE' : 'LATE';
+    else if (p > today) st = 'PLANNED';
+    else if (p === today) st = 'DUE';
+    else st = next && next <= today ? 'MISSED' : 'OVERDUE';
+    return { plan: p, done: hit, status: st, late: hit ? pmDays(p, hit.d) : 0 };
+  });
 }
 
 export function periodKey(freq, workDate, shift) {

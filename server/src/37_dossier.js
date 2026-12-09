@@ -247,7 +247,8 @@ function dossierMachine_(ctx, pd, job, sec, i, logo, dir, lk) {
     code: job.code, logo: logo, prepared: job.by_name, dir: dir, budgetAdj: 14,
     right: [lab_('ds.part', { N: i + 1, T: job.sections.length })].concat(dossierLockShort_(job, mac, lk))
   }).map(function (g) {
-    return { f: g.form_code || g.template_code, s: g.shift, done: g.counts.done, due: g.counts.due, fail: g.counts.fail, miss: g.missed, exc: g.excused.length, open: g.open_fail };
+    return { f: g.form_code || g.template_code, s: g.shift, done: g.counts.done, due: g.counts.due, fail: g.counts.fail, miss: g.missed, exc: g.excused.length, open: g.open_fail,
+      pm: g.pm && g.pm.plan ? [g.pm.done, g.pm.plan, g.pm.open] : null };
   });
   return base;
 }
@@ -390,15 +391,15 @@ function dossierFillToc_(pd, job) {
         g.forEach(function (x) { tot.done += x.done; tot.due += x.due; tot.miss += x.miss.length; tot.open += x.open; tot.fail += x.fail; });
         cells = [String(i + 1), name,
           g.map(function (x) { return (x.f || '—') + shiftTxt(x.s); }).join('\n'),
-          g.map(function (x) { return x.done + '/' + x.due; }).join('\n'),
-          g.map(function (x) { return (x.miss.length ? dossierDays_(x.miss) : '—') + (x.exc ? ' (' + lab_('ds.excused', { N: x.exc }) + ')' : ''); }).join('\n'),
+          g.map(function (x) { return x.done + '/' + x.due + (x.pm ? '\n' + lab_('ds.pm_done', { N: x.pm[0], M: x.pm[1] }) : ''); }).join('\n'),
+          g.map(function (x) { return (x.miss.length ? dossierDays_(x.miss) : '—') + (x.exc ? ' (' + lab_('ds.excused', { N: x.exc }) + ')' : '') + (x.pm && x.pm[2] ? '\n' + lab_('ds.pm_open', { N: x.pm[2] }) : ''); }).join('\n'),
           g.map(function (x) { return x.open ? String(x.open) : '—'; }).join('\n')];
       }
     }
     for (var c = 0; c < cells.length; c++) {
       (function (cell, txt, c) {
         cell.setText(txt);
-        var bad = (c === 4 && e.grids && e.grids.some(function (x) { return x.miss.length; })) || (c === 5 && e.grids && e.grids.some(function (x) { return x.open; }))
+        var bad = (c === 4 && e.grids && e.grids.some(function (x) { return x.miss.length || (x.pm && x.pm[2]); })) || (c === 5 && e.grids && e.grids.some(function (x) { return x.open; }))
           || (e.k === 'U' && !e.skip && ((c === 4 && e.missing) || (c === 5 && e.bal)));
         pdfText_(cell, 8, c === 0 ? PDF_C_.muted : (bad ? PDF_C_.bad : (e.skip ? PDF_C_.muted : PDF_C_.ink)), c === 1 ? false : !!bad, !!e.skip && c > 1);
         pdfCellPad_(cell, 2, 3);

@@ -57,6 +57,8 @@ var SUB_MSG = {
   ITEMS_REQUIRED: ['Mẫu cần ít nhất một hạng mục', '模板至少需要一个项目'],
   SHIFTS_REQUIRED: ['Kiểm theo ca: chọn ít nhất một ca', '按班点检：至少选择一个班次'],
   ISO_ALL_EXIST: ['Các mẫu đã chọn đều đã được tạo', '所选模板均已创建'],
+  RESULT_NOT_YOURS: ['Mục này người khác đã ghi — chỉ điền được mục còn trống hoặc mục của mình; nhờ Trưởng bộ phận sửa', '此项已由他人填写——只能填写空项或本人填写的项；请主管修改'],
+  PLAN_TOO_MANY: ['Lịch bảo dưỡng quá nhiều ngày cho một hạng mục (tối đa 400)', '单个项目的保养计划日期过多（最多400）'],
   ISO_NOTHING_TO_UPDATE: ['Các mẫu đã chọn không còn tiêu chuẩn đề xuất nào để điền', '所选模板没有可填写的建议标准'],
   NO_DATA: ['Không có đồng hồ nào có số liệu trong tháng và bộ lọc này', '该月份及筛选条件下没有任何有数据的计量表'],
   MIGRATE_REQUIRED: ['Máy chủ chưa chạy migrateSchema (thiếu sheet/cột mới)', '服务器尚未运行migrateSchema（缺少新的工作表/列）'],

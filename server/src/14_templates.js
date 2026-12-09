@@ -82,6 +82,14 @@ function templateEdit_(ctx) {
       return { x: x, std: std, key: key, old: old };
     });
   }
+  // Lịch bảo dưỡng (d1.25): {v:1, items:{item_key:[ngày]}} chỉ cho hạng mục có chu kỳ; không gửi = giữ (bỏ lịch của hạng mục đã bỏ)
+  var planIn = null;
+  if (p.plan_json !== undefined) {
+    if (!migrated) errs.push(fieldError_('plan_json', 'MIGRATE_REQUIRED'));
+    var pmKeys = (norm ? norm.map(function (n) { return Object.assign({ item_key: n.key, cycle: n.x.cycle !== undefined ? trimStr_(n.x.cycle) : (n.old ? n.old.cycle : '') }); })
+      : curItems).filter(isPmItem_).map(function (it) { return it.item_key; });
+    planIn = normPlanJson_(p.plan_json, pmKeys, errs);
+  }
   if (errs.length) throw validationError_(errs);
   var trT = applyTranslations_('Templates', ['name', 'note'], p, cur);
   var items = norm ? norm.map(function (n, i) {
@@ -89,7 +97,7 @@ function templateEdit_(ctx) {
     return Object.assign({}, n.std, tr.values, {
       item_key: n.key, step_no: i + 1, required: n.x.required === undefined ? true : !!n.x.required, photo_on_fail: !!n.x.photo_on_fail,
       library_item_id: trimStr_(n.x.library_item_id), i18n_meta: tr.meta,
-      cycle: n.x.cycle !== undefined ? trimStr_(n.x.cycle).slice(0, 20) : (n.old ? n.old.cycle || '' : '')
+      cycle: n.x.cycle !== undefined ? (PM_CYCLES_.indexOf(trimStr_(n.x.cycle)) >= 0 ? trimStr_(n.x.cycle) : '') : (n.old ? n.old.cycle || '' : '')
     });
   }) : null;
   return executeWrite_(ctx, {
@@ -111,6 +119,8 @@ function templateEdit_(ctx) {
       if (p.active !== undefined) row.active = !!p.active; else if (!now) row.active = true;
       if (formCode !== null) row.form_code = formCode; else if (!now) row.form_code = '';
       if (offDays !== null) row.off_days = offDays; else if (!now) row.off_days = false;
+      if (planIn) row.plan_json = planIn;
+      else if (now && changed && migrated && now.plan_json) row.plan_json = planKeep_(now.plan_json, items);
       var writes = [];
       if (!now) {
         row.template_code = allocCode_(st, su, 'TEMPLATE');
@@ -134,7 +144,7 @@ function templateEdit_(ctx) {
         record_version: row.record_version,
         audit: {
           entity_type: 'TEMPLATE', entity_id: id, before_json: now ? { revision: now.revision, name_vi: now.name_vi, frequency: now.frequency } : null,
-          after_json: { revision: row.revision, name_vi: row.name_vi, frequency: row.frequency, shifts: row.shifts, form_code: row.form_code || '', off_days: row.off_days === true, items: items ? items.length : nowItems.length }
+          after_json: { revision: row.revision, name_vi: row.name_vi, frequency: row.frequency, shifts: row.shifts, form_code: row.form_code || '', off_days: row.off_days === true, items: items ? items.length : nowItems.length, plan: planIn ? Object.keys(planIn.items).map(function (k) { return planIn.items[k].length; }).reduce(function (a, x) { return a + x; }, 0) : undefined }
         }
       };
     }

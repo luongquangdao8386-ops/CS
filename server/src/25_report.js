@@ -505,13 +505,21 @@ function monthGrid_(md, tpl, shift, people) {
   // Hạng mục máy này không có (bỏ ở Tiêu chuẩn riêng) và tháng này không có giá trị: không in dòng
   var keys = items.map(function (it) { return effItem_(it, asg ? asg.overrides_json : null); })
     .filter(function (e) { return !offSkip_(e, runs); })
-    .map(function (e) { return { key: e.item_key, vi: e.name_vi, zh: e.name_zh, std: stdText_(e, 'vi') }; });
+    .map(function (e) { return { key: e.item_key, vi: e.name_vi, zh: e.name_zh, std: stdText_(e, 'vi'), pm: isPmItem_(e), cycle: e.cycle || '' }; });
   // Hạng mục chỉ có ở phiên bản cũ (đã bỏ khỏi mẫu) nhưng có kết quả trong tháng: vẫn hiện để không mất số liệu
   runs.forEach(function (r) {
     (r.results_json || []).forEach(function (x) {
       if (x.result === 'EMPTY' && items.some(function (it) { return it.item_key === x.item_key; })) return; // hạng mục đang bỏ ở máy này
-      if (!keys.some(function (k) { return k.key === x.item_key; })) keys.push({ key: x.item_key, vi: x.name_vi, zh: x.name_zh, std: x.std_vi || '' });
+      if (!keys.some(function (k) { return k.key === x.item_key; })) keys.push({ key: x.item_key, vi: x.name_vi, zh: x.name_zh, std: x.std_vi || '', pm: !!x.pm, cycle: x.cycle || '' });
     });
+  });
+  // Bảo dưỡng định kỳ (d1.25): phần B sau phần kiểm tra hằng ngày, như biểu giấy — ô trắng ngày có lịch, ô xám ngày không có lịch
+  var plan = pmPlan_(tpl);
+  var pmKeys = keys.filter(function (k) { return k.pm; });
+  keys = keys.filter(function (k) { return !k.pm; });
+  pmKeys = pmKeys.filter(function (k) {
+    var inMonth = (plan[k.key] || []).some(function (d) { return d.slice(0, 7) === md.ym; });
+    return inMonth || runs.some(function (r) { return (r.results_json || []).some(function (x) { return x.item_key === k.key && x.result !== 'EMPTY'; }); });
   });
   var nowMs = nowEffMs_(); // THỬ: dời theo TEST_TODAY như Bảng tháng trên app
   var counts = { due: 0, done: 0, fail: 0, warn: 0 };
@@ -564,7 +572,54 @@ function monthGrid_(md, tpl, shift, people) {
     // Ngày nghỉ: ô xám kéo hết xuống hàng Trưởng BP xác nhận (người dùng báo 07/12/2026)
     conf.push(ok ? '✓' : ''); cc.push(ok ? PDF_CELL_C_.OKMARK : (state[j].off && !state[j].run ? PDF_CELL_C_.OFF : null));
   });
-  rows.push(who, conf); colors.push(wc, cc);
+  rows.push(who); colors.push(wc);
+  var extra = [rows.length - 1];
+  var pmStat = { plan: 0, done: 0, open: 0 };
+  if (pmKeys.length && byDay) {
+    var todayIso = todayVN_();
+    pmKeys.forEach(function (k, i) {
+      var dates = plan[k.key] || [];
+      var planSet = {};
+      dates.forEach(function (d) { planSet[d] = true; });
+      var row = ['B' + (i + 1), (k.vi || '') + (k.zh ? (periods.length > 12 ? '\n' : ' · ') + k.zh : ''),
+        (k.cycle ? lab_('cycle.' + k.cycle).split(' · ')[0] + (k.std ? ' · ' : '') : '') + (k.std || '')];
+      var col = [null, null, null];
+      state.forEach(function (st, j) {
+        var x = st.run ? (st.run.results_json || []).filter(function (y) { return y.item_key === k.key; })[0] : null;
+        if (x && x.result !== 'EMPTY') {
+          row.push(gridCellText_(x));
+          col.push(x.result === 'WARN' || x.result === 'FAIL' ? PDF_CELL_C_[x.result] : (gridCellText_(x) === '✓' ? PDF_CELL_C_.OKMARK : null));
+        } else { row.push(''); col.push(planSet[periods[j].date] ? null : PDF_CELL_C_.OFF); }
+      });
+      rows.push(row); colors.push(col);
+      // Thống kê đợt kế hoạch trong tháng (mục lục hồ sơ tháng): đã làm (đúng ngày/muộn trong tháng) · chưa làm tới hôm nay
+      var doneDates = [];
+      runs.forEach(function (r) { (r.results_json || []).forEach(function (x) { if (x.item_key === k.key && x.result !== 'EMPTY') doneDates.push({ d: String(r.work_date) }); }); });
+      doneDates.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+      pmOccur_(dates, doneDates, todayIso).forEach(function (o) {
+        if (o.plan.slice(0, 7) !== md.ym) return;
+        pmStat.plan++;
+        if (o.status === 'DONE' || o.status === 'LATE') pmStat.done++;
+        else if (o.status === 'MISSED' || o.status === 'OVERDUE') pmStat.open++;
+      });
+    });
+    // Người bảo dưỡng: tên ngắn người ghi việc bảo dưỡng trong ngày
+    var pw = ['', lab_('rpt.row_maint'), ''], pc = [null, null, null];
+    state.forEach(function (st, j) {
+      var ids = [];
+      if (st.run) (st.run.results_json || []).forEach(function (x) {
+        if (!x.pm || x.result === 'EMPTY') return;
+        var id = x.by || st.run.checked_by;
+        if (ids.indexOf(id) < 0) ids.push(id);
+      });
+      ids.forEach(function (id) { if (!people.map[id]) { people.list.push(id); people.map[id] = people.list.length; } });
+      pw.push(ids.map(function (id) { return people.short ? people.short(id) || String(people.map[id]) : String(people.map[id]); }).join(' '));
+      var planned = pmKeys.some(function (k) { return (plan[k.key] || []).indexOf(periods[j].date) >= 0; });
+      pc.push(ids.length || planned ? null : PDF_CELL_C_.OFF);
+    });
+    rows.push(pw); colors.push(pc); extra.push(rows.length - 1);
+  }
+  rows.push(conf); colors.push(cc); extra.push(rows.length - 1);
   // Kỳ bỏ sót (chưa có lý do / đã có lý do) cho mục lục hồ sơ tháng; ký hiệu dùng trong mẫu cho dòng chú giải
   var missed = [], excused = [];
   state.forEach(function (st, j) { if (st.miss) (st.excused ? excused : missed).push(periods[j].label); });
@@ -574,7 +629,7 @@ function monthGrid_(md, tpl, shift, people) {
       if (c && c.sym && !syms.some(function (x) { return x.sym === c.sym; })) syms.push({ sym: String(c.sym), vi: c.vi || '', zh: c.zh || '' });
     });
   });
-  return { head: head, rows: rows, colors: colors, counts: counts, nCols: head.length, sun: sun, missed: missed, excused: excused, syms: syms };
+  return { head: head, rows: rows, colors: colors, counts: counts, nCols: head.length, sun: sun, missed: missed, excused: excused, syms: syms, extra: extra, pm: pmStat };
 }
 
 /** Bảng lưới tháng trong PDF: cột hẹp đều cho các kỳ, ô màu theo kết quả */
@@ -598,7 +653,9 @@ function pdfGridScale_(g, many, rest, budget) {
   var levels = many
     ? [{ fs: 9, mark: 11, markLong: 8, padV: 2 }, { fs: 8, mark: 10, markLong: 8, padV: 2 }, { fs: 8, mark: 9, markLong: 8, padV: 1 }, { fs: 7, mark: 8, markLong: 8, padV: 1 }]
     : [{ fs: 10, mark: 12, markLong: 12, padV: 3 }, { fs: 9, mark: 11, markLong: 11, padV: 2 }, { fs: 8, mark: 10, markLong: 10, padV: 1 }];
-  var items = g.rows.slice(0, g.rows.length - 2);
+  var ex = g.extra || [g.rows.length - 2, g.rows.length - 1];
+  var items = g.rows.filter(function (r, i) { return ex.indexOf(i) < 0; });
+  budget = budget ? budget - Math.max(0, ex.length - 2) * 14 : budget; // hàng Người bảo dưỡng (d1.25) chiếm chỗ như hàng Người kiểm
   var smallest = levels[levels.length - 1];
   var w62 = Math.round(rest * 0.62);
   if (!budget || !items.length) return { fs: smallest.fs, mark: smallest.mark, markLong: smallest.markLong, padV: smallest.padV, minH: 0, wItem: w62, wStd: rest - w62 };
@@ -690,7 +747,7 @@ function pdfGrid_(pd, g, budget) {
   for (var r = 0; r < g.rows.length; r++) {
     if (!pdfTimeLeft_(pd)) break;
     var row = t.getRow(r + 1);
-    var extra = r >= g.rows.length - 2;
+    var extra = (g.extra || [g.rows.length - 2, g.rows.length - 1]).indexOf(r) >= 0;
     if (sc.minH && !extra) pdfTry_('grid.minh', function () { row.setMinimumHeight(sc.minH); });
     for (var c2 = 0; c2 < g.nCols; c2++) {
       (function (cell, c2, col, txt) {
@@ -791,7 +848,7 @@ function machineSheet_(pd, md, tpls, o) {
       // Một bảng: phần dành cho các hàng hạng mục = trang (595 − lề 2 × 28) − phần còn lại của phiếu (~268 pt, đo bằng mô phỏng) − dự phòng 24
       pdfGrid_(pd, g, nGrids > 1 ? 0 : 595 - 56 - 268 - 24 - (o.budgetAdj || 0));
       stats.push({ template_id: tpl.template_id, template_code: tpl.template_code || '', form_code: trimStr_(tpl.form_code), name_vi: tpl.name_vi || '', name_zh: tpl.name_zh || '',
-        frequency: tpl.frequency, shift: sh, counts: g.counts, missed: g.missed, excused: g.excused,
+        frequency: tpl.frequency, shift: sh, counts: g.counts, missed: g.missed, excused: g.excused, pm: g.pm,
         open_fail: md.abnormals.filter(function (a) { return a.template_id === tpl.template_id && a.status === 'OPEN' && (!sh || String(a.shift) === sh); }).length });
     });
   });

@@ -519,9 +519,15 @@ function isoTemplateList_(set) {
   readRows_('Templates').forEach(function (t) { have[t.template_id] = t; });
   return presetSet_(set).map(function (t) {
     var id = isoUuid_(t.key), cur = have[id];
+    var curItems = cur ? templateItems_(id, cur.revision) : [];
+    // Bảo dưỡng định kỳ (d1.25, bộ FORMS): số việc bảo dưỡng của biểu; pm_add = số việc mẫu đã tạo còn thiếu (nút Thêm phần bảo dưỡng)
+    var pm = set === 'FORMS' ? formPmItems_(t.key) : [];
+    var plan = cur ? pmPlan_(cur) : {};
+    var pmAdd = cur ? pm.filter(function (d) { return !curItems.some(function (x) { return x.item_key === d.item_key; }) || !plan[d.item_key]; }).length : 0;
     return { key: t.key, set: set, form_code: t.form_code || '', name_vi: t.name_vi, name_zh: t.name_zh, frequency: t.frequency, off_days: t.off_days === true, items: t.items.length,
+      pm: pm.length, pm_add: pmAdd,
       template_id: id, exists: !!cur, template_code: cur ? cur.template_code : '', active: cur ? cur.active !== false : null,
-      updatable: cur ? presetFill_(t, templateItems_(id, cur.revision)).length : 0 };
+      updatable: cur ? presetFill_(t, curItems).length : 0 };
   });
 }
 
@@ -611,15 +617,17 @@ function templateIsoSeed_(ctx) {
         var row = cNew_(ctx, {
           template_id: id, template_code: allocCode_(st, su, 'TEMPLATE'), name_vi: t.name_vi, name_zh: t.name_zh, frequency: t.frequency,
           shifts: t.frequency === 'SHIFT' ? allShifts : '', revision: 1, active: true, note_vi: t.note_vi || '', note_zh: t.note_zh || '',
-          form_code: t.form_code || '', off_days: t.off_days === true, plan_json: null, i18n_meta: human(['name', 'note'])
+          form_code: t.form_code || '', off_days: t.off_days === true, plan_json: FORM_PM_[t.key] ? { v: 1, items: formPmPlan_(t.key) } : null,
+          i18n_meta: human(['name', 'note'])
         });
         writes.push({ sheet: 'Templates', mode: 'insert', row: row });
-        t.items.forEach(function (it, i) {
+        // Biểu KB (d1.25): phần bảo dưỡng định kỳ theo Kế hoạch năm nằm cuối mẫu (item_key cố định, lịch trong plan_json)
+        t.items.concat(FORM_PM_[t.key] ? formPmItems_(t.key) : []).forEach(function (it, i) {
           var errs = [];
           var std = normStd_(it, errs, 'items.' + i + '.');
           if (errs.length) throw apiError_('INTERNAL_ERROR', 'ISO ' + t.key + ' #' + (i + 1) + ' ' + errs[0].code);
           var r = Object.assign(std, {
-            template_item_id: uuid_(), template_id: id, revision: 1, item_key: uuid_(), step_no: i + 1, library_item_id: '',
+            template_item_id: uuid_(), template_id: id, revision: 1, item_key: it.item_key || uuid_(), step_no: i + 1, library_item_id: '',
             name_vi: it.name_vi, name_zh: it.name_zh, std_text_vi: it.std_text_vi || '', std_text_zh: it.std_text_zh || '',
             how_vi: it.how_vi || '', how_zh: it.how_zh || '', cycle: it.cycle || '',
             required: it.required !== false, photo_on_fail: false, i18n_meta: human(it.how_vi || it.how_zh ? ['name', 'std_text', 'how'] : ['name', 'std_text'])

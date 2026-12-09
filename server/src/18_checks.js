@@ -44,16 +44,19 @@ function normInput_(it, x) {
  * Đánh giá cả lượt kiểm. Trả {results, counts, errs}.
  * Mỗi kết quả lưu tên, kiểu nhập, tiêu chuẩn hiệu lực và chữ tiêu chuẩn lúc kiểm (sửa mẫu/tiêu chuẩn sau này không đổi kết quả cũ).
  */
-function evaluateRun_(items, overrides, inputs) {
+function evaluateRun_(items, overrides, inputs, opts) {
+  opts = opts || {};
   var byKey = {};
   (inputs || []).forEach(function (x) { if (x && x.item_key) byKey[x.item_key] = x; });
   var errs = [];
-  var c = { filled: 0, total: 0, fail: 0, warn: 0, reqTotal: 0, reqFilled: 0 };
+  var c = { filled: 0, total: 0, fail: 0, warn: 0, reqTotal: 0, reqFilled: 0, pmFilled: 0 };
   var results = [];
   items.forEach(function (ti) {
     var it = effItem_(ti, overrides);
-    // Máy không có hạng mục này (bỏ ở Tiêu chuẩn riêng): không lưu, không tính vào đủ/thiếu — trừ khi app vẫn gửi giá trị (lượt cũ)
-    if (it.off && !byKey[ti.item_key]) return;
+    var pm = isPmItem_(ti);
+    // Máy không có hạng mục này (bỏ ở Tiêu chuẩn riêng): không lưu, không tính vào đủ/thiếu — trừ khi app vẫn gửi giá trị (lượt cũ).
+    // Việc bảo dưỡng định kỳ (d1.25): chỉ lưu khi phiếu có ghi (ngày có lịch / quá hạn), không tính vào đủ/thiếu của phần kiểm hằng ngày
+    if ((it.off || pm) && !byKey[ti.item_key]) return;
     var i = results.length;
     var inp = normInput_(it, byKey[ti.item_key]);
     var j = judgeItem_(it, inp);
@@ -72,15 +75,65 @@ function evaluateRun_(items, overrides, inputs) {
     }
     r.value_text = valueText_(it, r);
     if (it.overridden) r.overridden = true;
-    c.total++;
-    if (j.result !== 'EMPTY') c.filled++;
-    // Mục bắt buộc quyết định Xong/Kiểm dở; mục không bắt buộc (giờ có tải, hóa chất châm, "nếu có"…) để trống vẫn là Xong
-    if (it.required !== false) { c.reqTotal++; if (j.result !== 'EMPTY') c.reqFilled++; }
+    if (pm) {
+      r.pm = true; r.cycle = String(ti.cycle);
+      if (j.result !== 'EMPTY') c.pmFilled++;
+    } else {
+      c.total++;
+      if (j.result !== 'EMPTY') c.filled++;
+      // Mục bắt buộc quyết định Xong/Kiểm dở; mục không bắt buộc (giờ có tải, hóa chất châm, "nếu có"…) để trống vẫn là Xong.
+      // Ngày nghỉ theo lịch (d1.25): phiếu chỉ ghi việc bảo dưỡng vẫn là Xong (phần hằng ngày không phải kiểm)
+      if (it.required !== false && !opts.offday) { c.reqTotal++; if (j.result !== 'EMPTY') c.reqFilled++; }
+    }
     if (j.result === 'FAIL') { c.fail++; if (!r.note) errs.push(fieldError_('results.' + i + '.note', 'FAIL_NOTE_REQUIRED')); }
     if (j.result === 'WARN') c.warn++;
     results.push(r);
   });
   return { results: results, counts: c, errs: errs };
+}
+
+/** Phần giá trị của một kết quả (so bản cũ – bản mới) */
+function resultSig_(r) {
+  if (!r) return '';
+  return JSON.stringify([r.value === undefined ? null : r.value, r.values || null, r.choice || null, r.pass === undefined ? null : r.pass, r.text || '', r.note || '']);
+}
+function resultHas_(r) { return !!r && ((r.result && r.result !== 'EMPTY') || !!trimStr_(r.note)); }
+
+/**
+ * Ghi người ghi từng kết quả (r.by, chỉ khi khác chủ phiếu) so với bản cũ: mục không đổi giữ người ghi cũ; mục đổi → người đang lưu.
+ * limited (cấp 2 sửa phiếu người khác): mục người khác đã ghi mà bị đổi/bỏ → lỗi RESULT_NOT_YOURS (theo dòng).
+ */
+function attributeResults_(results, oldList, owner, me, limited) {
+  var old = {};
+  (oldList || []).forEach(function (r) { if (r && r.item_key) old[r.item_key] = r; });
+  var errs = [];
+  var mine = function (o) { return (o.by || owner) === me; };
+  results.forEach(function (r, i) {
+    var o = old[r.item_key];
+    delete old[r.item_key];
+    var by;
+    if (o && resultSig_(o) === resultSig_(r)) by = o.by || owner;
+    else {
+      if (limited && o && resultHas_(o) && !mine(o)) errs.push(fieldError_('results.' + i, 'RESULT_NOT_YOURS'));
+      by = me;
+    }
+    if (by && by !== owner) r.by = by; else delete r.by;
+  });
+  if (limited) Object.keys(old).forEach(function (k) { if (resultHas_(old[k]) && !mine(old[k])) errs.push(fieldError_('results', 'RESULT_NOT_YOURS')); });
+  if (errs.length) throw validationError_(errs);
+}
+
+/** Runs.pm_json (d1.25): việc bảo dưỡng đã ghi trong lượt, gọn để báo cáo Kế hoạch – Thực hiện đọc cả năm không phải đọc results_json */
+function pmRunJson_(results, owner) {
+  var out = [];
+  results.forEach(function (r) {
+    if (!r.pm || r.result === 'EMPTY') return;
+    var o = { k: r.item_key, r: r.result };
+    if (r.sym) o.s = r.sym;
+    if (r.by && r.by !== owner) o.b = r.by;
+    out.push(o);
+  });
+  return out.length ? out : '';
 }
 
 /**
@@ -124,7 +177,7 @@ function checkSubmit_(ctx) {
   }
   if (errs.length) throw validationError_(errs);
   var periodKey = periodKey_(freq, wd, shift);
-  var ev = evaluateRun_(items, asg.overrides_json, p.results);
+  var ev = evaluateRun_(items, asg.overrides_json, p.results, { offday: !!tplOffDay_(tpl, wd) });
   if (ev.errs.length) throw validationError_(ev.errs);
   // Ô Sheet tối đa 50 000 ký tự: phiếu quá dài (rất nhiều ghi chú dài) báo rõ thay vì "Lỗi máy chủ"
   if (JSON.stringify(ev.results).length > 48000) throw validationError_([fieldError_('results', 'RESULTS_TOO_LARGE')]);
@@ -137,7 +190,6 @@ function checkSubmit_(ctx) {
       var lvl = Number(ctx.user.role_level);
       if (now) {
         assertVersion_(ctx, now, 'RUN', 'Runs');
-        if (now.checked_by !== ctx.user.user_id && lvl < 3) throw apiError_('FORBIDDEN');
       } else {
         // Chỉ đọc lượt của đúng gán mẫu + kỳ (không đọc mọi lượt cũ của gán mẫu: số lượt tăng mỗi ca)
         var dup = findAllWhere2_('Runs', 'period_key', periodKey, 'assignment_id', asg.assignment_id).filter(function (r) { return !r.archived_at; })[0];
@@ -146,14 +198,20 @@ function checkSubmit_(ctx) {
       if (dayLocked_(wd, mac.area_id)) throw validationError_([fieldError_('work_date', 'RUN_LOCKED')]);
       // Tháng đã chốt (d1.22): lượt mới, sửa lượt, bản offline gửi muộn đều bị từ chối
       assertMonthOpen_(wd, mac.area_id, 'work_date');
+      // Ai ghi từng mục (d1.25): người bảo dưỡng ghi thêm việc bảo dưỡng vào phiếu người kiểm đã lưu (và ngược lại). Người kiểm cấp 2
+      // (kể cả chủ phiếu) chỉ được điền mục còn trống / sửa mục mình đã ghi; Trưởng bộ phận sửa được mọi mục (ghi tên người sửa)
+      var others = !!now && now.checked_by !== ctx.user.user_id;
+      var owner = now ? now.checked_by : ctx.user.user_id;
+      attributeResults_(ev.results, now ? now.results_json : null, owner, ctx.user.user_id, !!now && lvl < 3);
       var row = Object.assign({}, now || {}, {
         run_id: p.run_id, machine_id: asg.machine_id, template_id: tpl.template_id, template_revision: rev, assignment_id: asg.assignment_id,
         frequency: freq, period_key: periodKey, work_date: wd, shift: shift,
-        status: ev.counts.filled > 0 && ev.counts.reqFilled === ev.counts.reqTotal ? 'DONE' : 'PARTIAL', results_json: ev.results,
+        status: ev.counts.filled + ev.counts.pmFilled > 0 && ev.counts.reqFilled === ev.counts.reqTotal ? 'DONE' : 'PARTIAL', results_json: ev.results,
         filled_count: ev.counts.filled, total_count: ev.counts.total, fail_count: ev.counts.fail, warn_count: ev.counts.warn,
         checked_by: now ? now.checked_by : ctx.user.user_id, checked_at: now ? now.checked_at : isoVN_(checkedAt),
-        note: trimStr_(p.note).slice(0, 500)
+        note: others && lvl < 3 ? now.note || '' : trimStr_(p.note).slice(0, 500)
       });
+      if (hdr_('Runs').cols.indexOf('pm_json') >= 0) row.pm_json = pmRunJson_(ev.results, row.checked_by);
       delete row.__row;
       if (now) cUpdate_(ctx, row); else cNew_(ctx, row);
       var writes = [{ sheet: 'Runs', mode: now ? 'update' : 'insert', row: row }];
@@ -178,7 +236,7 @@ function checkSubmit_(ctx) {
           writes.push({ sheet: 'Abnormals', mode: 'update', row: u });
           abn.push(u);
         } else {
-          var n = cNew_(ctx, Object.assign({ abnormal_id: uuid_(), reported_by: row.checked_by, reported_at: isoVN_(now_()), status: 'OPEN', resolution_vi: '', resolution_zh: '', resolved_by: '', resolved_at: '' }, fields));
+          var n = cNew_(ctx, Object.assign({ abnormal_id: uuid_(), reported_by: r.by || row.checked_by, reported_at: isoVN_(now_()), status: 'OPEN', resolution_vi: '', resolution_zh: '', resolved_by: '', resolved_at: '' }, fields));
           writes.push({ sheet: 'Abnormals', mode: 'insert', row: n });
           abn.push(n);
         }

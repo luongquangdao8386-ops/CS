@@ -33,7 +33,8 @@ function setup({ n = 6, days = 5 } = {}) {
   ok(owner.write('template.isoSeed', { keys: KEYS }));
   env.rows('Machines').forEach((m, i) => ok(owner.write('assignment.add', { template_id: env.g.isoUuid_(KEYS[i % KEYS.length]), machine_ids: [m.machine_id] })));
   const kt = userClient(env, 'KT1', 2, '583920');
-  const items = (tid) => env.rows('TemplateItems').filter((x) => x.template_id === tid).sort((a, b) => a.step_no - b.step_no);
+  // Phần kiểm hằng ngày (việc bảo dưỡng định kỳ chỉ ghi ngày có lịch — d1.25)
+  const items = (tid) => env.rows('TemplateItems').filter((x) => x.template_id === tid && !x.cycle).sort((a, b) => a.step_no - b.step_no);
   for (let d = days; d >= 1; d--) {
     const t = Date.parse('2027-01-20T09:00:00+07:00') - d * 864e5;
     env.clock.offset = t - Date.now();

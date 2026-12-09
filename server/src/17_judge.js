@@ -4,7 +4,7 @@
 /** Trường tiêu chuẩn được ghi đè theo từng máy (Assignments.overrides_json, khóa theo item_key) */
 var STD_FIELDS_ = ['unit', 'std_type', 'std_min', 'std_max', 'std_nominal', 'std_tol_pct', 'warn_lo', 'warn_hi', 'choices_json', 'extra_json', 'std_text_vi', 'std_text_zh'];
 var STD_LIMIT_FIELDS_ = ['std_min', 'std_max', 'std_nominal', 'std_tol_pct', 'warn_lo', 'warn_hi'];
-var ITEM_COPY_FIELDS_ =['item_key', 'template_item_id', 'step_no', 'group_key', 'name_vi', 'name_zh', 'input_type', 'how_vi', 'how_zh', 'required', 'photo_on_fail'];
+var ITEM_COPY_FIELDS_ =['item_key', 'template_item_id', 'step_no', 'group_key', 'name_vi', 'name_zh', 'input_type', 'how_vi', 'how_zh', 'required', 'photo_on_fail', 'cycle'];
 
 function numOrNull_(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -234,6 +234,70 @@ function offDayKind_(iso) {
 function tplOffDay_(tpl, iso) {
   if (!tpl || tpl.off_days !== true || (tpl.frequency !== 'DAY' && tpl.frequency !== 'SHIFT')) return '';
   return offDayKind_(iso);
+}
+
+/* ---------------- Bảo dưỡng định kỳ trong biểu (d1.25) ----------------
+ * Hạng mục có chu kỳ (TemplateItems.cycle W Tuần · M Tháng · Q Quý · H 6 tháng · Y Năm) là việc BẢO DƯỠNG của chính biểu đó (như phần
+ * "Bảo dưỡng định kỳ" của biểu giấy): chỉ hiện trên phiếu ngày có lịch trong Templates.plan_json {v:1, items:{item_key:[ngày…]}} (dựng
+ * từ Kế hoạch năm). Chưa làm thì hiện tiếp các ngày sau ("quá hạn", tối đa PM_CARRY_DAYS_ ngày) tới khi làm hoặc tới đợt kế hoạch sau.
+ * Không bắt buộc cho trạng thái phiếu (phiếu Xong theo phần kiểm hằng ngày), không theo ngày nghỉ (tủ điện làm Chủ nhật/lễ).
+ * Cùng quy tắc với js/judge.js (isPmItem, pmPlan, pmDueAt, pmOccur). */
+var PM_CYCLES_ = ['W', 'M', 'Q', 'H', 'Y'];
+var PM_CARRY_DAYS_ = 30;
+var PM_PLAN_MAX_DATES_ = 400;
+
+function isPmItem_(it) { return !!it && PM_CYCLES_.indexOf(String(it.cycle || '')) >= 0; }
+
+function pmDays_(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+
+/** Lịch bảo dưỡng của mẫu: {item_key: [ngày tăng dần, không trùng]} (plan_json hỏng/rỗng = {}) */
+function pmPlan_(tpl) {
+  var p = tpl ? tpl.plan_json : null;
+  if (typeof p === 'string') { try { p = p ? JSON.parse(p) : null; } catch (e) { p = null; } }
+  var items = p && typeof p === 'object' && p.items && typeof p.items === 'object' ? p.items : {};
+  var out = {};
+  Object.keys(items).forEach(function (k) {
+    var a = (Array.isArray(items[k]) ? items[k] : []).map(String).filter(function (d, i, arr) { return /^\d{4}-\d{2}-\d{2}$/.test(d) && arr.indexOf(d) === i; });
+    a.sort();
+    if (a.length) out[k] = a;
+  });
+  return out;
+}
+
+/**
+ * Việc bảo dưỡng của một hạng mục tại ngày `day`: đợt = lần kế hoạch gần nhất ≤ day. Đã làm trong đợt trước ngày này → không hiện;
+ * làm đúng ngày này → {done: day}; chưa làm → đến hạn (overdue khi kế hoạch < day, quá carry ngày thì thôi hiện). Trả null khi không có việc.
+ * doneDates: các ngày (work_date) có kết quả cho hạng mục.
+ */
+function pmDueAt_(dates, doneDates, day, carry) {
+  var p = null;
+  for (var i = 0; i < (dates || []).length && dates[i] <= day; i++) p = dates[i];
+  if (!p) return null;
+  var done = null;
+  (doneDates || []).forEach(function (d) { if (d >= p && d <= day && (!done || d < done)) done = d; });
+  if (done && done < day) return null;
+  var late = pmDays_(p, day);
+  if (!done && late > (carry === undefined ? PM_CARRY_DAYS_ : carry)) return null;
+  return { plan: p, overdue: p < day, late: late, done: done };
+}
+
+/**
+ * Kế hoạch – thực hiện của một hạng mục: mỗi ngày kế hoạch một đợt (tới ngày kế hoạch sau). done: [{d, ...}] (lần làm, ngày tăng dần).
+ * status DONE (làm đúng ngày) · LATE (làm muộn trong đợt) · MISSED (tới đợt sau vẫn chưa làm) · OVERDUE (quá ngày, đợt chưa hết)
+ * · DUE (hôm nay) · PLANNED (chưa tới). Trả [{plan, done (bản ghi lần làm | null), status, late}].
+ */
+function pmOccur_(dates, done, today) {
+  return (dates || []).map(function (p, i) {
+    var next = dates[i + 1] || null;
+    var hit = null;
+    (done || []).forEach(function (x) { if (!hit && x.d >= p && (!next || x.d < next)) hit = x; });
+    var st;
+    if (hit) st = hit.d === p ? 'DONE' : 'LATE';
+    else if (p > today) st = 'PLANNED';
+    else if (p === today) st = 'DUE';
+    else st = next && next <= today ? 'MISSED' : 'OVERDUE';
+    return { plan: p, done: hit, status: st, late: hit ? pmDays_(p, hit.d) : 0 };
+  });
 }
 
 /** Khóa kỳ từ tần suất, ngày làm việc và ca */
