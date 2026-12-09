@@ -797,3 +797,41 @@ Sửa lỗi anh báo 09/12/2026: kiểm xong nhiều máy liền nhau, các phi�
    Tài khoản → *Phiên bản app* `1.0.0-d1.26`.
 6. Thử: kiểm liền 3–4 máy rồi về **Kiểm tra hôm nay** — sau vài giây các thẻ hết "Đã lưu trên máy". Tài khoản → Đồng bộ →
    **Nhật ký kết nối** có dòng `sync.pushMany` (một dòng cho nhiều phiếu). Còn chậm thì bấm **Sao chép** gửi Claude.
+
+## Phần AI — Bản 1.0.0-d1.27: Thất thoát điện nước (ngưỡng riêng + Chờ xử lý)
+
+Điện nước Phiên 5. Cân bằng **đồng hồ tổng – nhánh** đã có trong báo cáo tháng (Phiên 4); nay thêm ngưỡng riêng cho từng
+đồng hồ tổng và báo Trưởng bộ phận khi thất thoát vượt ngưỡng. **Không có biểu giá / tính tiền** (anh đã chốt).
+
+**Ngưỡng thất thoát.**
+- Ngưỡng chung vẫn ở **Quản trị → Cấu hình** (điện 3 %, nước 5 %).
+- Đồng hồ tổng cần ngưỡng khác: **Điện nước → mở đồng hồ tổng → Sửa → Ngưỡng thất thoát riêng (%)** (0–50, vd `1,5`).
+  Để trống = dùng ngưỡng chung. Ô chỉ hiện ở đồng hồ tổng (đồng hồ có nhánh hoặc không có đồng hồ tổng phía trên).
+- Trang đồng hồ tổng ghi *Ngưỡng: 1.5 % (riêng)* hoặc *(chung)*. Báo cáo tháng, PDF, Excel: cột Ngưỡng có chữ **riêng**.
+- Excel đồng hồ (Điện nước → Excel) có thêm cột `loss_tol_pct` — nhập/sửa ngưỡng riêng nhiều đồng hồ một lần.
+
+**Chờ xử lý → thẻ Thất thoát** (Trưởng bộ phận, Quản trị; chỉ đồng hồ khu vực mình).
+- Đầu tháng, app tính cân bằng **tháng vừa xong**: đồng hồ tổng **Vượt ngưỡng** (tổng lớn hơn cộng nhánh quá ngưỡng) hoặc
+  **Nhánh lớn hơn tổng** hiện một thẻ: tổng, cộng nhánh, chênh (%), ngưỡng. Trang chủ ô *Chờ bạn xử lý* có dòng
+  *N đồng hồ tổng thất thoát vượt ngưỡng*.
+- Bấm **Ghi cách xử lý** → ghi nguyên nhân / việc đã làm (một thứ tiếng, máy chủ dịch) → **Lưu**: mục hết khỏi số chờ, thẻ vẫn
+  hiện *Đã ghi cách xử lý* (sửa lại được). Sang tháng mới, mục của tháng trước tự hết.
+- Đồng hồ tổng **Thiếu số đo** không báo ở đây (xem báo cáo tháng để biết thiếu số nào).
+- Tháng đã **Chốt** thì không sửa cách xử lý được. Bấm **Chốt tháng** (Báo cáo → Hồ sơ tháng) khi còn mục thất thoát chưa ghi,
+  app nhắc thêm một dòng trong hộp xác nhận.
+
+**Báo cáo tháng điện nước** (web, PDF, Hồ sơ tháng, Excel): dưới bảng cân bằng có bảng **Cách xử lý thất thoát**
+(đồng hồ tổng, kết luận lúc ghi, cách xử lý, người ghi + ngày).
+
+### Cập nhật — CẦN `migrateSchema` (schema 1.6.0)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/dazzling-fermi-g6mszi/apps-script/Code.gs` → **Lưu**.
+3. Chọn hàm **`migrateSchema`** → **Chạy**. Nhật ký phải có `Thêm: Meters(loss_tol_pct); BalanceNotes. schema_version=1.6.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.27`, schema `1.6.0`, **Đạt**.
+6. Nhắn **"phát hành Checksheet"** (Claude đẩy app d1.27 lên `/CS/`). Mở app, kéo tải lại đến khi *Phiên bản app* `1.0.0-d1.27`.
+7. Thử: Chờ xử lý → nếu tháng 11 có đồng hồ tổng lệch quá ngưỡng thì có thẻ **Thất thoát**. Không có thẻ = không đồng hồ tổng
+   nào vượt ngưỡng (hoặc chưa có đồng hồ tổng – nhánh). Không tạo đồng hồ/chỉ số thử trên THẬT.
+   Thẻ Thất thoát báo *chưa chạy migrateSchema 1.6.0* → làm lại bước 3–4.
