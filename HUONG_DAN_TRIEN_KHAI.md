@@ -723,3 +723,48 @@ các máy thấy máy chủ đổi bản sẽ tải lại toàn bộ **một l�
 6. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.24`, **Đạt**. Bấm **Đồng bộ ngay**: xong trong vài giây.
 
 Các lần phát hành sau trở lại thứ tự thường (dán Code.gs trước); từ d1.24 lên bản mới không còn tải lại toàn bộ.
+
+## Phần AG — Bản 1.0.0-d1.25: Bảo dưỡng trong biểu (Kế hoạch bảo trì năm 2027)
+
+Việc bảo dưỡng định kỳ **làm tại chỗ khi kiểm** (nhìn, vệ sinh ngoài, xả, đo nhanh) nằm luôn trong biểu KB của máy, lịch theo
+**Word KH bảo trì 2027**. Việc cần dừng máy/cắt điện, tháo lắp, thay vật tư, nhà thầu, kiểm định, đo chuyên dụng để M&E
+(phiên `M&E – Nhập bảo dưỡng`).
+
+**Chia danh mục (anh giao Claude, 09/12/2026):** 79 việc bảo dưỡng định kỳ của 11 biểu → **43 làm ở Checksheet / 36 ở M&E**
+(gợi ý cũ 44 / 35). KB-09 (máy phát chạy thử tuần) không có phần bảo dưỡng. Chi tiết từng mục ở tệp
+`Danh_muc_hang_muc_kiem_tra_2027.xlsx` Claude gửi trong phiên (sheet *Danh mục*, cột **Làm ở**; sheet *Tóm tắt*).
+
+**Nhân viên kiểm:**
+- **Kiểm tra hôm nay:** máy có việc bảo dưỡng hôm nay hiện thẻ **Bảo dưỡng N** (đỏ *quá hạn* nếu ngày trước chưa làm).
+  Số mục ghi bên cạnh chỉ đếm phần kiểm hằng ngày.
+- **Phiếu kiểm:** cuối phiếu có phần **Bảo dưỡng hôm nay** — mỗi việc ghi chu kỳ (Tuần/Tháng/Quý/6 tháng/Năm), ngày KH,
+  *Quá hạn N ngày*. Chọn ký hiệu như biểu giấy (✓ ✗ △ ○ ●). **Không bắt buộc** để lưu phiếu; nút **Tất cả ✓** chỉ điền phần
+  hằng ngày. Chưa làm thì các ngày sau vẫn hiện (tối đa 30 ngày, hoặc tới lần KH kế tiếp).
+- **Ngày nghỉ** mà có lịch bảo dưỡng (vd tủ điện làm Chủ nhật): phiếu vẫn hiện, phần hằng ngày không bắt buộc.
+- **Người bảo dưỡng khác người kiểm:** người kiểm đã lưu phiếu, người khác (cấp 2) mở lại phiếu đó thì **chỉ điền được mục còn
+  trống** (việc bảo dưỡng); mục người kiểm đã ghi chỉ xem. Chủ phiếu và Trưởng bộ phận sửa được mọi mục.
+
+**Bảng tháng / In:** thêm phần **B. Bảo dưỡng định kỳ (theo Kế hoạch năm)** dưới phần kiểm hằng ngày: ô ngày có lịch để trắng,
+ngày không lịch tô xám, đã làm thì có ký hiệu; hàng **Người bảo dưỡng** (tên ngắn). PDF một máy, Hồ sơ tháng, Excel đều có.
+
+**Báo cáo → thẻ Kế hoạch – Thực hiện:** chọn năm (lọc khu vực/biểu) → bảng mỗi máy × 12 tháng: ngày KH, ngày làm, người làm,
+trạng thái (Đúng hạn · Làm muộn · Bỏ sót · Quá hạn · Đến hạn · Kế hoạch). **In** (A4 ngang) để đặt cạnh bản KH năm, **Excel**.
+
+**Mẫu (Trưởng bộ phận):**
+- Sửa mẫu → mỗi hạng mục có ô **Chu kỳ bảo dưỡng** (để "— Kiểm hằng ngày" là mục kiểm thường).
+- Mục **Lịch bảo dưỡng (Kế hoạch năm)** → **Sửa lịch**: lịch 12 tháng cho từng việc, chạm ngày để thêm/bỏ. Sửa lịch không lên
+  phiên bản mẫu. Năm 2028: sửa lịch ở đây (hoặc nhờ Claude nạp Word KH 2028).
+
+### Cập nhật — CẦN `migrateSchema` (schema 1.5.0)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/bold-darwin-j7vrs7/apps-script/Code.gs` → **Lưu**.
+3. Chọn hàm **`migrateSchema`** → **Chạy**. Nhật ký phải có `Thêm: Runs(pm_json). schema_version=1.5.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai**.
+5. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.25`, schema `1.5.0`, **Đạt**.
+6. Nhắn **"phát hành Checksheet"** (Claude đẩy app d1.25 lên `/CS/`). Mở app, kéo tải lại đến khi *Phiên bản app* `1.0.0-d1.25`.
+7. **Mẫu checksheet → Tạo bộ biểu kiểm tra & bảo dưỡng** → banner *Thiếu phần bảo dưỡng* → bấm **Thêm phần bảo dưỡng (N)** (PIN).
+   App thêm các việc bảo dưỡng vào cuối các biểu KB đã tạo (lên phiên bản) và điền lịch KH 2027; hạng mục, chữ anh đã sửa giữ nguyên.
+   Biểu KB tạo mới từ nay có sẵn phần bảo dưỡng.
+8. Thử: mở một máy có lịch thứ Sáu đầu tiên (08/01/2027 trở đi) — trước năm 2027 phiếu chưa có phần bảo dưỡng (lịch bắt đầu 2027).
