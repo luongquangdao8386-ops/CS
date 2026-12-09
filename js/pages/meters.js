@@ -5,7 +5,7 @@
 import { bi, biText, esc, api, uuid, fmtDate, fmtDateTime, fmtNumber, badge, biName, nameText, session, blobToB64, resMsg } from '../core.js';
 import { ICON, toast, dialog, $, $$, setViewHtml, wireSearch, freshFilters, listChunk, wireMore } from '../ui.js';
 import { isWide } from '../shell.js';
-import { mapOf, can, roleLevel, inMyAreas, myAreas, boot, nowMs } from '../data.js';
+import { mapOf, can, roleLevel, inMyAreas, myAreas, boot, nowMs, meterLockAt } from '../data.js';
 import { navigate, back } from '../router.js';
 import { app, afterCommit, syncNow, updateSyncStatus, refreshAfterSend } from '../app.js';
 import { enqueue, recentDone, getMeta } from '../sync.js';
@@ -705,8 +705,11 @@ export async function renderReading(view, ctx) {
     const amb = unconfirmedAmbiguous(form);
     if (n.error || n.value === null) errs.push({ field: 'cumulative_value', key: n.error ? 'ut.value_bad' : 'field.required' });
     else if (amb) errs.push({ field: 'cumulative_value', key: 'field.number_confirm' });
+    // Tháng đã chốt (d1.22): chỉ số thuộc / trước tháng đã chốt không ghi được (máy chủ cũng từ chối — chặn trước để không kẹt hàng chờ)
+    const lk = t === null ? null : await meterLockAt(at, m.area_id);
     if (t === null) errs.push({ field: 'measured_at', key: 'field.required' });
     else if (t > nowMs() + 5 * 60000) errs.push({ field: 'measured_at', key: 'ut.future' });
+    else if (lk) errs.push({ field: 'measured_at', key: 'lock.reading_locked', vars: { M: lk.ym.slice(5, 7) + '/' + lk.ym.slice(0, 4) } });
     else {
       const live = reads.filter((r) => r.status !== 'VOID');
       const seg = segs.length ? segmentAt(segs, t) : null;

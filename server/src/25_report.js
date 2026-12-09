@@ -840,7 +840,9 @@ function reportPdfAction_(ctx) {
   var pd = pdfStart_({ wide: true, logo: null });
   pd.budgetMs = 30000; // phiếu một máy: đủ giờ định dạng hết bảng (app chờ tối đa 55 giây)
   pdfTry_('margins', function () { pd.body.setMarginTop(28).setMarginBottom(28); });
-  machineSheet_(pd, md, tpls, { code: code, shift: p.shift, logo: reportLogoBlob_(), prepared: ctx.user.display_name });
+  // Tháng đã chốt (d1.22): ô phải ghi "Bản chốt dd/mm/yyyy" (đã mở khóa: "Đã mở khóa …")
+  var ll = lockLine_(lockHistory_(md.ym, md.machine.area_id), userDirectory_());
+  machineSheet_(pd, md, tpls, { code: code, shift: p.shift, logo: reportLogoBlob_(), prepared: ctx.user.display_name, right: ll ? [ll.short] : [] });
   var bytes = pdfFinish_(pd);
   return { file_name: code + '_' + md.machine.machine_code + '_' + md.ym + '.pdf', report_code: code, mime_type: 'application/pdf', content_b64: b64_(bytes) };
 }

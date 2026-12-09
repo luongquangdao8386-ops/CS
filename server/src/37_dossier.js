@@ -206,6 +206,8 @@ function dossierCover_(pd, job, logo) {
       lab_('rpt.prepared_by') + ': ' + job.by_name
     ]);
   pdfSumLine_(pd, dossierScopeText_(job));
+  // Tháng đã chốt (d1.22): "Bản chốt — chốt ngày … (người)"; đã mở khóa: "Đã mở khóa ngày … — số liệu có thể khác bản đã ký"
+  if (job.lock_full) pdfPara_(pd.body.appendParagraph(job.lock_full), { before: 0, after: 3, text: true, size: 9, color: job.locked ? PDF_C_.navy : PDF_C_.bad, bold: true });
   var sumIdx = pd.body.getNumChildren();
   pdfPara_(pd.body.appendParagraph(' '), { before: 0, after: 3, text: true, size: 8, color: PDF_C_.muted });
   pdfHeading_(pd, lab_('ds.toc'), 2, 10);
@@ -229,7 +231,7 @@ function dossierCover_(pd, job, logo) {
 }
 
 /** Một mục thiết bị: trang mới, khung chung; trả mục lục của mục (bỏ qua khi máy không còn biểu nào vào tập) */
-function dossierMachine_(ctx, pd, job, sec, i, logo, dir) {
+function dossierMachine_(ctx, pd, job, sec, i, logo, dir, lk) {
   var md = monthData_(sec.id, job.ym);
   if (!areaAllowed_(ctx.user, md.machine.area_id)) return { k: 'M', skip: 'AREA' };
   var tplById = {}, runsTpl = {};
@@ -243,11 +245,19 @@ function dossierMachine_(ctx, pd, job, sec, i, logo, dir) {
   pd.t0 = Date.now();
   base.grids = machineSheet_(pd, md, tpls, {
     code: job.code, logo: logo, prepared: job.by_name, dir: dir, budgetAdj: 14,
-    right: [lab_('ds.part', { N: i + 1, T: job.sections.length })]
+    right: [lab_('ds.part', { N: i + 1, T: job.sections.length })].concat(dossierLockShort_(job, mac, lk))
   }).map(function (g) {
     return { f: g.form_code || g.template_code, s: g.shift, done: g.counts.done, due: g.counts.due, fail: g.counts.fail, miss: g.missed, exc: g.excused.length, open: g.open_fail };
   });
   return base;
+}
+
+/** Ô phải phiếu trong tập: "Bản chốt dd/mm/yyyy" khi tháng của khu vực máy đã chốt (hoặc đã mở khóa) */
+function dossierLockShort_(job, mac, lk) {
+  if (!lk || !lk.rows.length) return [];
+  var ll = lockLine_(lockHistory_(job.ym, mac.area_id || '', lk.rows, lk.areas), lk.dir);
+  if (ll) job.lock_seen = true;
+  return ll ? [ll.short] : [];
 }
 
 /** Mục điện nước: mỗi loại một trang (khung báo cáo điện nước tháng, không ảnh biểu đồ — bảng theo ngày đủ số liệu) */
@@ -293,6 +303,10 @@ function dossierStart_(ctx) {
     template_code: tpl ? String(tpl.form_code || tpl.template_code || '') : '',
     scope: userAreas_(ctx.user), sections: plan.sections, next: 0, toc: [], lease: 0
   };
+  var lockKey = job.area_id || (job.scope.length === 1 ? job.scope[0] : '*');
+  var ll = lockLine_(lockHistory_(job.ym, lockKey), userDirectory_());
+  job.lock_full = ll ? ll.full : '';
+  job.locked = !!(ll && ll.locked);
   var logo = reportLogoBlob_();
   var pd = pdfStart_({ wide: true, logo: null });
   try {
@@ -325,10 +339,12 @@ function dossierStep_(ctx) {
     var pd = dossierOpen_(job);
     dossierTrim_(pd, job.n_child);
     var logo = reportLogoBlob_(), dir = userDirectory_();
+    var lkRows = lockReady_() ? readRows_('MonthLocks').filter(function (l) { return l.ym === job.ym; }) : [];
+    var lk = { rows: lkRows, areas: lkRows.length ? areasById_() : {}, dir: dir };
     var n = 0;
     while (job.next < job.sections.length && (n === 0 || Date.now() - t0 < DOSSIER_STEP_MS_)) {
       var sec = job.sections[job.next];
-      var entry = sec.k === 'U' ? dossierUtil_(ctx, pd, job) : dossierMachine_(ctx, pd, job, sec, job.next, logo, dir);
+      var entry = sec.k === 'U' ? dossierUtil_(ctx, pd, job) : dossierMachine_(ctx, pd, job, sec, job.next, logo, dir, lk);
       job.toc[job.next] = entry;
       job.next++;
       n++;
@@ -447,7 +463,7 @@ function dossierFinish_(ctx) {
     var name = dossierFileName_(job);
     var fileId = '';
     var meta = { cs: 'dossier', v: 1, ym: job.ym, code: job.code, at: isoVN_(now_()), by: job.by, by_name: job.by_name, scope: job.scope,
-      area_id: job.area_id, area: job.area_name, template: job.template_name, sections: job.sections.length, totals: tot };
+      area_id: job.area_id, area: job.area_name, template: job.template_name, sections: job.sections.length, totals: tot, locked: !!job.locked };
     if (job.drive) {
       var folder = dossierSubFolder_(dossierSubFolder_(dossierSubFolder_(appFolder_(), DOSSIER_FOLDER_), job.ym.slice(0, 4)), job.ym.slice(5, 7));
       var f = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
@@ -460,7 +476,7 @@ function dossierFinish_(ctx) {
         operation_id: '', auth_basis: authBasis_(ctx) });
     });
     dossierJobDel_(job.id);
-    return { file_name: name, report_code: job.code, file_id: fileId, mime_type: 'application/pdf', content_b64: b64_(bytes), totals: tot };
+    return { file_name: name, report_code: job.code, file_id: fileId, mime_type: 'application/pdf', content_b64: b64_(bytes), totals: tot, locked: !!job.locked, ym: job.ym, area_id: job.area_id };
   });
 }
 
@@ -515,7 +531,7 @@ function dossierList_(ctx) {
         var meta = dossierMeta_(file);
         if (!meta || !dossierVisible_(ctx, meta)) continue;
         items.push({ file_id: file.getId(), file_name: file.getName(), size: file.getSize(), ym: meta.ym, code: meta.code, at: meta.at, by_name: meta.by_name,
-          area: meta.area || '', template: meta.template || '', sections: meta.sections, totals: meta.totals || null });
+          area: meta.area || '', template: meta.template || '', sections: meta.sections, totals: meta.totals || null, locked: !!meta.locked });
       }
     }
   }

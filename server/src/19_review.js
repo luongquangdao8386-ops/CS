@@ -16,6 +16,7 @@ function abnormalResolve_(ctx) {
       var now = findOne_('Abnormals', 'abnormal_id', p.abnormal_id);
       assertVersion_(ctx, now, 'ABNORMAL', 'Abnormals');
       if (now.status !== 'OPEN') throw validationError_([fieldError_('status', 'STATUS_INVALID')]);
+      assertMonthOpen_(now.work_date, (findOne_('Machines', 'machine_id', now.machine_id) || {}).area_id, 'work_date');
       var row = Object.assign({}, now, tr.values, { status: 'RESOLVED', resolved_by: ctx.user.user_id, resolved_at: isoVN_(now_()), i18n_meta: tr.meta });
       delete row.__row;
       cUpdate_(ctx, row);
@@ -49,6 +50,7 @@ function missedReason_(ctx) {
   return executeWrite_(ctx, {
     entity_type: 'MISSED', entity_id: p.missed_id,
     build: function () {
+      assertMonthOpen_(wd, (findOne_('Machines', 'machine_id', asg.machine_id) || {}).area_id, 'work_date');
       var now = findOne_('MissedReasons', 'missed_id', p.missed_id);
       if (now) assertVersion_(ctx, now, 'MISSED', 'MissedReasons');
       else {
@@ -70,6 +72,16 @@ function missedReason_(ctx) {
   });
 }
 
+/** Xác nhận / bỏ xác nhận ngày của tháng đã chốt (d1.22) → MONTH_LOCKED; '*' (cả ngày) bị chặn khi có khu vực nào đã chốt tháng */
+function dayMonthOpen_(wd, areaIds) {
+  var ym = String(wd).slice(0, 7);
+  var locks = activeLocks_().filter(function (l) { return l.ym === ym; });
+  if (!locks.length) return;
+  areaIds.forEach(function (a) {
+    if (a === '*' || monthLockOf_(ym, a, locks)) throw validationError_([monthLockedErr_('work_date', ym)]);
+  });
+}
+
 /**
  * day.confirm {work_date, area_ids?} (nhập lại PIN) — Trưởng bộ phận xác nhận ngày cho khu vực mình phụ trách.
  * Người không gán khu vực xác nhận cho mọi khu vực (area_id = '*'). Ngày đã xác nhận: lượt kiểm ngày đó khóa sửa.
@@ -88,6 +100,7 @@ function dayConfirm_(ctx) {
       var have = findAll_('DayConfirms', 'work_date', wd).filter(function (c) { return !c.archived_at; });
       var todo = want.filter(function (a) { return !have.some(function (c) { return c.area_id === a || c.area_id === '*'; }); });
       if (!todo.length) throw validationError_([fieldError_('work_date', 'ALREADY_CONFIRMED')]);
+      dayMonthOpen_(wd, todo);
       var macArea = {};
       readRows_('Machines').forEach(function (m) { macArea[m.machine_id] = m.area_id; });
       var runs = findAll_('Runs', 'work_date', wd).filter(function (r) { return !r.archived_at; });
@@ -131,6 +144,7 @@ function dayUnconfirm_(ctx) {
     build: function () {
       var rows = findAll_('DayConfirms', 'work_date', wd).filter(function (c) { return !c.archived_at && want.indexOf(String(c.area_id)) >= 0; });
       if (!rows.length) throw validationError_([fieldError_('work_date', 'NOT_CONFIRMED')]);
+      dayMonthOpen_(wd, rows.map(function (c) { return String(c.area_id); }));
       var nowIso = isoVN_(now_());
       var writes = rows.map(function (c) {
         var row = Object.assign({}, c, { archived_at: nowIso });

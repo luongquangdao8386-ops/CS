@@ -79,6 +79,7 @@ function meterEventCreate_(ctx) {
       var cur = segs[segs.length - 1];
       var at = normTime_(p.event_at), ms = tms_(at);
       if (!cur || ms <= tms_(cur.start_at)) throw validationError_([fieldError_('event_at', 'EVENT_TIME_INVALID')]);
+      assertMeterOpen_(at, m.area_id, 'event_at');
       var oldMult = Number(cur.multiplier);
       var nm = newMult === null ? oldMult : newMult;
       if (p.event_type === 'MULTIPLIER_CHANGE' && milli_(nm) === milli_(oldMult)) throw validationError_([fieldError_('new_multiplier', 'MULTIPLIER_SAME')]);
@@ -145,6 +146,8 @@ function meterEventApprove_(ctx) {
         var cur = segs[segs.length - 1];
         var ms = tms_(ev.event_at);
         if (!cur || cur.segment_id !== ev.old_segment_id || ms <= tms_(cur.start_at)) throw validationError_([fieldError_('event_at', 'EVENT_TIME_INVALID')]);
+        // Duyệt đóng/mở giai đoạn và chuyển chỉ số sau lúc sự kiện: lúc sự kiện thuộc / trước tháng đã chốt → không duyệt được (từ chối được)
+        assertMeterOpen_(ev.event_at, m.area_id, 'event_at');
         var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
         var low = maxValidUntil_(all, cur.segment_id, ms);
         if (low !== null && milli_(ev.closing_value) < milli_(low)) throw validationError_([fieldError_('closing_value', 'EVENT_CLOSING_TOO_LOW')]);
@@ -259,6 +262,12 @@ function readingBulk_(ctx) {
       var nowMs = nowEffMs_();
       var moved = {}, olds = {};
       var segUpd = null;
+      var locks = activeLocks_(), areasBy = locks.length ? areasById_() : {};
+      var lockedAt = function (i, iso) {
+        var lk = locks.length ? meterLockAt_(iso, m.area_id, locks, areasBy) : null;
+        if (lk) rowErrs.push(monthLockedErr_('reading_ids', lk.ym, i));
+        return !!lk;
+      };
       ids.forEach(function (id, i) {
         var r = byId[id];
         if (!r) { bad(i, 'NOT_FOUND'); return; }
@@ -266,6 +275,7 @@ function readingBulk_(ctx) {
           throw apiError_('VERSION_CONFLICT', { entity_type: 'METER_READING', server: projectRow_(ctx, r), server_version: r.record_version });
         }
         if (r.status === 'VOID') { bad(i, 'READING_VOID'); return; }
+        if (lockedAt(i, r.measured_at)) return;
         var kind = r.reading_kind || 'REGULAR';
         // Mốc gốc (số mở giai đoạn đầu, không do sự kiện) dời được; số mở/chốt do sự kiện thì không
         var baseline = kind === 'SEGMENT_OPENING' && !r.event_id && firstSeg && r.meter_segment_id === firstSeg.segment_id;
@@ -279,6 +289,7 @@ function readingBulk_(ctx) {
           if (hm) at = normTime_(at.slice(0, 10) + 'T' + hm + ':00+07:00');
           var ms = tms_(at);
           if (ms > nowMs + 5 * 60000) { bad(i, 'READING_FUTURE'); return; }
+          if (lockedAt(i, at)) return;
           var seg = segmentAt_(segs, ms);
           if (!seg && baseline && ms < tms_(firstSeg.start_at)) seg = firstSeg;
           if (!seg) { bad(i, 'READING_BEFORE_START'); return; }

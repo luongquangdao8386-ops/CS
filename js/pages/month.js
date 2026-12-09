@@ -3,7 +3,7 @@
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } from '../core.js';
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay } from '../data.js';
+import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock } from '../data.js';
 import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts } from '../judge.js';
 import { stateBadge } from './today.js';
 
@@ -238,10 +238,12 @@ export async function renderMonth(view, { shell, query }) {
   const again = () => renderMonth(view, { shell, query: {} });
   const go = (patch) => { Object.assign(state, patch); again(); };
   const um = await users();
+  // Tháng đã chốt (d1.22): nhãn "Đã chốt" cạnh tháng, không còn nút Kiểm bù
+  const ml = await monthLock(ym, ((choices.find((c) => c.m.machine_id === state.m) || {}).m || {}).area_id);
   const head = `<div class="month-bar">
       <select class="inp sel" id="mo-m" aria-label="${esc(biText('rpt.machine'))}">${choices.map((c) => `<option value="${esc(c.m.machine_id)}"${c.m.machine_id === state.m ? ' selected' : ''}>${esc(c.m.machine_code)} · ${esc(nameText(c.m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="mo-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
-        <strong>${bi('period.month', { M: ymLabel(ym) })}</strong>
+        <strong>${bi('period.month', { M: ymLabel(ym) })}</strong>${ml ? ` <span class="badge t-navy lock-badge" title="${esc(biText('lock.badge_title', { D: fmtDate(ml.locked_at) }))}">${ICON.lock}${bi('lock.badge')}</span>` : ''}
         <button type="button" class="icon-btn" id="mo-next" aria-label="${esc(biText('month.next'))}"${ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>
     </div>`;
   view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
@@ -346,7 +348,7 @@ export async function renderMonth(view, { shell, query }) {
       ${r ? `<div class="muted small">${esc(r.__by || '')} · ${esc(fmtDateTime(r.checked_at))} · ${bi('chk.filled_n', { N: r.filled_count, M: r.total_count })}</div>` : ''}
       ${c.missed ? `<div class="muted small">${bi('pend.reason')}: ${esc([c.missed.reason_vi, c.missed.reason_zh].filter(Boolean).join(' · '))}</div>` : ''}
       ${fails.map((x) => `<div class="small ${x.result === 'FAIL' ? 't-red-text' : 't-amber-text'}">${esc(x.name_vi || x.name_zh)}: ${esc(x.value_text)} (${esc(x.std_vi || '')})${x.note ? ' — ' + esc(x.note) : ''}</div>`).join('')}
-      ${href && (r || c.state === 'MISSED') ? `<a class="btn tiny" href="${href}">${bi(r ? 'month.open_run' : 'month.backfill')}</a>` : ''}
+      ${href && (r || (c.state === 'MISSED' && !ml)) ? `<a class="btn tiny" href="${href}">${bi(r ? 'month.open_run' : 'month.backfill')}</a>` : ''}
     </div>`;
   }).join('');
   const longer = model.filter((g) => g.tpl.frequency === 'WEEK' || g.tpl.frequency === 'MONTH').map((g) => `<section class="card"><h3>${esc(nameText(g.tpl))} · ${bi('freq.' + g.tpl.frequency)}</h3>

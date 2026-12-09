@@ -144,6 +144,8 @@ function checkSubmit_(ctx) {
         if (dup) throw apiError_('VALIDATION_ERROR', { existing: projectRow_(ctx, dup) }, [fieldError_('run_id', 'RUN_EXISTS')]);
       }
       if (dayLocked_(wd, mac.area_id)) throw validationError_([fieldError_('work_date', 'RUN_LOCKED')]);
+      // Tháng đã chốt (d1.22): lượt mới, sửa lượt, bản offline gửi muộn đều bị từ chối
+      assertMonthOpen_(wd, mac.area_id, 'work_date');
       var row = Object.assign({}, now || {}, {
         run_id: p.run_id, machine_id: asg.machine_id, template_id: tpl.template_id, template_revision: rev, assignment_id: asg.assignment_id,
         frequency: freq, period_key: periodKey, work_date: wd, shift: shift,

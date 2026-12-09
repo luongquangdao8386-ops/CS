@@ -263,6 +263,7 @@ function meterEdit_(ctx) {
         var mult = p.multiplier !== undefined && p.multiplier !== '' && p.multiplier !== null ? meterNum_(p.multiplier, MULTIPLIER_MAX_) : 1;
         var openAt = p.opening_at ? normTime_(p.opening_at) : nowIso;
         var hasOpen = p.opening_value !== undefined && p.opening_value !== '' && p.opening_value !== null;
+        if (hasOpen) assertMeterOpen_(openAt, newArea, 'opening_at');
         row = cNew_(ctx, {
           meter_id: p.meter_id, meter_code: code || allocCode_(st, su, 'METER'), name_vi: tr ? tr.values.name_vi : '', name_zh: tr ? tr.values.name_zh : '',
           utility_type: type, area_id: newArea, parent_meter_id: p.parent_meter_id || '', current_segment_id: segId,
@@ -475,6 +476,7 @@ function readingCreate_(ctx) {
       var m = meterOrThrow_(p.meter_id);
       if (m.active === false) throw validationError_([fieldError_('meter_id', 'METER_INACTIVE')]);
       var at = normTime_(p.measured_at);
+      assertMeterOpen_(at, m.area_id, 'measured_at');
       var mem = meterMem_(meterSegments_(m.meter_id), findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; }));
       var pl = planReading_(ctx, m, mem, {
         reading_id: p.reading_id, at: at, val: val,
@@ -541,6 +543,9 @@ function readingEdit_(ctx) {
       var curSeg = segs.filter(function (s) { return s.segment_id === r.meter_segment_id; })[0] || null;
       var newAt = p.measured_at !== undefined ? normTime_(p.measured_at) : r.measured_at;
       var timeChanged = newAt !== r.measured_at;
+      // Tháng đã chốt (d1.22): chỉ số cũ hoặc lúc đọc mới thuộc / trước tháng đã chốt → không sửa được
+      assertMeterOpen_(r.measured_at, m.area_id, 'measured_at');
+      if (timeChanged) assertMeterOpen_(newAt, m.area_id, 'measured_at');
       // Mốc gốc (giai đoạn 1, không do sự kiện): dời lúc đọc được nếu vẫn sớm hơn mọi chỉ số khác của giai đoạn
       var baseline = bound && r.reading_kind === 'SEGMENT_OPENING' && !r.event_id && curSeg && Number(curSeg.seq_no) === 1;
       if (bound && p.status === 'VOID') throw validationError_([fieldError_('reading_id', 'SEGMENT_BOUND_FIXED')]);

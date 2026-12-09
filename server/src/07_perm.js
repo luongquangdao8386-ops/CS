@@ -31,6 +31,9 @@ var ACTION_TABLE_ = [
   'missed.reason|3|net|W',
   'day.confirm|3|pin|W',
   'day.unconfirm|3|pin|W',
+  // Chốt tháng (d1.22): Trưởng bộ phận trở lên chốt tháng đã hết (khóa mọi ghi vào tháng đó), mở khóa có lý do — đều nhập lại PIN
+  'month.lock|3|pin|W',
+  'month.unlock|3|pin|W',
   // Mẫu, thư viện hạng mục, gán máy, thiết bị
   'template.edit|3|net|W',
   'template.archive|3|net|W',

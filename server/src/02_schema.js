@@ -69,6 +69,10 @@ var SHEETS = {
   MeterEvents: { book: 'B', dot: 1, key: 'event_id', c: true, i18n: true,
     cols: 'event_id meter_id event_type event_at old_serial new_serial closing_value opening_value old_segment_id new_segment_id ' +
       'old_multiplier new_multiplier status approved_by approved_at reject_reason note_vi note_zh' },
+  // Chốt tháng (d1.22, schema 1.4.0): một dòng mỗi lần chốt một tháng cho một khu vực ('*' = cả nhà máy). Mở khóa: status UNLOCKED
+  // (giữ dòng làm lịch sử, bản in lại ghi "chốt … · mở khóa …"); chốt lại = dòng mới
+  MonthLocks: { book: 'B', dot: 1, key: 'lock_id', c: true,
+    cols: 'lock_id ym area_id status locked_by locked_at dossier_code summary_json unlocked_by unlocked_at unlock_reason' },
   AuditLogs: { book: 'B', dot: 1, key: 'audit_id',
     cols: 'audit_id occurred_at user_id device_id action entity_type entity_id before_json after_json operation_id ' +
       'import_batch_id dataset_epoch reason auth_basis' },

@@ -118,6 +118,11 @@ var SUB_MSG = {
   IMPORT_METER_ROW_ERROR: ['Dòng đồng hồ này ở sheet meters đang lỗi', '该仪表在 meters 表中的行有错误'],
   ROW_CHANGED: ['Đồng hồ đã được sửa sau khi xuất tệp — xuất lại tệp mới', '导出文件后该仪表已被修改——请重新导出'],
   OPENING_ADD_ONLY: ['Chỉ số ban đầu chỉ dùng khi thêm đồng hồ — chỉ số khác ghi ở sheet readings', '初始读数仅用于新增仪表——其他读数请填写在 readings 表'],
+  // Chốt tháng (d1.22) — MONTH_LOCKED được thay lời có tháng ở monthLockedErr_
+  MONTH_LOCKED: ['Tháng này đã chốt — không ghi, sửa được nữa', '该月已结账——不能再录入或修改'],
+  MONTH_NOT_ENDED: ['Tháng chưa hết — chỉ chốt được tháng đã qua', '该月尚未结束——只能对已过去的月份结账'],
+  ALREADY_LOCKED: ['Tháng này đã chốt', '该月已结账'],
+  NOT_LOCKED: ['Tháng này chưa chốt (hoặc đã mở khóa)', '该月未结账（或已解锁）'],
   TIME_MISSING: ['Thiếu giờ đọc — ghi dd/mm/yyyy hh:mm hoặc chọn giờ đọc mặc định', '缺少读表时间——请填写 dd/mm/yyyy hh:mm 或选择默认读表时间']
 };
 

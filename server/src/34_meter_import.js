@@ -56,6 +56,12 @@ function meterImportPlan_(ctx, p, opts) {
   var segsBy = {};
   readRows_('MeterSegments').forEach(function (s) { if (!s.archived_at) (segsBy[s.meter_id] = segsBy[s.meter_id] || []).push(s); });
   Object.keys(segsBy).forEach(function (k) { segsBy[k].sort(function (a, b) { return Number(a.seq_no) - Number(b.seq_no); }); });
+  // Tháng đã chốt (d1.22): chỉ số (cả chỉ số ban đầu của đồng hồ mới) thuộc / trước tháng đã chốt của khu vực → lỗi dòng MONTH_LOCKED
+  var locks = activeLocks_(), lockAreas = locks.length ? areasById_() : {};
+  var lockErr = function (at, areaId, field, row) {
+    var lk = locks.length && at ? meterLockAt_(at, areaId || '', locks, lockAreas) : null;
+    return lk ? monthLockedErr_(field, lk.ym, row) : null;
+  };
   var errors = [];
   var counts = { meters_add: 0, meters_update: 0, meters_same: 0, readings_add: 0, readings_same: 0, readings_review: 0, baseline_moved: 0, flipped: 0, errors: 0 };
   var trNeeds = [];
@@ -163,6 +169,7 @@ function meterImportPlan_(ctx, p, opts) {
       if (!hasOpenAt) err('opening_at', 'REQUIRED');
       else impTimeErr_(String(rr.opening_at), nowMs, function (c) { err('opening_at', c); });
       if (hasOpen && hasOpenAt) { q.opening_value = meterNum_(rr.opening_value); q.opening_at = normTime_(String(rr.opening_at)); }
+      if (q.opening_at && !res.errors.length) { var le = lockErr(q.opening_at, q.area_id, 'opening_at', res.row); if (le) res.errors.push(le); }
     }
     // Đang dùng
     if (has('active') && !impBlank_(rr.active)) {
@@ -366,6 +373,8 @@ function meterImportPlan_(ctx, p, opts) {
         if (same.some(function (r) { return milli_(r.cumulative_value) === mv; })) { res.action = 'SAME'; res.status = same[0].status; counts.readings_same++; return; }
         res.errors.push(fieldError_('measured_at', 'READING_DUPLICATE', res.row)); res.action = 'ERROR'; return;
       }
+      var le = lockErr(res.measured_at, m.area_id, 'measured_at', res.row);
+      if (le) { res.errors.push(le); res.action = 'ERROR'; return; }
       var meta = {};
       if (res.note_vi && res.note_zh) meta.note = { src: 'vi', state: 'HUMAN', at: nowIso };
       else if (res.note_vi || res.note_zh) meta.note = { src: res.note_vi ? 'vi' : 'zh', state: 'PENDING', at: nowIso };

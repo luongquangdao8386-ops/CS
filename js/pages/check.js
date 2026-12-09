@@ -4,7 +4,7 @@
 import { bi, biText, esc, session, uuid, isoNowVN, fmtDate, fmtDateTime, nameText, blobToB64 } from '../core.js';
 import { ICON, toast, dialog, $, $$ } from '../ui.js';
 import { enqueue, supersedeStuck } from '../sync.js';
-import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay } from '../data.js';
+import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, monthLock, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay } from '../data.js';
 import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
@@ -114,19 +114,21 @@ export async function renderCheck(view, { shell, params, query }) {
 
   // ---- Quyền sửa ----
   const locked = await dayLocked(per.work_date, mac.area_id);
+  // Tháng đã chốt (d1.22): chỉ xem; mở khóa ở Báo cáo → Hồ sơ tháng (Trưởng bộ phận + PIN)
+  const mLock = await monthLock(String(per.work_date).slice(0, 7), mac.area_id);
   const canCheck = await can('check.submit');
   const others = run && run.checked_by !== me && lvl < 3;
   const tooOld = !run && per.work_date < addDaysIso(today(), -backdateDays());
   // Kỳ chưa bắt đầu (vd chọn ca 3 lúc đang ca 1): chưa cho kiểm trước
   const notYet = !run && !queued && periodSpan(tpl.frequency, { date: per.work_date, last: per.work_date }, per.shift, sh).start > nowMs() + EARLY_MIN * 60000;
-  const ro = !canCheck || locked || others || tooOld || notYet || !mac.active || (!run && (!asg.active || !tpl.active));
+  const ro = !canCheck || !!mLock || locked || others || tooOld || notYet || !mac.active || (!run && (!asg.active || !tpl.active));
   const offK = offDay(tpl, per.work_date); // ngày nghỉ theo lịch: không bắt buộc kiểm, kiểm vẫn được
   // Điền nhanh như ghi biểu: "Tất cả ✓" (hạng mục chọn có lựa chọn Đạt, Đạt/Không đạt) · "Máy dừng (B)" (hạng mục có lựa chọn B)
   const okChoice = (it) => (it.choices_json || []).find((c) => c.sym === '✓') || (it.choices_json || []).find((c) => c.result === 'OK' && c.code === 'OK') || null;
   const stopChoice = (it) => (it.choices_json || []).find((c) => c.code === 'STOP') || null;
   const fillOk = items.filter((it) => it.input_type === 'PASS_FAIL' || (it.input_type === 'CHOICE' && okChoice(it)));
   const fillStop = items.filter((it) => it.input_type === 'CHOICE' && stopChoice(it));
-  const roWhy = !canCheck ? 'check.ro_level' : locked ? 'check.ro_locked' : others ? 'check.ro_others' : tooOld ? 'check.ro_old' : notYet ? 'check.ro_future' : 'check.ro_inactive';
+  const roWhy = !canCheck ? 'check.ro_level' : mLock ? 'check.ro_month' : locked ? 'check.ro_locked' : others ? 'check.ro_others' : tooOld ? 'check.ro_old' : notYet ? 'check.ro_future' : 'check.ro_inactive';
 
   // ---- Giá trị ban đầu: nháp đang gõ > bản trong hàng chờ > bản máy chủ ----
   const draftKey = 'check:' + asg.assignment_id + '|' + per.period_key;
@@ -256,7 +258,7 @@ export async function renderCheck(view, { shell, params, query }) {
     </section>
     ${offShift && !query.d ? `<p class="banner warn">${bi('check.off_shift')}</p>` : ''}
     ${offK && !run && !queued ? `<p class="banner info">${bi('check.offday', { K: biText('off.' + offK) })}</p>` : ''}
-    ${ro ? `<p class="banner warn">${bi(roWhy)}${locked && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
+    ${ro ? `<p class="banner warn">${mLock ? bi('check.ro_month', { M: mLock.ym.slice(5, 7) + '/' + mLock.ym.slice(0, 4) }) + (lvl >= 3 ? ` <a class="btn tiny" href="#/reports/dossier?ym=${esc(mLock.ym)}">${ICON.lock}<span>${bi('lock.open_dossier')}</span></a>` : `<br><span class="small">${bi('lock.ask_unlock')}</span>`) : bi(roWhy)}${locked && !mLock && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked && !mLock ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
     ${queued && !stuckQ ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
     ${stuckQ ? `<p class="banner warn" id="ck-stuck">${bi('check.draft_stuck')} ${bi(ro ? 'check.draft_stuck_ro' : 'check.draft_stuck_save')}${stuckMsg(stuckQ)} <a class="btn tiny" href="#/account/drafts">${bi('tile.drafts')}</a></p>` : ''}
     ${run && !ro ? `<p class="banner info">${bi('check.editing')}</p>` : ''}

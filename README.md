@@ -22,6 +22,8 @@ Bản `1.0.0-d1.20` (09/12/2026, nhánh `claude/zealous-pascal-jka80m`, phát h�
 
 Bản `1.0.0-d1.21` (09/12/2026, nhánh `claude/zealous-pascal-jka80m`; chỉ app, không cần dán Code.gs): sửa **"Đã lưu trên máy, chờ gửi" không hết** khi bản trên điện thoại bị máy chủ từ chối (kỳ đã kiểm từ máy khác) — Hôm nay theo lượt máy chủ + nhắc đỏ, phiếu hiện lý do, Lưu lại thay bản cũ, Nháp bị từ chối có nút Mở phiếu; biểu tuần/tháng ghi rõ "kiểm ngày … (cả kỳ)" (HUONG_DAN Phần AC).
 
+Bản `1.0.0-d1.22` (09/12/2026, nhánh `claude/trusting-johnson-83qpza`; dán Code.gs + **`migrateSchema`** (schema 1.4.0, sheet MonthLocks) + Phiên bản mới; gồm d1.21): **Chốt tháng** — Báo cáo → Hồ sơ tháng → Chốt tháng (Trưởng bộ phận, PIN): tháng đã chốt không ghi, sửa được nữa (lượt kiểm kể cả bản offline gửi muộn, Không đạt, bỏ sót, xác nhận ngày, chỉ số điện nước); màn kiểm chỉ xem, Bảng tháng nhãn Đã chốt, Chờ xử lý bỏ việc tháng đó; Mở khóa có lý do + PIN, giữ lịch sử; bản in ghi "Bản chốt" / "Đã mở khóa" (HUONG_DAN Phần AD).
+
 Bản `1.0.0-d1.19` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, phát hành THẬT 07/12/2026; dán Code.gs + Phiên bản mới, không migrate): **Bỏ xác nhận ngày** — Trưởng bộ phận mở lại ngày đã xác nhận (lý do + PIN) để kiểm bổ sung máy chưa kiểm; xác nhận hôm nay mà còn máy chưa kiểm thì cảnh báo (HUONG_DAN Phần AA).
 
 Bản `1.0.0-d1.18` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, phát hành THẬT 07/12/2026 — gồm cả d1.17; dán Code.gs + Phiên bản mới, không migrate): PDF báo cáo máy **bảng tự giãn theo số hạng mục** — biểu ít hạng mục chữ to, hàng cao; biểu dài vẫn một trang (HUONG_DAN Phần Z).

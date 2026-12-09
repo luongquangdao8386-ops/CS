@@ -20,7 +20,9 @@ var SYNC_ENTITIES_ = [
   { type: 'METER_SEGMENT', sheet: 'MeterSegments', meter: true },
   { type: 'METER_READING', sheet: 'MeterReadings', meter: true, readWindow: true },
   // Sự kiện đồng hồ (d1.9, schema 1.2.0): gửi đủ theo khu vực (ít dòng; Chờ xử lý cần sự kiện chờ duyệt)
-  { type: 'METER_EVENT', sheet: 'MeterEvents', meter: true, meterEvent: true }
+  { type: 'METER_EVENT', sheet: 'MeterEvents', meter: true, meterEvent: true },
+  // Chốt tháng (d1.22, schema 1.4.0): gửi đủ (vài dòng mỗi tháng) — app khóa màn kiểm, nhập chỉ số, Chờ xử lý của tháng đã chốt
+  { type: 'MONTH_LOCK', sheet: 'MonthLocks', lock: true }
 ];
 
 function meterSyncFrom_() {
@@ -156,11 +158,12 @@ function syncBootstrap_(ctx) {
   var next = null;
   var t0 = Date.now();
   var budget = Math.max(2000, Math.min(15000, Number(p.budget_ms) || 15000));
-  var meterOk = meterReady_(st), eventOk = meterEventReady_(st);
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st), lockOk = lockReady_(st);
   for (; ei < ents.length; ei++) {
     var ent = ents[ei];
     if (ent.meter && !meterOk) continue;
     if (ent.meterEvent && !eventOk) continue;
+    if (ent.lock && !lockOk) continue;
     if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
     var rows = syncRows_(ent, aux, null);
     var list = records[ent.type] = records[ent.type] || [];
@@ -211,8 +214,8 @@ function syncChanges_(ctx) {
   var st = readState_();
   var head = Number(stateGet_(st, 'sync_revision', 0));
   var changes = [];
-  var meterOk = meterReady_(st), eventOk = meterEventReady_(st);
-  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && (!ent.meterEvent || eventOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st), lockOk = lockReady_(st);
+  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && (!ent.meterEvent || eventOk) && (!ent.lock || lockOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
   var tc = ents.length ? tableCache_(ents.map(function (e) { return e.sheet; }).concat(['Templates']), st) : null;
   var aux = { tc: tc, scope: userAreas_(ctx.user) };
   ents.forEach(function (ent) {

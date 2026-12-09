@@ -278,10 +278,70 @@ export async function weekSummary(from, days = 7) {
 
 /* ---------------- Việc chờ Trưởng bộ phận ---------------- */
 
-/** Bất thường còn mở thuộc khu vực phụ trách, mới trước */
+/* ---------------- Chốt tháng (d1.22) ---------------- */
+
+/** Khu vực và các khu vực cha (chốt khu vực cha thì khu vực con cũng chốt — như máy chủ areaChain_) */
+export function areaChain(areas, areaId) {
+  const out = [];
+  let x = String(areaId || '');
+  while (x && !out.includes(x)) {
+    out.push(x);
+    const a = areas.get(x);
+    x = a ? String(a.parent_area_id || '') : '';
+  }
+  return out;
+}
+
+/** Dòng chốt đang hiệu lực (status LOCKED) */
+export async function activeLocks() {
+  return (await recs('MONTH_LOCK')).filter((l) => l.status === 'LOCKED');
+}
+
+/** Tháng ym đã chốt cho khu vực areaId → dòng chốt (ưu tiên cả nhà máy), không thì null */
+export async function monthLock(ym, areaId) {
+  const ls = (await activeLocks()).filter((l) => l.ym === ym);
+  if (!ls.length) return null;
+  const all = ls.find((l) => l.area_id === '*');
+  if (all) return all;
+  const chain = areaChain(await mapOf('AREA'), areaId);
+  return ls.find((l) => chain.includes(String(l.area_id))) || null;
+}
+
+/** Hàm tra nhanh (đọc một lần): (ngày hoặc tháng, khu vực) → dòng chốt | null — dùng khi lọc nhiều dòng (Chờ xử lý) */
+export async function lockChecker() {
+  const ls = await activeLocks();
+  if (!ls.length) return () => null;
+  const areas = await mapOf('AREA');
+  return (dateOrYm, areaId) => {
+    const ym = String(dateOrYm || '').slice(0, 7);
+    const m = ls.filter((l) => l.ym === ym);
+    if (!m.length) return null;
+    const chain = areaChain(areas, areaId);
+    return m.find((l) => l.area_id === '*') || m.find((l) => chain.includes(String(l.area_id))) || null;
+  };
+}
+
+/**
+ * Chỉ số điện nước ở thời điểm iso (giờ VN) bị khóa khi có tháng đã chốt từ tháng đó trở về sau (cùng khu vực đồng hồ) — tiêu thụ
+ * tính theo cả các số sau nó (như máy chủ meterLockAt_). Trả dòng chốt sớm nhất | null.
+ */
+export async function meterLockAt(iso, areaId) {
+  const ym = String(iso || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(ym)) return null;
+  const ls = (await activeLocks()).filter((l) => String(l.ym) >= ym);
+  if (!ls.length) return null;
+  const chain = areaChain(await mapOf('AREA'), areaId);
+  return ls.filter((l) => l.area_id === '*' || chain.includes(String(l.area_id))).sort((a, b) => String(a.ym).localeCompare(String(b.ym)))[0] || null;
+}
+
+/** Bất thường còn mở thuộc khu vực phụ trách, mới trước (tháng đã chốt: không còn xử lý được, đã in trong hồ sơ → không hiện) */
 export async function openAbnormals() {
   const macs = await mapOf('MACHINE');
-  return (await recs('ABNORMAL')).filter((x) => x.status === 'OPEN' && inMyAreas((macs.get(x.machine_id) || {}).area_id))
+  const locked = await lockChecker();
+  return (await recs('ABNORMAL')).filter((x) => {
+    const area = (macs.get(x.machine_id) || {}).area_id;
+    return x.status === 'OPEN' && inMyAreas(area) && !locked(x.work_date, area);
+  })
     .sort((a, b) => String(b.reported_at).localeCompare(String(a.reported_at)));
 }
 
@@ -296,6 +356,7 @@ export async function missedPeriods() {
   const [tpls, macs, runIdx] = [await mapOf('TEMPLATE'), await mapOf('MACHINE'), await runIndex()];
   const queued = await queuedRuns();
   const reasons = new Set((await recs('MISSED')).map((m) => m.assignment_id + '|' + m.period_key));
+  const locked = await lockChecker();
   const out = [];
   for (const a of await recs('ASSIGNMENT')) {
     if (!a.active) continue;
@@ -303,7 +364,7 @@ export async function missedPeriods() {
     if (!tpl || !mac || !tpl.active || !mac.active || !inMyAreas(mac.area_id)) continue;
     for (const p of endedPeriods(tpl, now, days, sh, a.start_date || '')) {
       const k = a.assignment_id + '|' + p.period_key;
-      if (runIdx.has(k) || reasons.has(k) || queued.has(k) || offDay(tpl, p.work_date)) continue;
+      if (runIdx.has(k) || reasons.has(k) || queued.has(k) || offDay(tpl, p.work_date) || locked(p.work_date, mac.area_id)) continue;
       out.push({ asg: a, tpl, mac, ...p });
     }
   }
@@ -319,12 +380,13 @@ export async function unconfirmedDays() {
   const confirms = await recs('DAY_CONFIRM');
   const mine = myAreas();
   // Người phụ trách mọi khu vực xác nhận cả ngày ('*'); người có khu vực xác nhận từng khu vực của mình
+  const locked = await lockChecker();
   const covered = (wd, area) => confirms.some((c) => c.work_date === wd && (c.area_id === '*' || (mine.length && c.area_id === area)));
   const by = new Map();
   for (const r of await recs('RUN')) {
     if (r.work_date < from || r.work_date > today()) continue;
     const area = (macs.get(r.machine_id) || {}).area_id || '';
-    if (!inMyAreas(area) || covered(r.work_date, area)) continue;
+    if (!inMyAreas(area) || covered(r.work_date, area) || locked(r.work_date, area)) continue;
     const d = by.get(r.work_date) || { work_date: r.work_date, runs: 0, fail: 0, warn: 0, partial: 0 };
     d.runs++;
     d.fail += r.fail_count || 0;

@@ -48,7 +48,7 @@ test('họ khóa ghép động đủ thành viên', () => {
     'user_status.': ['ACTIVE', 'DISABLED', 'MUST_CHANGE_PIN'],
     'backup_status.': ['VERIFIED', 'INCONSISTENT', 'FAILED', 'RUNNING'],
     'mac.only_': ['assigned', 'unassigned', 'all', 'inactive'],
-    'audit_grp.': ['check', 'abnormal', 'missed', 'day', 'template', 'library', 'assignment', 'machine', 'meter', 'reading', 'user', 'settings', 'me', 'report', 'backup'],
+    'audit_grp.': ['check', 'abnormal', 'missed', 'day', 'month', 'template', 'library', 'assignment', 'machine', 'meter', 'reading', 'user', 'settings', 'me', 'report', 'backup'],
     'action.': ['check.submit', 'doc.upload', 'reading.create', 'photo_meter'],
     // Điện nước (d1.8)
     'utility_type.': ['ELECTRICITY', 'WATER'],

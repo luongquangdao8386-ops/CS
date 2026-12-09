@@ -613,6 +613,47 @@ Biểu **hằng tuần / hằng tháng** (vd Máy phát điện – chạy thử
 
 Cài: chỉ sửa app — **không cần** dán Code.gs (máy chủ chỉ đổi số phiên bản; dán lúc nào tiện cũng được, không migrate). Nói "phát hành Checksheet" → điện thoại mở lại app 1–2 lần để nhận bản mới (Tài khoản hiện `1.0.0-d1.21`).
 
+## Phần AD — Bản 1.0.0-d1.22: Chốt tháng
+
+In hồ sơ tháng, ký xong thì **khóa tháng**: không ai ghi, sửa được dữ liệu của tháng đó nữa, để số liệu trong app luôn khớp bản giấy đã ký.
+
+**Chốt tháng** (Trưởng bộ phận, Quản trị): Báo cáo → thẻ **Hồ sơ tháng** → chọn tháng → ô **Chốt tháng MM/YYYY**.
+- Chỉ chốt được tháng **đã hết**. Người không gán khu vực chốt **cả nhà máy**; Trưởng bộ phận có khu vực chốt **khu vực mình**.
+- Vừa in hồ sơ xong, ô hiện *"Đã in hồ sơ BC-… Ký xong thì bấm Chốt tháng"*. Bấm **Chốt tháng** → hộp xác nhận nhắc việc còn dở
+  (Không đạt chưa xử lý, kỳ thiếu kiểm chưa ghi lý do) → **PIN**. Dòng chốt ghi người chốt, giờ chốt, số hồ sơ vừa in.
+- Nên xử lý Không đạt, ghi lý do bỏ sót, xác nhận ngày **trước** khi in và chốt.
+
+**Tháng đã chốt thì**:
+- Màn kiểm của ngày trong tháng đó: dòng vàng *"Tháng … đã chốt — chỉ xem"*, không có nút Lưu. Trưởng bộ phận có nút **Mở Hồ sơ tháng**;
+  người kiểm thấy *"Cần sửa thì nhờ Trưởng bộ phận mở khóa tháng"*.
+- Bảng tháng có nhãn **Đã chốt**, không còn nút Kiểm bù. Chờ xử lý không còn việc của tháng đó (Không đạt, bỏ sót, xác nhận ngày).
+- Máy chủ từ chối mọi ghi vào tháng đó: lượt kiểm (cả bản kiểm lúc mất mạng gửi muộn — nằm ở **Nháp chờ gửi → Nháp bị từ chối**, lý do
+  *Tháng … đã chốt*), xử lý Không đạt, lý do bỏ sót, xác nhận / bỏ xác nhận ngày.
+- **Điện nước**: chỉ số tính tiêu thụ theo cả các số sau nó, nên chỉ số **lúc đọc trong tháng đã chốt hoặc trước đó** không ghi, sửa,
+  dời, hủy được; sự kiện đồng hồ lúc đó không lập / duyệt được; nhập Excel báo lỗi đúng dòng. Chỉ số tháng sau vẫn ghi bình thường
+  (màn ghi chỉ số chặn ngay, kể cả khi mất mạng).
+- Ảnh của phiếu đã gửi trước khi chốt vẫn gửi tiếp được (ảnh không in trong hồ sơ).
+- In lại: phiếu từng máy (cả nút PDF ở Báo cáo → Thiết bị) ghi **"Bản chốt dd/mm/yyyy"** ở góc phải; trang mục lục hồ sơ ghi
+  *"Bản chốt — chốt ngày … (người chốt)"*; danh sách Hồ sơ đã in có nhãn **Bản chốt**.
+
+**Mở khóa** (cần sửa sau khi đã ký): cùng ô Chốt tháng → **Mở khóa** → ghi **lý do** → PIN. Nhật ký ghi lý do; dòng chốt cũ giữ lại
+làm lịch sử. Sửa xong → **in lại → ký → Chốt tháng** lại. Bản in lại ghi *"chốt lại ngày …; đã mở khóa n lần, gần nhất ngày …"*; in khi
+đang mở khóa thì ghi đỏ *"Đã mở khóa ngày … — số liệu có thể khác bản đã ký"*. Trưởng bộ phận có khu vực không mở được tháng đã chốt
+cả nhà máy (nhờ người phụ trách mọi khu vực).
+
+### Cập nhật (chỉ máy chủ THẬT; CẦN chạy `migrateSchema` — thêm sheet `MonthLocks`, schema 1.4.0)
+
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/trusting-johnson-83qpza/apps-script/Code.gs` → **Lưu**.
+3. Ô chọn hàm → **`migrateSchema`** → **Chạy**. Nhật ký phải có: `migrateSchema xong. Thêm: MonthLocks. schema_version=1.4.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.22`, *Phiên bản schema* = `1.4.0`, **Đạt**.
+6. Nói **"phát hành Checksheet"** → mở lại app 1–2 lần (Tài khoản hiện `1.0.0-d1.22`).
+
+Quên bước 3: nút Chốt tháng báo *Máy chủ chưa chạy migrateSchema*; mọi thứ khác vẫn chạy, chưa khóa tháng nào. Chạy bước 3 là xong.
+Bản này gồm cả d1.21 (sửa "Đã lưu trên máy, chờ gửi").
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

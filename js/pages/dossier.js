@@ -3,11 +3,12 @@
 // + ô ký cả tập, rồi mỗi thiết bị một phiếu theo khung chung. Máy chủ dựng theo bước (Apps Script tối đa 6 phút): app gọi
 // dossier.start → dossier.step (lặp, thanh tiến độ) → dossier.finish; tệp tải về máy và (mặc định) lưu một bản ở Drive HoSo/YYYY/MM.
 // Danh sách "Hồ sơ đã in" đọc từ Drive, tải lại được.
+// Chốt tháng (d1.22): in, ký xong thì bấm Chốt tháng (PIN) — không ai ghi, sửa dữ liệu tháng đó nữa; mở khóa có lý do + PIN, giữ lịch sử.
 import { bi, biText, esc, api, resMsg, fmtDateTime, nameText, b64ToBytes } from '../core.js';
-import { ICON, toast, $ } from '../ui.js';
-import { recs, mapOf, inMyAreas, today } from '../data.js';
-import { busy } from '../form.js';
-import { app } from '../app.js';
+import { ICON, toast, dialog, $ } from '../ui.js';
+import { recs, mapOf, inMyAreas, myAreas, today, can, users, userName, areaChain, lockChecker } from '../data.js';
+import { busy, writeWithPin, writeFail } from '../form.js';
+import { app, afterCommit } from '../app.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
 import { offerFile, reportTabs } from './reports.js';
 
@@ -15,6 +16,7 @@ const F = { ym: '', a: '', t: '', ut: false, drive: true, year: '' };
 const online = () => navigator.onLine && !app.offline;
 const STEP_TIMEOUT_MS = 170000; // một bước máy chủ ≤ ~75 giây; chờ rộng tay cho mạng chậm
 let running = null; // {job_id, cancel} khi đang in (rời màn rồi quay lại vẫn thấy đang in)
+let lastPrint = null; // {ym, code, totals} hồ sơ vừa in của tháng chưa chốt (gợi ý Chốt tháng, ghi số hồ sơ vào dòng chốt)
 
 /** Lời báo lỗi: lỗi trường (JOB_BUSY, DOSSIER_EMPTY…) đọc ở errors[0] */
 function errText(r) {
@@ -56,8 +58,10 @@ async function previewOf(areas) {
     .map((m) => ({ m, tpls: byMac.get(m.machine_id) }));
 }
 
-export async function renderDossier(view, { shell, isCurrent }) {
+export async function renderDossier(view, { shell, isCurrent, query = {} }) {
   shell.setScreen({ title: 'nav.reports', wide: true });
+  // Mở từ màn kiểm của tháng đã chốt (?ym=YYYY-MM): đúng tháng đó
+  if (query.ym && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.ym) && query.ym <= ymOf(today())) F.ym = query.ym;
   if (!F.ym) F.ym = addMonths(ymOf(today()), -1); // mặc định tháng vừa xong (in đầu tháng sau)
   const again = () => renderDossier(view, { shell, isCurrent });
   const hasMeters = (await recs('METER')).some((m) => inMyAreas(m.area_id));
@@ -96,6 +100,7 @@ export async function renderDossier(view, { shell, isCurrent }) {
       <div id="ds-run"></div>
       <div class="row"><button type="button" class="btn primary" id="ds-print">${ICON.file}<span>${bi('ds.print_btn')}</span></button></div>
     </section>
+    <section class="card ds-card" id="ds-lock"></section>
     <section class="card ds-card">
       <div class="row between"><h2>${bi('ds.history')}</h2><span id="ds-years"></span></div>
       <div id="ds-hist"><div class="loading"><div class="spinner small"></div></div></div>
@@ -109,10 +114,107 @@ export async function renderDossier(view, { shell, isCurrent }) {
   const su = $('#ds-ut', view);
   if (su) su.addEventListener('change', (e) => { F.ut = e.target.checked; });
   $('#ds-drive', view).addEventListener('change', (e) => { F.drive = e.target.checked; });
-  $('#ds-print', view).addEventListener('click', () => printRun(view, hasMeters));
+  $('#ds-print', view).addEventListener('click', () => printRun(view, hasMeters, again));
   if (running) { running.view = view; showRunning(view); }
+  await renderLock(view, again);
   loadHistory(view, isCurrent);
 }
+
+/* ---------------- Chốt tháng (d1.22) ---------------- */
+
+/** Ô Chốt tháng của tháng đang chọn: trạng thái, lịch sử chốt / mở khóa, nút Chốt tháng / Mở khóa */
+async function renderLock(view, again) {
+  const box = $('#ds-lock', view);
+  if (!box) return;
+  const ym = F.ym;
+  const all = (await recs('MONTH_LOCK')).filter((l) => l.ym === ym);
+  const areas = await mapOf('AREA');
+  const um = await users();
+  const mine = myAreas();
+  // Phạm vi chốt: khu vực phụ trách; không gán khu vực = cả nhà máy ('*')
+  const targets = mine.length ? mine : ['*'];
+  const active = all.filter((l) => l.status === 'LOCKED');
+  const coveredBy = (a) => (a === '*' ? active.find((l) => l.area_id === '*') : active.find((l) => l.area_id === '*' || areaChain(areas, a).includes(String(l.area_id)))) || null;
+  const allCovered = targets.every((a) => coveredBy(a));
+  // Dòng liên quan: cả nhà máy + khu vực của mình (và khu vực cha); người không gán khu vực thấy mọi dòng
+  const mineChain = new Set(mine.flatMap((a) => areaChain(areas, a)));
+  const rows = all.filter((l) => !mine.length || l.area_id === '*' || mineChain.has(String(l.area_id)))
+    .sort((a, b) => String(b.locked_at).localeCompare(String(a.locked_at)));
+  const unlockable = active.filter((l) => (mine.length ? mine.includes(String(l.area_id)) : true));
+  const ended = ym < ymOf(today());
+  const online0 = online();
+  const canLock = await can('month.lock');
+  const areaName = (id) => (id === '*' ? biText('lock.all_plant') : areaText(areas.get(id)) || id);
+  const scopeTxt = targets.map(areaName).join(', ');
+  const st = allCovered ? `<span class="badge t-navy">${bi('lock.badge')}</span>` : active.length ? `<span class="badge t-amber">${bi('lock.partial')}</span>` : `<span class="badge t-grey">${bi('lock.not_locked')}</span>`;
+  const hist = rows.map((l) => `<li><strong>${esc(areaName(l.area_id))}</strong> — ${bi('lock.h_locked', { D: fmtDateTime(l.locked_at), B: userName(um, l.locked_by) || '—' })}${l.dossier_code ? ` · ${bi('lock.h_dossier', { C: l.dossier_code })}` : ''}${l.status === 'UNLOCKED' ? `<br><span class="t-amber-text">${bi('lock.h_unlocked', { D: fmtDateTime(l.unlocked_at), B: userName(um, l.unlocked_by) || '—' })}</span>${l.unlock_reason ? ` <span class="muted">— ${esc(l.unlock_reason)}</span>` : ''}` : ''}</li>`).join('');
+  const justPrinted = lastPrint && lastPrint.ym === ym && !allCovered;
+  const starOnly = mine.length && !unlockable.length && active.some((l) => l.area_id === '*');
+  box.innerHTML = `<div class="row between"><h2>${bi('lock.title', { M: ymLabel(ym) })}</h2>${st}</div>
+    <p class="muted small">${bi('lock.hint')}</p>
+    <div class="kv"><span>${bi('lock.scope')}</span><strong>${esc(scopeTxt)}</strong></div>
+    ${justPrinted ? `<p class="banner info" id="ds-lock-next">${bi('lock.after_print', { C: lastPrint.code })}</p>` : ''}
+    ${rows.length ? `<ul class="ds-lock-hist small">${hist}</ul>` : ''}
+    ${!ended ? `<p class="muted small">${bi('lock.not_ended')}</p>` : ''}
+    ${starOnly ? `<p class="muted small">${bi('lock.star_only')}</p>` : ''}
+    ${canLock && ((ended && !allCovered) || unlockable.length) ? `<div class="row">
+      ${ended && !allCovered ? `<button type="button" class="btn primary" id="ds-lock-btn"${online0 ? '' : ' disabled'}>${ICON.lock}<span>${bi('lock.btn')}</span></button>` : ''}
+      ${unlockable.length ? `<button type="button" class="btn" id="ds-unlock-btn"${online0 ? '' : ' disabled'}>${bi('lock.unlock_btn')}</button>` : ''}</div>` : ''}`;
+  const lb = $('#ds-lock-btn', box);
+  if (lb) lb.addEventListener('click', () => lockMonth(ym, lb, again, scopeTxt));
+  const ub = $('#ds-unlock-btn', box);
+  if (ub) ub.addEventListener('click', () => unlockMonth(ym, unlockable, ub, again, areaName));
+}
+
+async function lockMonth(ym, btn, again, scopeTxt) {
+  if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
+  // Nhắc việc còn dở trong tháng: Không đạt chưa xử lý (trên máy), kỳ thiếu kiểm của hồ sơ vừa in
+  const macs = await mapOf('MACHINE');
+  const locked = await lockChecker();
+  const openN = (await recs('ABNORMAL')).filter((a) => {
+    const area = (macs.get(a.machine_id) || {}).area_id;
+    return a.status === 'OPEN' && String(a.work_date).slice(0, 7) === ym && inMyAreas(area) && !locked(a.work_date, area);
+  }).length;
+  const lp = lastPrint && lastPrint.ym === ym ? lastPrint : null;
+  const warn = [];
+  if (openN) warn.push(bi('lock.warn_open', { N: openN }));
+  if (lp && lp.totals && lp.totals.miss) warn.push(bi('lock.warn_missed', { N: lp.totals.miss }));
+  const ok = await dialog({
+    title: bi('lock.btn'),
+    body: `${warn.length ? `<div class="banner warn"><p>${warn.join('<br>')}</p><p class="small">${bi('lock.warn_after')}</p></div>` : ''}
+      <p>${bi('lock.confirm_q', { M: ymLabel(ym), S: scopeTxt })}</p>
+      ${lp ? '' : `<p class="muted small">${bi('lock.no_print')}</p>`}
+      <p class="muted small">${bi('lock.confirm_note')}</p>`,
+    actions: [{ label: bi('btn.cancel'), value: false }, { label: bi('lock.btn'), kind: 'primary', value: true }]
+  });
+  if (!ok) return;
+  busy(btn, true);
+  const payload = { ym };
+  if (lp) payload.dossier_code = lp.code;
+  const res = await writeWithPin('month.lock', payload);
+  if (res.ok) { toast(bi('lock.done', { M: ymLabel(ym) }), 'ok'); lastPrint = null; await afterCommit(); again(); return; }
+  busy(btn, false);
+  writeFail(res);
+}
+
+async function unlockMonth(ym, rows, btn, again, areaName) {
+  if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
+  const reason = await dialog({
+    title: bi('lock.unlock_btn'),
+    body: `<p>${bi('lock.unlock_q', { M: ymLabel(ym), S: rows.map((l) => areaName(l.area_id)).join(', ') })}</p>
+      <p class="muted small">${bi('lock.unlock_note')}</p>
+      <label class="lbl" for="ul-reason">${bi('lock.unlock_reason')}</label><textarea class="inp" id="ul-reason" rows="3" maxlength="300"></textarea>`,
+    actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('lock.unlock_btn'), kind: 'primary', read: (w) => $('#ul-reason', w).value.trim() }]
+  });
+  if (reason === null || reason === undefined) return;
+  if (!reason) { toast(bi('field.required'), 'err'); return; }
+  busy(btn, true);
+  const res = await writeWithPin('month.unlock', { ym, area_ids: [...new Set(rows.map((l) => String(l.area_id)))], reason });
+  if (res.ok) { toast(bi('lock.unlocked', { M: ymLabel(ym) }), 'ok'); await afterCommit(); again(); return; }
+  busy(btn, false);
+  writeFail(res);
+}
+
 
 /** Thanh tiến độ khi đang in */
 function progressHtml(p) {
@@ -145,7 +247,7 @@ async function stepCall(action, payload) {
   }
 }
 
-async function printRun(view, hasMeters) {
+async function printRun(view, hasMeters, again) {
   if (running) return;
   if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
   const payload = { ym: F.ym, drive: F.drive };
@@ -186,11 +288,13 @@ async function printRun(view, hasMeters) {
     if (!f.ok) { toast(esc(errText(f)), 'err'); await api('dossier.cancel', { job_id: jobId }); return; }
     const file = new File([b64ToBytes(f.data.content_b64)], f.data.file_name, { type: f.data.mime_type || 'application/pdf' });
     offerFile(file, bi(f.data.file_id ? 'ds.ready_drive' : 'ds.ready', { C: f.data.report_code }));
+    // Tháng chưa chốt: gợi ý Chốt tháng sau khi ký (số hồ sơ ghi vào dòng chốt)
+    if (!f.data.locked) lastPrint = { ym: payload.ym, code: f.data.report_code, totals: f.data.totals };
   } finally {
     running = null;
     paint();
     const v = cur();
-    if (v) loadHistory(v);
+    if (v) { loadHistory(v); renderLock(v, v === view ? again : () => {}); }
   }
 }
 
@@ -211,7 +315,7 @@ async function loadHistory(view, isCurrent) {
     if (sy) sy.addEventListener('change', (e) => { F.year = e.target.value; loadHistory(view, isCurrent); });
   }
   box.innerHTML = d.items.length ? `<div class="table-wrap"><table class="tbl ds-tbl"><thead><tr><th>${bi('rpt.month')}</th><th>${bi('rpt.number')}</th><th>${bi('ds.printed_at')}</th><th>${bi('ds.printed_by')}</th><th>${bi('ds.scope')}</th><th>${bi('ds.result')}</th><th></th></tr></thead>
-    <tbody>${d.items.map((x) => `<tr><td><strong>${esc(ymLabel(x.ym))}</strong></td><td>${esc(x.code)}</td><td>${esc(fmtDateTime(x.at))}</td><td>${esc(x.by_name || '')}</td>
+    <tbody>${d.items.map((x) => `<tr><td><strong>${esc(ymLabel(x.ym))}</strong>${x.locked ? `<br><span class="badge t-navy">${bi('lock.final_badge')}</span>` : ''}</td><td>${esc(x.code)}</td><td>${esc(fmtDateTime(x.at))}</td><td>${esc(x.by_name || '')}</td>
       <td class="small">${esc([x.area, x.template].filter(Boolean).join(' · ') || biText('ds.all'))} · ${esc(biText('ds.n_items', { N: x.sections }))}</td>
       <td class="small">${x.totals ? `${x.totals.done}/${x.totals.due}${x.totals.miss ? ` · <span class="t-red-text">${esc(biText('ds.n_missed', { N: x.totals.miss }))}</span>` : ''}${x.totals.open ? ` · <span class="t-red-text">${esc(biText('ds.n_open', { N: x.totals.open }))}</span>` : ''}` : ''}</td>
       <td><button type="button" class="btn small" data-get="${esc(x.file_id)}">${ICON.download}<span>${bi('ds.download')}</span></button><div class="muted small">${esc(sizeText(x.size || 0))}</div></td></tr>`).join('')}</tbody></table></div>`

@@ -1491,3 +1491,10 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .ds-progress .bar-fill { transition: width 0.3s; }
 .ds-progress .btn { margin-top: 6px; }
 .ds-tbl td { vertical-align: middle; }
+
+/* Chốt tháng (d1.22) */
+.lock-badge { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.lock-badge svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
+.ds-lock-hist { margin: 6px 0; padding-left: 20px; }
+.ds-lock-hist li { margin: 4px 0; }
+#ds-lock .kv { margin: 4px 0 8px; }
