@@ -26,6 +26,8 @@ Bản `1.0.0-d1.22` (09/12/2026, nhánh `claude/trusting-johnson-83qpza`, phát 
 
 Bản `1.0.0-d1.23` (09/12/2026, nhánh `claude/trusting-johnson-83qpza`, phát hành THẬT 09/12/2026; dán Code.gs + Phiên bản mới, không migrate): **Ảnh nền** — Quản trị → Ảnh nền: thay ảnh nền trang đăng nhập và trang chủ (xem trước, PIN, Về ảnh mặc định); ảnh lưu riêng trên Drive, không trong repo; máy khác nhận ảnh mới ở màn đăng nhập (lấy công khai `settings.bg.get`) và lần đồng bộ sau, không tải lại dữ liệu (HUONG_DAN Phần AE).
 
+Bản `1.0.0-d1.24` (09/12/2026, nhánh `claude/magical-heisenberg-lozrif`, phát hành THẬT 09/12/2026 — **app trước**, rồi dán Code.gs + Phiên bản mới, không migrate): **Tăng tốc** — máy chủ lên bản mới hoặc đổi cài đặt thì app chỉ tải lại quyền + cài đặt (không tải lại toàn bộ hồ sơ); lượt kiểm gửi gọn ~7 lần (phần tĩnh gửi một lần, app ghép lại); tải lại toàn bộ chỉ khi xóa hẳn mẫu, máy đổi khu vực, đổi số ngày giữ trên máy; tải hỏng không lặp liên tục; Tài khoản → Nhật ký kết nối (HUONG_DAN Phần AF).
+
 Bản `1.0.0-d1.19` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, phát hành THẬT 07/12/2026; dán Code.gs + Phiên bản mới, không migrate): **Bỏ xác nhận ngày** — Trưởng bộ phận mở lại ngày đã xác nhận (lý do + PIN) để kiểm bổ sung máy chưa kiểm; xác nhận hôm nay mà còn máy chưa kiểm thì cảnh báo (HUONG_DAN Phần AA).
 
 Bản `1.0.0-d1.18` (07/12/2026, nhánh `claude/hopeful-dijkstra-76aj02`, phát hành THẬT 07/12/2026 — gồm cả d1.17; dán Code.gs + Phiên bản mới, không migrate): PDF báo cáo máy **bảng tự giãn theo số hạng mục** — biểu ít hạng mục chữ to, hàng cao; biểu dài vẫn một trang (HUONG_DAN Phần Z).

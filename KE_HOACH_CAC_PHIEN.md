@@ -20,7 +20,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 0 ✅ | Checksheet | *(không cần phiên mới)* | **Xong — phát hành 07/12/2026.** Cài bản **d1.11** (12 biểu KB, lịch ngày nghỉ, ký hiệu ✓✗△○●B) rồi phát hành | Làm theo mục "Bước 0" bên dưới |
 | 1 ✅ | Checksheet | `Checksheet – In hồ sơ tháng` | **Xong 09/12/2026 (bản d1.20).** Báo cáo → thẻ **Hồ sơ tháng**: chọn tháng là ra **một tệp PDF cả tập**, có mục lục và ô ký. Tải về máy và lưu Drive | **Đã phát hành 09/12/2026** |
 | 2 ✅ | Checksheet | `Checksheet – Chốt tháng` | **Xong 09/12/2026 (bản d1.22).** Báo cáo → Hồ sơ tháng → **Chốt tháng**: tháng đã chốt không ai ghi, sửa được nữa. Mở khóa phải có PIN Trưởng bộ phận + lý do, app ghi nhật ký; bản in lại ghi "Bản chốt" / "Đã mở khóa" | **Đã phát hành 09/12/2026** |
-| 2b ✅ | Checksheet | `Checksheet – Tăng tốc` | **Xong 09/12/2026 (bản d1.24).** Lên bản mới / đổi cài đặt không còn tải lại toàn bộ dữ liệu; lượt kiểm gửi gọn hơn ~7 lần; Tài khoản có **Nhật ký kết nối** | Cài theo HUONG_DAN **Phần AF** (lần này phát hành app trước, dán Code.gs sau) |
+| 2b ✅ | Checksheet | `Checksheet – Tăng tốc` | **Xong 09/12/2026 (bản d1.24).** Lên bản mới / đổi cài đặt không còn tải lại toàn bộ dữ liệu; lượt kiểm gửi gọn hơn ~7 lần; Tài khoản có **Nhật ký kết nối** | **App đã phát hành 09/12/2026.** Anh làm tiếp HUONG_DAN **Phần AF** từ bước 2 (mở app các máy → Sao lưu → dán Code.gs → Phiên bản mới) |
 | 3 | Checksheet | `Checksheet – Bảo dưỡng trong biểu` | Thêm các mục bảo dưỡng "Làm ở = Checksheet" vào đúng biểu KB của máy, xếp lịch **theo Word KH 2027**. Ngày đến lịch, phiếu tự hiện phần **Bảo dưỡng hôm nay**; việc quá hạn chuyển sang ngày sau. In được **Kế hoạch – Thực hiện** cả năm. Claude tự chia danh mục theo gợi ý (44 Checksheet / 35 M&E), cuối phiên báo mục nào đổi | Tệp danh mục (nếu còn) + **11 tệp Word KH 2027** + **12 tệp Excel biểu gốc** |
 | 4 | Checksheet | `Checksheet điện nước – Phiên 5` | Ngưỡng thất thoát riêng cho từng đồng hồ tổng, báo Trưởng bộ phận khi vượt | Không cần gì |
 | 5 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
@@ -45,7 +45,7 @@ Ghi chú:
 6. Nhắn **"phát hành Checksheet"**. Nhắn ở phiên này hoặc ở đầu phiên Checksheet tiếp theo đều được.
 
 ## Thông tin cho phiên sau (kỹ thuật)
-- **Checksheet:** bản **d1.24 Tăng tốc** (trên d1.23 Ảnh nền, d1.22 Chốt tháng, schema 1.4.0; nhánh `claude/magical-heisenberg-lozrif`). Phiên Checksheet sau làm tiếp từ `main` (sau khi phát hành d1.24).
+- **Checksheet:** bản **d1.24 Tăng tốc** (trên d1.23 Ảnh nền, d1.22 Chốt tháng, schema 1.4.0) đã phát hành THẬT 09/12/2026 (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
