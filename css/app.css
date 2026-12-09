@@ -1479,3 +1479,15 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .oc-d.k-tet { background: #F9D9A6; color: #6B3A00; font-weight: 700; }
 .oc-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
 .oc-dot.k-holiday { background: #F7C9C3; } .oc-dot.k-tet { background: #F9D9A6; } .oc-dot.k-weekly { background: #E4E7EB; }
+
+/* In hồ sơ tháng (d1.20) */
+.ds-card { max-width: 980px; }
+.ds-opts { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.ds-preview { margin: 10px 0; }
+.ds-preview summary { cursor: pointer; font-weight: 600; color: var(--navy); padding: 10px 0; }
+.ds-list { margin: 4px 0 6px; padding-left: 22px; max-height: 260px; overflow: auto; }
+.ds-list li { margin: 2px 0; }
+.ds-progress { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #F7F9FC; }
+.ds-progress .bar-fill { transition: width 0.3s; }
+.ds-progress .btn { margin-top: 6px; }
+.ds-tbl td { vertical-align: middle; }

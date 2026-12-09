@@ -571,6 +571,32 @@ Lý do (07/12/2026): ngày đã được Trưởng bộ phận **xác nhận** t
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet".
 
+## Phần AB — Bản 1.0.0-d1.20: In hồ sơ tháng
+
+Mục đích: ISO kiểm giấy tờ, không kiểm app → mỗi tháng in **một tệp PDF cả tập**, ký ngay, cất bìa hồ sơ.
+
+Ai dùng: **Trưởng bộ phận, Quản trị** (cấp 3–4). Người kiểm vẫn in phiếu từng máy ở thẻ **Thiết bị** như cũ. Người có khu vực phụ trách chỉ in được máy khu vực mình.
+
+Cách in:
+1. **Báo cáo → thẻ Hồ sơ tháng**. App tự chọn **tháng vừa xong** (đầu tháng in tháng trước); bấm ‹ › để đổi tháng.
+2. Lọc nếu cần: **khu vực**, **biểu** (vd chỉ KB-01). Để trống = tất cả.
+3. Tích **Kèm báo cáo điện nước tháng** nếu muốn trang điện nước (BM-CĐ-08-01) ở cuối tập (chỉ hiện khi có đồng hồ). Bản trong tập không có ảnh biểu đồ; cần biểu đồ thì in ở thẻ Điện nước.
+4. **Lưu một bản vào Drive** — mặc định bật. Tệp nằm trong thư mục dữ liệu app › `HoSo › năm › tháng`, riêng tư.
+5. Mở **N thiết bị · M biểu** để xem trước danh sách máy sẽ in.
+6. Bấm **In hồ sơ tháng**. Thanh tiến độ chạy từng máy, mỗi máy vài giây. **Giữ app mở đến khi xong.** Bấm **Hủy** nếu muốn dừng.
+7. Xong thì bấm **Mở / lưu tệp** → tệp `HoSo_Checksheet_YYYY-MM.pdf`. Máy tính: tải về. iPhone: bảng Chia sẻ → Lưu vào Tệp.
+
+Trong tệp:
+- **Trang đầu — mục lục**: số hồ sơ, tháng, người lập; dòng tổng (đã kiểm / phải kiểm, tỷ lệ, kỳ thiếu, Không đạt chưa xử lý).
+- Bảng mục lục, mỗi thiết bị một hàng: biểu, **đã kiểm / phải kiểm**, **kỳ thiếu kiểm** (ngày bỏ sót chưa có lý do, chữ đỏ), **Không đạt chưa xử lý** (chữ đỏ). Ô ký **Xác nhận cả tập hồ sơ**.
+- **Mỗi thiết bị một trang** theo khung chung như phiếu một máy: logo, tên máy, mã biểu, "Mục n/N", bảng hạng mục × ngày, **chú giải ký hiệu** (✓ ✗ △ ○ ● B), bất thường và cách xử lý, lý do bỏ sót, khối ký.
+
+**Hồ sơ đã in** (dưới cùng màn): danh sách các lần in đã lưu Drive trong năm (tháng, số, ngày in, người in, phạm vi, kết quả). Bấm **Tải về** để lấy lại tệp.
+
+Chưa có: phần B bảo dưỡng trên biểu (có sau phiên *Bảo dưỡng trong biểu*); khóa tháng sau khi ký (phiên *Chốt tháng*).
+
+Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet". Nếu Google hỏi cấp quyền thì bấm Cho phép (dùng lại quyền Docs/Drive đã có).
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

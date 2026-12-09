@@ -5,7 +5,7 @@
 // Excel dựng trên máy từ cùng số liệu, có logo công ty.
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, fmtNumber, nameText, b64ToBytes, badge, L } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
-import { mapOf, inMyAreas, today } from '../data.js';
+import { mapOf, inMyAreas, today, can } from '../data.js';
 import { busy } from '../form.js';
 import { app } from '../app.js';
 import { loadXlsx, workbookFile, cell } from '../xlsx.js';
@@ -221,6 +221,7 @@ const payloadOf = () => ({ ym: F.ym, ...(F.t ? { utility_type: F.t } : {}), ...(
 
 export async function renderMeterReport(view, { shell, query, isCurrent }) {
   shell.setScreen({ title: 'mr.screen', wide: true });
+  const tabs = reportTabs('ut', { ut: true, ds: await can('dossier.start') });
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) F.ym = query.ym;
   if (query.t !== undefined) F.t = UTILITY_TYPES.includes(query.t) ? query.t : '';
   if (query.a !== undefined) F.a = query.a;
@@ -239,7 +240,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
     .sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
   const meterOpts = focus && !mains.some((m) => m.meter_id === focus.meter_id) ? [focus, ...mains] : mains;
   const again = () => renderMeterReport(view, { shell, query: {}, isCurrent });
-  const head = `${reportTabs('ut')}
+  const head = `${tabs}
     <div class="toolbar rp-filters mr-filters">
       <div class="month-nav"><button type="button" class="icon-btn" id="mr-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
         <strong>${bi('period.month', { M: ymLabel(F.ym) })}</strong>
@@ -260,7 +261,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
     if (sm) sm.addEventListener('change', (e) => { F.m = e.target.value; again(); });
   };
   if (!mine.length) {
-    view.innerHTML = `${reportTabs('ut')}<div class="card empty-state">${ICON.utilities}<p class="muted">${bi('mr.no_meter_yet')}</p></div>`;
+    view.innerHTML = `${tabs}<div class="card empty-state">${ICON.utilities}<p class="muted">${bi('mr.no_meter_yet')}</p></div>`;
     return;
   }
   const payload = payloadOf();

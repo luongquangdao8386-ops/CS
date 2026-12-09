@@ -64,6 +64,13 @@ var ACTION_TABLE_ = [
   'meter.reportPdf|1|net|R',
   // Báo cáo
   'report.pdf|1|net|R',
+  // In hồ sơ tháng (d1.20): Trưởng bộ phận trở lên in cả tập theo tháng (dựng theo bước), xem/tải lại hồ sơ đã lưu Drive
+  'dossier.start|3|net|R',
+  'dossier.step|3|net|R',
+  'dossier.finish|3|net|R',
+  'dossier.cancel|3|net|R',
+  'dossier.list|3|net|R',
+  'dossier.get|3|net|R',
   'report.logo.get|1|net|R',
   'report.logo.set|4|pin|W',
   // Người dùng, quản trị

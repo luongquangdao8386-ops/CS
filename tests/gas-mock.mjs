@@ -312,7 +312,9 @@ function makeDrive() {
       if (drive._afterCopy) drive._afterCopy(rec.id, id);
       return mkFile(c);
     },
-    moveTo: (folder) => { rec.parent = folder.getId(); return mkFile(rec); }
+    moveTo: (folder) => { rec.parent = folder.getId(); return mkFile(rec); },
+    setDescription: (d) => { if (typeof d !== 'string') throw new Error('setDescription cần chuỗi'); rec.description = d; return mkFile(rec); },
+    getDescription: () => rec.description || null
   });
   const mkFolder = (rec) => ({
     getId: () => rec.id, getName: () => rec.name,
@@ -476,11 +478,22 @@ function makeDocumentApp(drive) {
     });
     return c;
   }
+  // Phần tử trong khung chứa: removeFromParent như Apps Script (không bỏ được đoạn cuối cùng của thân)
+  function attach(o, el) {
+    el.removeFromParent = () => {
+      const i = o.children.indexOf(el);
+      if (i < 0) fail('removeFromParent: phần tử không còn trong khung');
+      if (o.kind === 'body' && el.kind === 'p' && o.children.filter((x) => x.kind === 'p').length === 1) fail("Can't remove the last paragraph in a document section.");
+      o.children.splice(i, 1);
+      return el;
+    };
+    return el;
+  }
   // Phần chung của khung chứa (thân, đầu/chân trang, ô bảng)
   function container(o) {
     return {
-      appendParagraph: (t) => { const p = makePara(typeof t === 'string' ? t : fail('appendParagraph cần chuỗi')); o.children.push(p); return p; },
-      appendTable: (cells) => { const t = makeTable(cells); o.children.push(t); return t; },
+      appendParagraph: (t) => { const p = makePara(typeof t === 'string' ? t : fail('appendParagraph cần chuỗi')); o.children.push(attach(o, p)); return p; },
+      appendTable: (cells) => { const t = makeTable(cells); o.children.push(attach(o, t)); return t; },
       getChild: (i) => { if (!Number.isInteger(i) || i < 0 || i >= o.children.length) fail('getChild ngoài phạm vi ' + i); return o.children[i]; },
       getNumChildren: () => o.children.length
     };
@@ -499,7 +512,13 @@ function makeDocumentApp(drive) {
       Object.assign(s, {
         setMarginTop: m('MARGIN_TOP'), setMarginBottom: m('MARGIN_BOTTOM'), setMarginLeft: m('MARGIN_LEFT'), setMarginRight: m('MARGIN_RIGHT'),
         setPageWidth: m('PAGE_WIDTH'), setPageHeight: m('PAGE_HEIGHT'),
-        appendPageBreak: () => { const pb = { kind: 'pb', getType: () => ElementType.PAGE_BREAK, getText: () => '' }; s.children.push(pb); return pb; },
+        appendPageBreak: () => {
+          // Apps Script: dấu ngắt trang nằm trong một đoạn mới (getParent → đoạn); giả lập giữ thuộc tính đoạn trên chính phần tử
+          const pb = { kind: 'pb', st: {}, getType: () => ElementType.PAGE_BREAK, getText: () => '' };
+          const par = { getType: () => ElementType.PARAGRAPH, asParagraph: () => par, setAttributes: (o) => attrs(pb, o) };
+          pb.getParent = () => par;
+          s.children.push(attach(s, pb)); return pb;
+        },
         appendImage: (blob) => { const im = makeImage(blob); const p = makePara(''); p.images.push(im); s.children.push(p); return im; }
       });
     }
@@ -527,6 +546,19 @@ function makeDocumentApp(drive) {
       docs.set(id, rec);
       drive._registerExternal(id, name, 'application/vnd.google-apps.document');
       drive._docs.set(id, rec);
+      return wrapDoc(rec);
+    },
+    openById: (id) => {
+      const rec = docs.get(id);
+      if (!rec) fail('openById: không có tài liệu ' + id);
+      if (drive._files.get(id) && drive._files.get(id).trashed) fail('openById: tài liệu đã vào thùng rác');
+      rec.saved = false; rec.opens = (rec.opens || 0) + 1;
+      return wrapDoc(rec);
+    },
+    _docs: docs
+  };
+  function wrapDoc(rec) {
+      const id = rec.id, name = rec.name;
       const doc = {
         getId: () => id, getName: () => name, getBody: () => rec.body,
         addHeader: () => { if (rec.header) fail('đã có đầu trang'); rec.header = makeSection('header'); return rec.header; },
@@ -535,9 +567,7 @@ function makeDocumentApp(drive) {
         saveAndClose: () => { rec.saved = true; }
       };
       return doc;
-    },
-    _docs: docs
-  };
+  }
   return app;
 }
 

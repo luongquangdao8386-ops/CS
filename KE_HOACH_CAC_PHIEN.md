@@ -18,7 +18,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | Thứ tự | App | Câu mở phiên | Làm gì | Anh chuẩn bị |
 | --- | --- | --- | --- | --- |
 | 0 ✅ | Checksheet | *(không cần phiên mới)* | **Xong — phát hành 07/12/2026.** Cài bản **d1.11** (12 biểu KB, lịch ngày nghỉ, ký hiệu ✓✗△○●B) rồi phát hành | Làm theo mục "Bước 0" bên dưới |
-| 1 | Checksheet | `Checksheet – In hồ sơ tháng` | Khung in chung giống biểu giấy. Chọn tháng là ra **một tệp PDF cả tập**, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
+| 1 ✅ | Checksheet | `Checksheet – In hồ sơ tháng` | **Xong 09/12/2026 (bản d1.20).** Báo cáo → thẻ **Hồ sơ tháng**: chọn tháng là ra **một tệp PDF cả tập**, có mục lục và ô ký. Tải về máy và lưu Drive | Cài d1.20 (HUONG_DAN Phần AB) rồi nhắn "phát hành Checksheet" |
 | 2 | Checksheet | `Checksheet – Chốt tháng` | In, ký xong thì **khóa tháng**: không ai sửa được dữ liệu tháng đó. Mở khóa phải có PIN Trưởng bộ phận, app ghi nhật ký | Không cần gì |
 | 3 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
 | 4 | M&E | `M&E – In hồ sơ tháng` | In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
@@ -44,7 +44,7 @@ Ghi chú:
 6. Nhắn **"phát hành Checksheet"**. Nhắn ở phiên này hoặc ở đầu phiên Checksheet tiếp theo đều được.
 
 ## Thông tin cho phiên sau (kỹ thuật)
-- **Checksheet:** bản d1.11 **đã phát hành THẬT 07/12/2026** (`main` CS). Phiên sau làm tiếp từ `main`.
+- **Checksheet:** `main` CS = d1.19 (phát hành THẬT 07/12/2026). Bản **d1.20 In hồ sơ tháng** ở nhánh `claude/zealous-pascal-jka80m`, chờ anh cài rồi nhắn "phát hành Checksheet". Phiên sau làm tiếp từ `main` sau khi phát hành (chưa phát hành thì từ nhánh này).
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.

@@ -82,6 +82,12 @@ var SUB_MSG = {
   FUTURE_DATE: ['Không xác nhận ngày chưa tới', '不能确认未来日期'],
   ALREADY_CONFIRMED: ['Ngày này đã được xác nhận', '该日已确认'],
   NOT_CONFIRMED: ['Ngày này chưa được xác nhận (hoặc đã bỏ xác nhận)', '该日未确认（或已取消确认）'],
+  // In hồ sơ tháng (d1.20)
+  DOSSIER_EMPTY: ['Tháng và bộ lọc này không có thiết bị nào có biểu kiểm tra', '该月份及筛选条件下没有任何有点检表的设备'],
+  DOSSIER_TOO_BIG: ['Tập quá lớn (hơn 300 mục): lọc theo khu vực hoặc biểu rồi in từng phần', '记录过多（超过300项）：请按区域或表单筛选后分批打印'],
+  JOB_GONE: ['Việc in đã hết hạn hoặc đã bị hủy — in lại từ đầu', '打印任务已过期或已取消，请重新打印'],
+  JOB_BUSY: ['Máy chủ đang dựng phần trước, đợi vài giây', '服务器正在生成上一部分，请稍候'],
+  JOB_NOT_DONE: ['Chưa dựng xong các mục của tập', '记录各项尚未生成完毕'],
   ME_LINK_FAILED: ['Không kết nối được M&E (kiểm tra link /exec và mã kết nối)', '无法连接 M&E（请检查 /exec 链接和连接密钥）'],
   KEY_FORMAT: ['Mã kết nối phải dài ít nhất 24 ký tự', '连接密钥至少24个字符'],
   // Điện nước (d1.7)

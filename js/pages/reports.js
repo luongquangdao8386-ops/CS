@@ -2,7 +2,7 @@
 // tải Excel (dựng trên máy, dùng được cả khi mất mạng với tháng còn trên máy)
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes, session } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, today, weekday, inMyAreas, users, userName } from '../data.js';
+import { recs, today, weekday, inMyAreas, users, userName, can } from '../data.js';
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
@@ -11,15 +11,24 @@ import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, sc
 
 const f = { m: '', ym: '', t: '', shift: '' };
 
-/** Hai thẻ đầu màn Báo cáo: Thiết bị (phiếu kiểm tra tháng của một máy) · Điện nước (báo cáo tháng điện nước, d1.10) */
-export function reportTabs(active) {
+/**
+ * Thẻ đầu màn Báo cáo: Thiết bị (phiếu kiểm tra tháng của một máy) · Điện nước (báo cáo tháng điện nước, d1.10, khi có đồng hồ) ·
+ * Hồ sơ tháng (in cả tập, d1.20, Trưởng bộ phận trở lên). Chỉ một thẻ thì không hiện.
+ */
+export function reportTabs(active, { ut = true, ds = false } = {}) {
   const tab = (k, href, label) => `<a class="seg${active === k ? ' on' : ''}" href="${href}" role="tab" aria-selected="${active === k}" id="rpt-tab-${k}">${bi(label)}</a>`;
-  return `<div class="segs mr-seg" role="tablist">${tab('mac', '#/reports', 'mr.nav_machines')}${tab('ut', '#/reports/utilities', 'mr.nav')}</div>`;
+  if (!ut && !ds) return '';
+  return `<div class="segs mr-seg" role="tablist">${tab('mac', '#/reports', 'mr.nav_machines')}${ut ? tab('ut', '#/reports/utilities', 'mr.nav') : ''}${ds ? tab('ds', '#/reports/dossier', 'ds.nav') : ''}</div>`;
+}
+
+/** Thẻ theo dữ liệu trên máy: Điện nước khi có đồng hồ khu vực mình, Hồ sơ tháng khi được in cả tập */
+export async function reportTabsFor(active) {
+  return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start') });
 }
 
 export async function renderReports(view, { shell, query }) {
   shell.setScreen({ title: 'nav.reports', wide: true });
-  const tabs = (await recs('METER')).length ? reportTabs('mac') : '';
+  const tabs = await reportTabsFor('mac');
   if (query.m) f.m = query.m;
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) f.ym = query.ym;
   if (!f.ym) f.ym = ymOf(today());
