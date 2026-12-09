@@ -89,7 +89,7 @@ export async function renderToday(view, { shell }) {
   const gList = [...groups.values()].sort((a, b) => String(a.area ? a.area.area_code || a.area.name_vi : '~').localeCompare(String(b.area ? b.area.area_code || b.area.name_vi : '~')));
   const item = (d) => {
     const href = d.period ? '#/check/' + encodeURIComponent(d.asg.assignment_id) : '#/m/' + encodeURIComponent(d.mac.machine_id);
-    const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}` : lastText(d.last, null))
+    const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}${['WEEK', 'MONTH'].includes(d.tpl.frequency) && d.run.work_date ? ` · ${bi('home.checked_on', { D: fmtDate(d.run.work_date) })}` : ''}` : lastText(d.last, null))
       + (d.state.key === 'SENDFAIL' || d.state.draft ? ` · <span class="t-red-text">${bi('home.draft_stuck')}</span>` : '');
     return `<a class="due-item st-${d.state.key.toLowerCase()}${d.period && d.state.key !== 'OFFDAY' ? '' : ' dim'}" href="${href}">
       <div class="due-main"><div class="due-top"><span class="code">${esc(d.mac.machine_code)}</span>${d.period ? stateBadge(d.state) : badge('state.OFF_SHIFT')}</div>

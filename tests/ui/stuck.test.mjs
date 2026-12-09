@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { openApp, SHOTS } from './harness.mjs';
-import { freshServer, ownerClient, addUser, makeClient, uuid } from '../helpers.mjs';
+import { freshServer, ownerClient, addUser, makeClient, linkMe, uuid } from '../helpers.mjs';
 
 const NOW = '2026-10-28T08:10:00+07:00';
 const IPHONE = { viewport: { width: 390, height: 844 }, mobile: true };
@@ -98,6 +98,42 @@ test('iPhone: bản lưu trên máy bị từ chối vì kỳ đã kiểm từ m
     assert.ok(runs[0].results_json.filter((x) => x.input_type === 'NUMBER').every((x) => x.value === 22));
     const st = await page.evaluate(async (id) => (await (await import('./js/data.js')).dueList()).find((d) => d.asg.assignment_id === id).state, asg.assignment_id);
     assert.ok(!st.draft && st.key !== 'LOCAL' && st.key !== 'SENDFAIL', JSON.stringify(st));
+    assert.deepEqual(app.consoleErrors, []);
+  } finally { await app.close(); }
+});
+
+test('iPhone: biểu hằng tuần kiểm Thứ Hai → Thứ Tư vẫn Đạt cả tuần, dòng ghi rõ "kiểm ngày 07/12/2026 (cả kỳ)"', async () => {
+  const env = freshServer({ now: '2026-12-07T09:00:00+07:00' });
+  const owner = ownerClient(env);
+  linkMe(env);
+  env.g.dbReset_();
+  env.g.syncMachines_(true);
+  addUser(env, 'KT', 2, '583922');
+  const tid = uuid();
+  const r = owner.write('template.edit', { template_id: tid, name_vi: 'Máy phát điện – chạy thử', frequency: 'WEEK', items: [{ name_vi: 'Điện áp', input_type: 'NUMBER', unit: 'V', std_type: 'MAX', std_max: 500 }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const mac = env.rows('Machines')[0];
+  const aid = uuid();
+  assert.equal(owner.write('assignment.edit', { assignment_id: aid, machine_id: mac.machine_id, template_id: tid }).ok, true);
+  assert.equal(owner.write('check.submit', { run_id: uuid(), assignment_id: aid, template_revision: 1, work_date: '2026-12-07', results: [{ item_key: r.data.items[0].item_key, value: 400 }] }).ok, true);
+  const now = '2026-12-09T07:41:00+07:00';
+  env.clock.offset = Date.parse(now) - Date.now();
+  env.g.dbReset_();
+  const app = await openApp({ env, now, ...IPHONE });
+  try {
+    const { page } = app;
+    await page.waitForSelector('#emp', { timeout: 15000 });
+    await page.fill('#emp', 'KT');
+    await page.fill('#pin', '583922');
+    await page.click('#login-btn');
+    await page.waitForSelector('.grid9', { timeout: 20000 });
+    await go(page, '#/today');
+    const row = `a.due-item[href^="#/check/${aid}"]`;
+    const st = await page.evaluate(async (id) => (await (await import('./js/data.js')).dueList()).find((d) => d.asg.assignment_id === id).state.key, aid);
+    assert.equal(st, 'DONE');
+    await page.click('[data-f="done"]');
+    await page.waitForSelector(row);
+    assert.match(await page.textContent(row), /kiểm ngày 07\/12\/2026 \(cả kỳ\)/);
     assert.deepEqual(app.consoleErrors, []);
   } finally { await app.close(); }
 });

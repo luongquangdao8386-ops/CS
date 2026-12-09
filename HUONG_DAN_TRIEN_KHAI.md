@@ -607,6 +607,8 @@ Nay:
   - Muốn dùng số mới trên iPhone: sửa (nếu cần) → **Lưu** → bản cũ bị thay, gửi lên bình thường (ảnh chờ gửi theo bản cũ chuyển sang phiếu, gửi lại).
   - Không cần nữa: **Tài khoản → Nháp chờ gửi → thẻ Nháp bị từ chối** → **Xóa nháp** (xác nhận 2 lần). Thẻ này có nút **Mở phiếu** để xem phiếu trước khi xóa.
 
+Biểu **hằng tuần / hằng tháng** (vd Máy phát điện – chạy thử hằng tuần): kiểm một lần là **xong cả kỳ** (tuần Thứ Hai → Chủ nhật, tháng 1 → cuối tháng), nên sáng Thứ Tư chưa kiểm vẫn hiện **Đạt** nếu đã kiểm Thứ Hai. Nay dòng ghi rõ **"kiểm ngày 07/12/2026 (cả kỳ)"** để khỏi nhầm.
+
 Đang bị lỗi trên bản cũ: vào **Tài khoản → Nháp chờ gửi → Nháp bị từ chối** → xem lỗi → **Xóa nháp** bản của máy đó (lượt máy tính đã ghi vẫn giữ nguyên).
 
 Cài: chỉ sửa app — **không cần** dán Code.gs (máy chủ chỉ đổi số phiên bản; dán lúc nào tiện cũng được, không migrate). Nói "phát hành Checksheet" → điện thoại mở lại app 1–2 lần để nhận bản mới (Tài khoản hiện `1.0.0-d1.21`).
