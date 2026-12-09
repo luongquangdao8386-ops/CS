@@ -21,7 +21,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 1 ✅ | Checksheet | `Checksheet – In hồ sơ tháng` | **Xong 09/12/2026 (bản d1.20).** Báo cáo → thẻ **Hồ sơ tháng**: chọn tháng là ra **một tệp PDF cả tập**, có mục lục và ô ký. Tải về máy và lưu Drive | **Đã phát hành 09/12/2026** |
 | 2 ✅ | Checksheet | `Checksheet – Chốt tháng` | **Xong 09/12/2026 (bản d1.22).** Báo cáo → Hồ sơ tháng → **Chốt tháng**: tháng đã chốt không ai ghi, sửa được nữa. Mở khóa phải có PIN Trưởng bộ phận + lý do, app ghi nhật ký; bản in lại ghi "Bản chốt" / "Đã mở khóa" | **Đã phát hành 09/12/2026** |
 | 2b ✅ | Checksheet | `Checksheet – Tăng tốc` | **Xong 09/12/2026 (bản d1.24).** Lên bản mới / đổi cài đặt không còn tải lại toàn bộ dữ liệu; lượt kiểm gửi gọn hơn ~7 lần; Tài khoản có **Nhật ký kết nối** | **App đã phát hành 09/12/2026.** Anh làm tiếp HUONG_DAN **Phần AF** từ bước 2 (mở app các máy → Sao lưu → dán Code.gs → Phiên bản mới) |
-| 3 ✅ | Checksheet | `Checksheet – Bảo dưỡng trong biểu` | **Xong 09/12/2026 (bản d1.25).** Việc bảo dưỡng làm tại chỗ (43 việc, 11 biểu KB) nằm trong biểu của máy, lịch **theo Word KH 2027**: ngày có lịch phiếu hiện **Bảo dưỡng hôm nay**, chưa làm thì ngày sau hiện *quá hạn*; Bảng tháng/PDF có **phần B** + hàng Người bảo dưỡng; Báo cáo → **Kế hoạch – Thực hiện** cả năm. Chia danh mục 43 Checksheet / 36 M&E (tệp danh mục Claude gửi) | HUONG_DAN **Phần AG**: Sao lưu → dán Code.gs → **`migrateSchema`** → Phiên bản mới → "phát hành Checksheet" → Mẫu → **Thêm phần bảo dưỡng** |
+| 3 ✅ | Checksheet | `Checksheet – Bảo dưỡng trong biểu` | **Xong 09/12/2026 (bản d1.25).** Việc bảo dưỡng làm tại chỗ (43 việc, 11 biểu KB) nằm trong biểu của máy, lịch **theo Word KH 2027**: ngày có lịch phiếu hiện **Bảo dưỡng hôm nay**, chưa làm thì ngày sau hiện *quá hạn*; Bảng tháng/PDF có **phần B** + hàng Người bảo dưỡng; Báo cáo → **Kế hoạch – Thực hiện** cả năm. Chia danh mục 43 Checksheet / 36 M&E (tệp danh mục Claude gửi) | **Đã phát hành 09/12/2026.** HUONG_DAN **Phần AG**: Sao lưu → dán Code.gs → **`migrateSchema`** → Phiên bản mới → "phát hành Checksheet" → Mẫu → **Thêm phần bảo dưỡng** |
 | 4 | Checksheet | `Checksheet điện nước – Phiên 5` | Ngưỡng thất thoát riêng cho từng đồng hồ tổng, báo Trưởng bộ phận khi vượt | Không cần gì |
 | 5 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
 | 6 | M&E | `M&E – In hồ sơ tháng` | In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
@@ -46,7 +46,7 @@ Ghi chú:
 
 ## Thông tin cho phiên sau (kỹ thuật)
 - **Checksheet:** bản **d1.24 Tăng tốc** (trên d1.23 Ảnh nền, d1.22 Chốt tháng, schema 1.4.0) đã phát hành THẬT 09/12/2026 (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
-  - **d1.25 Bảo dưỡng trong biểu** (schema 1.5.0, cần `migrateSchema`): nhánh `claude/bold-darwin-j7vrs7`, lên `main` khi anh nói "phát hành Checksheet". Phiên Checksheet sau làm từ `main` nếu đã phát hành, chưa thì từ nhánh này.
+  - **d1.25 Bảo dưỡng trong biểu** (schema 1.5.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
