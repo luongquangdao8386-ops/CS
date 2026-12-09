@@ -183,7 +183,7 @@ function loginWithBootstrap_(req, data) {
   var out = JSON.parse(JSON.stringify(data));
   try {
     var inner = {
-      api_contract_version: req.api_contract_version, action: 'sync.bootstrap', payload: { budget_ms: 6000 }, token: data.token,
+      api_contract_version: req.api_contract_version, action: 'sync.bootstrap', payload: { budget_ms: 6000, pack: !!req.payload.pack }, token: data.token,
       dataset_epoch: sysProps_().dataset_epoch, device_id: req.device_id, app_version: req.app_version
     };
     var env = dispatchInner_(inner, false);
@@ -233,7 +233,7 @@ function attachChanges_(ctx, req, env) {
   if (!(since >= 0)) return;
   try {
     var c2 = Object.create(ctx);
-    c2.req = { action: 'sync.changes', payload: { cursor: since, limit: 500 }, device_id: req.device_id };
+    c2.req = { action: 'sync.changes', payload: { cursor: since, limit: 500, pack: !!req.changes_pack }, device_id: req.device_id };
     env.changes = syncChanges_(c2);
   } catch (e) { /* app tự gọi sync.changes */ }
 }

@@ -688,3 +688,38 @@ Quản trị tự thay ảnh nền ở đầu **trang đăng nhập** và **tran
 5. Nói **"phát hành Checksheet"** → mở lại app 1–2 lần (Tài khoản hiện `1.0.0-d1.23`) → Tài khoản → **Ảnh nền**.
 
 Lần mở app đầu tiên sau khi lên bản mới, mỗi máy tải lại toàn bộ dữ liệu một lần nên có thể chậm (việc "app chậm" đang để làm sau).
+
+## Phần AF — Bản 1.0.0-d1.24: Tăng tốc (đăng nhập, lưu, đồng bộ)
+
+Sửa lỗi app chậm anh báo 09/12/2026 (bấm Lưu gán mẫu quay hơn 1 phút; đăng nhập sau phát hành ~2 phút).
+
+**Nguyên nhân.** Mỗi lần máy chủ lên bản mới (hoặc Quản trị đổi giờ ca, lịch nghỉ), mọi máy **tải lại toàn bộ dữ liệu**:
+mỗi lượt kiểm ~10 KB (tên hạng mục, tiêu chuẩn, danh sách ký hiệu lặp lại ở từng lượt), 40 ngày × 125 máy ≈ 50 MB.
+Việc tải lại chạy cả lúc bấm Lưu. Mạng chậm, tải hỏng giữa chừng thì lần đồng bộ sau lại tải từ đầu, lặp mãi.
+
+**Đã sửa.**
+- **Lên bản mới, đổi giờ ca / lịch nghỉ / cài đặt:** app chỉ tải lại **quyền + cài đặt** (vài KB), giữ nguyên hồ sơ trên máy.
+- **Lượt kiểm gửi gọn:** phần giống nhau (tên, tiêu chuẩn, ký hiệu ✓ Đạt…) gửi một lần, app ghép lại đầy đủ như cũ —
+  nhỏ đi khoảng **7 lần** (~10 KB → ~1,4 KB một lượt). Đăng nhập (tải toàn bộ) vì thế cũng nhanh hơn nhiều.
+- Tải theo trang ~1,5 MB; tải hỏng thì **2 phút sau** mới thử lại (không lặp liên tục), hai việc cùng lúc dùng chung một lượt tải.
+- Vẫn **tải lại toàn bộ** (đúng như trước) khi: xóa hẳn mẫu, máy đổi khu vực bên M&E, đổi *Số ngày giữ lượt kiểm / chỉ số trên máy*,
+  hoặc bản sau có `migrateSchema` thêm loại hồ sơ mới.
+- **Tài khoản → Đồng bộ → Nhật ký kết nối** (mở ra): 60 lượt gọi máy chủ gần nhất của máy đó — lúc, việc, kết quả, **Cả chặng**
+  (giây, tính từ máy anh) , **Máy chủ** (giây Apps Script chạy), **KB** tải về. Còn chậm thì bấm **Sao chép** rồi dán gửi Claude
+  (iPhone không cho chép tự động thì hiện ô chữ để chép tay). Máy chủ nhanh mà cả chặng lâu = mạng chậm hoặc tải nhiều.
+
+### Cập nhật — LẦN NÀY LÀM NGƯỢC THỨ TỰ: phát hành app trước, dán Code.gs sau (KHÔNG cần migrate)
+
+App d1.24 chạy được với máy chủ d1.23 (chỉ thêm trường tùy chọn, không có action mới). Nếu dán Code.gs trước, app d1.23 cũ trên
+các máy thấy máy chủ đổi bản sẽ tải lại toàn bộ **một lần cuối** (chậm như cũ). Phát hành app trước thì tránh được lần đó.
+
+1. Nói **"phát hành Checksheet"** (Claude đẩy app d1.24 lên trang `/CS/`).
+2. Trên **từng máy đang dùng** (máy tính, iPhone): mở app, kéo tải lại 1–2 lần đến khi Tài khoản → *Phiên bản app* hiện
+   `1.0.0-d1.24` (*Phiên bản máy chủ* vẫn `1.0.0-d1.23` — bình thường). Máy nào quên cũng không sao, chỉ chậm một lần.
+3. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi báo *Đã kiểm chứng*).
+4. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/main/apps-script/Code.gs` → **Lưu**.
+5. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+6. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.24`, **Đạt**. Bấm **Đồng bộ ngay**: xong trong vài giây.
+
+Các lần phát hành sau trở lại thứ tự thường (dán Code.gs trước); từ d1.24 lên bản mới không còn tải lại toàn bộ.

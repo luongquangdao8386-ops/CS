@@ -49,6 +49,7 @@ export async function openApp({ env = freshServer(), viewport = { width: 390, he
   });
   if (now) await context.clock.setFixedTime(new Date(now));
   const calls = [];
+  const reqs = [];
   const state = { down: false };
   await context.route('https://lh3.googleusercontent.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1X1, 'base64') }));
   await context.route('https://drive.google.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1X1, 'base64') }));
@@ -60,6 +61,7 @@ export async function openApp({ env = freshServer(), viewport = { width: 390, he
     else {
       const parsed = JSON.parse(req.postData() || '{}');
       calls.push(parsed.action);
+      reqs.push(parsed);
       env.g.dbReset_();
       body = JSON.stringify(env.post(parsed));
       // Giả lập máy chủ Apps Script chậm cho một action (ms)
@@ -75,7 +77,7 @@ export async function openApp({ env = freshServer(), viewport = { width: 390, he
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
   await page.goto(base + hash);
   return {
-    env, page, context, browser, base, calls, consoleErrors,
+    env, page, context, browser, base, calls, reqs, consoleErrors,
     /** Mất mạng: request tới máy chủ lỗi và trình duyệt báo offline */
     async offline(on = true) { state.down = on; await context.setOffline(on); },
     async close() { await browser.close(); srv.close(); }

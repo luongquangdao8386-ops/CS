@@ -112,7 +112,7 @@ function syncMachines_(force, link) {
   if (writes.length) {
     var rev = systemWrite_(writes, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });
     // Máy đổi khu vực: app mọi máy tải lại toàn bộ (như khi đổi cài đặt) — người khu vực mới nhận cả gán mẫu, lượt kiểm của máy đó
-    if (cm.moved) withWriteLock_(function () { var st = readState_(); stateWrite_(st, { settings_rev: ['INT', rev] }, SYSTEM_USER); });
+    if (cm.moved) withWriteLock_(function () { var st = readState_(); stateWrite_(st, { settings_rev: ['INT', rev], data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] }, SYSTEM_USER); });
   }
   noteMeSync_('OK', '', data.rev);
   return { unchanged: false, rev: data.rev, areas: ca, machines: cm, total_machines: machines.length };

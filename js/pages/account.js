@@ -1,6 +1,6 @@
 // Tài khoản: hồ sơ (cấp, khu vực phụ trách), đồng bộ và nháp, bảo mật (đổi PIN, phiên, đăng xuất), lối vào các màn khác
 // trên iPhone (Thiết bị, Mẫu, Báo cáo, Chờ xử lý), quản trị theo quyền, thông tin phiên bản
-import { bi, biText, esc, fmtDateTime, badge, session, api, resMsg, nameText, BUILD_VERSION, API_CONTRACT_VERSION } from '../core.js';
+import { bi, biText, esc, fmtDateTime, badge, session, api, resMsg, nameText, netLog, BUILD_VERSION, API_CONTRACT_VERSION } from '../core.js';
 import { ICON, toast, dialog, askPin } from '../ui.js';
 import { getMeta, queueItems, exportBackup } from '../sync.js';
 import { reauth } from '../auth.js';
@@ -36,6 +36,25 @@ export async function draftCounts() {
     other: q.filter((o) => o.user_id !== uid).length,
     all: mine.length
   };
+}
+
+const sec = (ms) => (ms === null || ms === undefined ? '—' : (ms / 1000).toFixed(1));
+
+/** Nhật ký kết nối (d1.24): mới nhất trước */
+function netLogHtml() {
+  const list = netLog().slice().reverse();
+  if (!list.length) return `<p class="muted small">${bi('account.net_empty')}</p>`;
+  return `<div class="table-wrap"><table class="tbl net-log"><thead><tr><th>${bi('account.net_at')}</th><th>${bi('account.net_action')}</th><th>${bi('account.net_result')}</th>
+    <th class="num">${bi('account.net_total')}</th><th class="num">${bi('account.net_server')}</th><th class="num">${bi('account.net_kb')}</th></tr></thead><tbody>
+    ${list.map((x) => `<tr class="${/^(OK|COMMITTED)$/.test(x.c) ? '' : 't-red-text'}"><td>${esc(x.at)}</td><td>${esc(x.a)}</td><td>${esc(x.c)}</td>
+      <td class="num">${sec(x.ms)}</td><td class="num">${sec(x.sv)}</td><td class="num">${x.kb === null || x.kb === undefined ? '—' : esc(String(x.kb))}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+function netLogText() {
+  const head = `Checksheet ${BUILD_VERSION} · ${navigator.userAgent}`;
+  return [head, 'lúc\tviệc\tkết quả\tcả chặng s\tmáy chủ s\tKB']
+    .concat(netLog().map((x) => [x.at, x.a, x.c, sec(x.ms), sec(x.sv), x.kb === null || x.kb === undefined ? '' : x.kb].join('\t'))).join('\n');
 }
 
 function row(label, value) { return `<div class="kv"><span>${label}</span><strong>${value}</strong></div>`; }
@@ -95,6 +114,11 @@ export async function renderAccount(view, { shell }) {
     <div class="row"><button type="button" class="btn small primary" id="ac-sync" ${needNet}>${ICON.sync}<span>${bi('btn.sync_now')}</span></button>
       <button type="button" class="btn small" id="ac-backup">${ICON.download}<span>${bi('btn.export_backup')}</span></button></div>
     ${online ? '' : `<p class="muted small">${bi('sync.need_network')}</p>`}
+    <details class="net-log-box" id="ac-net"><summary>${bi('account.net_log')}</summary>
+      <p class="muted small">${bi('account.net_log_hint')}</p>
+      <div class="row"><button type="button" class="btn small" id="ac-net-copy">${bi('account.net_copy')}</button></div>
+      <div id="ac-net-list">${netLogHtml()}</div>
+    </details>
   </section>
   <section class="card"><h2>${bi('account.security')}</h2>
     <div class="row"><button type="button" class="btn small" id="ac-pin" ${needNet}>${ICON.lock}<span>${bi('btn.change_pin')}</span></button></div>
@@ -117,6 +141,12 @@ export async function renderAccount(view, { shell }) {
   const on = (id, fn) => { const el = view.querySelector('#' + id); if (el) el.addEventListener('click', async () => { el.disabled = true; try { await fn(); } finally { el.disabled = false; } }); };
   on('ac-sync', async () => { await syncNow(); renderAccount(view, { shell }); });
   on('ac-backup', async () => { const blob = await exportBackup(); shareFileNow(new File([blob], `cs-du-phong-${Date.now()}.json`, { type: 'application/json' })); });
+  on('ac-net-copy', async () => {
+    const text = netLogText();
+    try { await navigator.clipboard.writeText(text); toast(bi('account.net_copied'), 'ok'); } catch (e) {
+      await dialog({ title: bi('account.net_log'), body: `<textarea class="net-log-text" rows="12" readonly>${esc(text)}</textarea>`, actions: [{ label: bi('btn.close'), kind: 'primary', value: true }] });
+    }
+  });
   on('ac-pin', async () => { if (app.onChangePin) app.onChangePin(); });
   on('ac-logout', async () => { if (app.onLogout) await app.onLogout(); });
   on('ac-logout-all', async () => {

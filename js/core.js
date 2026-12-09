@@ -282,6 +282,7 @@ export async function rawPost(req, { timeoutMs, write = false, bypassLimit = fal
       return { ok: false, code: write ? 'UNKNOWN_RESULT' : 'NETWORK_ERROR', transport: 'REDIRECTED_AS_GET', final_url: urlShape(res.url), client_ms: ms, operation_id: req.operation_id || null };
     }
     json.client_ms = ms;
+    json.client_kb = Math.round(text.length / 1024);
     return json;
   } catch (e) {
     return { ok: false, code: write ? 'UNKNOWN_RESULT' : 'NETWORK_ERROR', transport: e && e.name === 'AbortError' ? 'TIMEOUT' : (e && e.name) || 'ERROR', client_ms: Math.round(performance.now() - t0), operation_id: req.operation_id || null };
@@ -305,10 +306,32 @@ export function envelope(action, payload = {}, opts = {}) {
     req.operation_id = opts.operation_id || uuid();
     req.expected_version = opts.expected_version === undefined ? 0 : opts.expected_version;
     // Máy chủ ghi xong kèm thay đổi từ cursor này (khỏi gọi sync.changes riêng sau khi lưu)
-    if (opts.changes_since !== undefined && opts.changes_since !== null && opts.changes_since !== '') req.changes_since = Number(opts.changes_since);
+    if (opts.changes_since !== undefined && opts.changes_since !== null && opts.changes_since !== '') { req.changes_since = Number(opts.changes_since); req.changes_pack = 1; }
   }
   if (opts.reauth_token || session.reauth) req.reauth_token = opts.reauth_token || session.reauth;
   return req;
+}
+
+/*
+ * Nhật ký kết nối (d1.24): 60 lượt gọi máy chủ gần nhất của máy này — action, kết quả, thời gian (cả chặng / máy chủ chạy), cỡ phản hồi.
+ * Tài khoản → Đồng bộ → Nhật ký kết nối; người dùng sao chép gửi khi app chậm (máy chủ nhanh mà cả chặng lâu = mạng chậm/tải nhiều).
+ */
+const NET_LOG_MAX = 60;
+let netLogMem = null;
+export function netLog() {
+  if (!netLogMem) { try { netLogMem = JSON.parse(ls.get('net_log') || '[]'); } catch (e) { netLogMem = []; } }
+  return netLogMem;
+}
+function noteNet(action, r) {
+  try {
+    const list = netLog();
+    list.push({
+      at: isoNowVN().slice(5, 19).replace('T', ' '), a: action, c: r.ok ? (r.state === 'COMMITTED' ? 'COMMITTED' : 'OK') : (r.code || 'ERR') + (r.transport ? '/' + r.transport : ''),
+      ms: r.client_ms === undefined ? null : r.client_ms, sv: r.server_ms === undefined ? null : r.server_ms, kb: r.client_kb === undefined ? null : r.client_kb
+    });
+    if (list.length > NET_LOG_MAX) list.splice(0, list.length - NET_LOG_MAX);
+    ls.set('net_log', JSON.stringify(list));
+  } catch (e) { /* không chặn gọi máy chủ */ }
 }
 
 const listeners = new Set();
@@ -330,6 +353,7 @@ export async function api(action, payload = {}, opts = {}) {
   }
   if (r.dataset_epoch && !session.epoch) session.epoch = r.dataset_epoch;
   r.request = { action, operation_id: req.operation_id || null };
+  noteNet(action, r);
   listeners.forEach((fn) => { try { fn(r); } catch (e) { /* bỏ qua */ } });
   return r;
 }

@@ -1505,3 +1505,12 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .bg-prev .brand { position: absolute; left: 10px; top: 10px; transform: scale(0.8); transform-origin: left top; }
 .bg-prev .bg-tag { position: absolute; right: 8px; bottom: 8px; }
 .bg-slot + .bg-slot { margin-top: 16px; }
+
+/* Nhật ký kết nối (Tài khoản, d1.24) */
+.net-log-box { margin-top: 12px; }
+.net-log-box > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.net-log-box .table-wrap { max-height: 360px; overflow-y: auto; }
+.tbl.net-log { font-size: 0.75rem; }
+.tbl.net-log th, .tbl.net-log td { padding: 4px 6px; white-space: nowrap; }
+.tbl.net-log .num { text-align: right; }
+.net-log-text { width: 100%; font: 0.75rem/1.4 ui-monospace, monospace; }

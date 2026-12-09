@@ -25,6 +25,59 @@ var SYNC_ENTITIES_ = [
   { type: 'MONTH_LOCK', sheet: 'MonthLocks', lock: true }
 ];
 
+/**
+ * Tăng tốc (d1.24). Hình dạng bản ghi gửi xuống app: tăng số này khi đổi cách chiếu dòng (thêm/bỏ trường của bản ghi đồng bộ)
+ * → app tải lại toàn bộ một lần. Lên phiên bản máy chủ mà không đổi hình dạng: app chỉ tải lại quyền + cài đặt (không tải lại hồ sơ).
+ */
+var SYNC_SHAPE_ = 1;
+/** Trang bootstrap gọn (pack): tối đa ~1,5 MB hoặc 5000 bản ghi mỗi trang */
+var SYNC_PAGE_BYTES_ = 1500000;
+var SYNC_PACK_PAGE_ROWS_ = 5000;
+/**
+ * Phần tĩnh của một kết quả trong lượt kiểm (tên hạng mục, kiểu nhập, tiêu chuẩn, chữ tiêu chuẩn…): giống nhau ở mọi lượt kiểm
+ * cùng hạng mục → gửi một lần trong `dict` của phản hồi; phần giá trị (✓ Đạt…) cũng vậy. Kết quả chỉ còn {"$s", "$v"}. Một lượt ~9,7 KB → ~1,3 KB.
+ */
+var RUN_STATIC_KEYS_ = { item_key: 1, template_item_id: 1, step_no: 1, group_key: 1, name_vi: 1, name_zh: 1, input_type: 1, unit: 1, std: 1, std_vi: 1, std_zh: 1, overridden: 1 };
+
+/** Các loại hồ sơ máy chủ đang gửi (theo schema đã migrate) */
+function syncEntities_(st) {
+  var meterOk = meterReady_(st), eventOk = meterEventReady_(st), lockOk = lockReady_(st);
+  return SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && (!ent.meterEvent || eventOk) && (!ent.lock || lockOk); });
+}
+
+/** Dấu hình dạng dữ liệu đồng bộ: hình dạng bản ghi + các loại hồ sơ đang gửi (migrate thêm loại → dấu đổi → app tải lại toàn bộ) */
+function syncSig_(st) {
+  return SYNC_SHAPE_ + ':' + syncEntities_(st).map(function (e) { return e.type; }).join(',');
+}
+
+/** Mốc dữ liệu: tăng khi hồ sơ trên máy phải tải lại toàn bộ (xóa hẳn mẫu, máy đổi khu vực, đổi cửa sổ đồng bộ) */
+function bumpDataRev_(by) {
+  withWriteLock_(function () {
+    var st = readState_();
+    stateWrite_(st, { data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] }, by || SYSTEM_USER);
+  });
+}
+
+/** Thu gọn lượt kiểm (pack): phần tĩnh của từng kết quả vào aux.dict (dùng chung trong một phản hồi) */
+function syncPackRun_(o, aux) {
+  if (!aux.dict || !o || !Array.isArray(o.results_json)) return 0;
+  var d = aux.dict, added = 0;
+  o.results_json = o.results_json.map(function (r) {
+    if (!r || typeof r !== 'object') return r;
+    var s = {}, v = {};
+    Object.keys(r).forEach(function (k) { (RUN_STATIC_KEYS_[k] ? s : v)[k] = r[k]; });
+    var ref = function (obj, pre) {
+      var key = JSON.stringify(obj);
+      var id = d.ids[pre + key];
+      if (!id) { id = pre + (++d.n); d.ids[pre + key] = id; d.out[id] = obj; added += key.length + id.length + 6; }
+      return id;
+    };
+    // Giá trị cũng lặp nhiều (✓ Đạt…): mỗi kết quả chỉ còn {"$s": phần tĩnh, "$v": phần giá trị}
+    return { $s: ref(s, ''), $v: ref(v, 'v') };
+  });
+  return added;
+}
+
 function meterSyncFrom_() {
   return addDaysIso_(todayVN_(), -Math.max(7, Number(setting_('meter_sync_days') || 45)));
 }
@@ -140,43 +193,56 @@ function syncProject_(ctx, ent, row, aux) {
     }
   }
   if (!syncInScope_(ent, row, aux)) return null;
-  return ent.type === 'DOCUMENT' ? projectDoc_(ctx, row) : projectRow_(ctx, row);
+  if (ent.type === 'DOCUMENT') return projectDoc_(ctx, row);
+  var o = projectRow_(ctx, row);
+  if (ent.type === 'RUN' && aux.dict) aux.dictBytes = (aux.dictBytes || 0) + syncPackRun_(o, aux);
+  return o;
 }
 
 function syncBootstrap_(ctx) {
   var p = ctx.req.payload || {};
-  var pageSize = Math.min(2000, setting_('sync_page_size') || 500);
+  var pack = !!p.pack;
+  var pageSize = pack ? SYNC_PACK_PAGE_ROWS_ : Math.min(2000, setting_('sync_page_size') || 500);
+  var maxBytes = pack ? SYNC_PAGE_BYTES_ : Infinity;
   var tok = String(p.page_token || '0:0').split(':');
   var ei = Number(tok[0]) || 0, off = Number(tok[1]) || 0;
   var st = readState_();
   var cursor = p.page_token && p.sync_cursor ? Number(p.sync_cursor) : Number(stateGet_(st, 'sync_revision', 0));
   var ents = SYNC_ENTITIES_;
-  var tc = tableCache_(ents.slice(ei).map(function (e) { return e.sheet; }).concat(['Templates']), st);
-  var aux = { tc: tc, scope: userAreas_(ctx.user) };
   var records = {};
-  var count = 0;
   var next = null;
-  var t0 = Date.now();
-  var budget = Math.max(2000, Math.min(15000, Number(p.budget_ms) || 15000));
-  var meterOk = meterReady_(st), eventOk = meterEventReady_(st), lockOk = lockReady_(st);
-  for (; ei < ents.length; ei++) {
-    var ent = ents[ei];
-    if (ent.meter && !meterOk) continue;
-    if (ent.meterEvent && !eventOk) continue;
-    if (ent.lock && !lockOk) continue;
-    if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
-    var rows = syncRows_(ent, aux, null);
-    var list = records[ent.type] = records[ent.type] || [];
-    for (var i = off; i < rows.length; i++) {
-      if (count >= pageSize || Date.now() - t0 > budget) { next = ei + ':' + i; break; }
-      if (rows[i].archived_at) continue;
-      var o = syncProject_(ctx, ent, rows[i], aux);
-      if (o) { list.push(o); count++; }
+  var aux = null;
+  // head_only (d1.24): chỉ quyền, cài đặt, người dùng… — app gọi khi máy chủ lên phiên bản mới hoặc đổi cài đặt (không tải lại hồ sơ)
+  if (!p.head_only) {
+    var tc = tableCache_(ents.slice(ei).map(function (e) { return e.sheet; }).concat(['Templates']), st);
+    aux = { tc: tc, scope: userAreas_(ctx.user), dict: pack ? { n: 0, ids: {}, out: {} } : null };
+    var count = 0, bytes = 0;
+    var t0 = Date.now();
+    var budget = Math.max(2000, Math.min(15000, Number(p.budget_ms) || 15000));
+    var meterOk = meterReady_(st), eventOk = meterEventReady_(st), lockOk = lockReady_(st);
+    for (; ei < ents.length; ei++) {
+      var ent = ents[ei];
+      if (ent.meter && !meterOk) continue;
+      if (ent.meterEvent && !eventOk) continue;
+      if (ent.lock && !lockOk) continue;
+      if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
+      var rows = syncRows_(ent, aux, null);
+      var list = records[ent.type] = records[ent.type] || [];
+      for (var i = off; i < rows.length; i++) {
+        if (count >= pageSize || bytes + (aux.dictBytes || 0) >= maxBytes || Date.now() - t0 > budget) { next = ei + ':' + i; break; }
+        if (rows[i].archived_at) continue;
+        var o = syncProject_(ctx, ent, rows[i], aux);
+        if (!o) continue;
+        list.push(o);
+        count++;
+        if (pack) bytes += JSON.stringify(o).length + 1;
+      }
+      off = 0;
+      if (next) break;
     }
-    off = 0;
-    if (next) break;
   }
   var out = { records: records, next_page_token: next, sync_cursor: String(cursor) };
+  if (aux && aux.dict) out.dict = aux.dict.out;
   if (!p.page_token) {
     out.user = publicUser_(ctx.user);
     out.settings = clientSettings_();
@@ -188,6 +254,8 @@ function syncBootstrap_(ctx) {
     out.me_link = { linked: meLinked_(), last_sync_at: stateGet_(st, 'me_last_sync_at', ''), last_sync_status: stateGet_(st, 'me_last_sync_status', '') };
     out.users = userDirList_();
     out.settings_rev = Number(stateGet_(st, 'settings_rev', 0));
+    out.data_rev = Number(stateGet_(st, 'data_rev', 0));
+    out.sync_sig = syncSig_(st);
     out.bg = uiBgRevs_(st);
   }
   return out;
@@ -215,10 +283,9 @@ function syncChanges_(ctx) {
   var st = readState_();
   var head = Number(stateGet_(st, 'sync_revision', 0));
   var changes = [];
-  var meterOk = meterReady_(st), eventOk = meterEventReady_(st), lockOk = lockReady_(st);
-  var ents = SYNC_ENTITIES_.filter(function (ent) { return (!ent.meter || meterOk) && (!ent.meterEvent || eventOk) && (!ent.lock || lockOk) && Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
+  var ents = syncEntities_(st).filter(function (ent) { return Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
   var tc = ents.length ? tableCache_(ents.map(function (e) { return e.sheet; }).concat(['Templates']), st) : null;
-  var aux = { tc: tc, scope: userAreas_(ctx.user) };
+  var aux = { tc: tc, scope: userAreas_(ctx.user), dict: p.pack ? { n: 0, ids: {}, out: {} } : null };
   ents.forEach(function (ent) {
     var key = sheetSchema_(ent.sheet).key;
     syncRows_(ent, aux, cursor).forEach(function (r) {
@@ -247,8 +314,11 @@ function syncChanges_(ctx) {
     perm_version: 1, sync_cursor: String(nextCursor), server_today: todayVN_(), server_version: SERVER_VERSION,
     released_dot: releasedDot_()
   };
+  if (aux.dict) out.dict = aux.dict.out;
   if (Number(stateGet_(st, 'table_rev.Users', 0)) > cursor) out.users = userDirList_();
   out.settings_rev = Number(stateGet_(st, 'settings_rev', 0));
+  out.data_rev = Number(stateGet_(st, 'data_rev', 0));
+  out.sync_sig = syncSig_(st);
   out.bg = uiBgRevs_(st);
   return out;
 }

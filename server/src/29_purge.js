@@ -137,8 +137,8 @@ function templatePurge_(ctx) {
       var rev = Number(stateGet_(st, 'sync_revision', 0)) + 1;
       return {
         writes: writes,
-        // App mọi máy (cả bản cũ) thấy settings_rev đổi → tải lại toàn bộ dữ liệu → bỏ mẫu đã xóa, không phải đăng nhập lại
-        state: { settings_rev: ['INT', rev] },
+        // App mọi máy thấy data_rev đổi (d1.24; bản cũ: settings_rev) → tải lại toàn bộ dữ liệu → bỏ mẫu đã xóa, không phải đăng nhập lại
+        state: { settings_rev: ['INT', rev], data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] },
         result: { purged: scan.list.map(function (o) { return { template_id: o.template_id, template_code: o.template_code }; }), counts: tot },
         audit: {
           entity_type: 'TEMPLATE', entity_id: ids.length === 1 ? ids[0] : '', reason: 'PURGE',

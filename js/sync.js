@@ -1,6 +1,7 @@
 // Đồng bộ: bootstrap, changes, hàng chờ offline (lấy từ M&E)
 import { api, session, idb, ls, uuid, isoNowVN, todayVN, applyEnvTitle } from './core.js';
 import { syncBg } from './bg.js';
+import { unpackRuns, needsReload, needsHead } from './sync-rules.js';
 
 const STOP_CODES = new Set(['AUTH_REQUIRED', 'SESSION_EXPIRED', 'DATASET_RESET', 'SYSTEM_MAINTENANCE', 'MUST_CHANGE_PIN', 'CLIENT_UPDATE_REQUIRED', 'QUOTA_EXCEEDED']);
 /** Không biết thao tác đã ghi hay chưa */
@@ -10,38 +11,64 @@ export async function getMeta(k) { return idb.get('cs_data', 'meta', k).catch(()
 export async function setMeta(k, v) { return idb.put('cs_data', 'meta', k, v); }
 export async function getRecords(type) { return (await idb.get('cs_data', 'records', type).catch(() => null)) || []; }
 
+/** Trường "đầu" của bootstrap (quyền, cài đặt, phiên bản…) lưu ở meta bootstrap */
+function headOf(d) {
+  return {
+    user: d.user, settings: d.settings, permissions: d.permissions, env: d.env, server_version: d.server_version,
+    released_dot: d.released_dot || 0, settings_rev: d.settings_rev || 0, data_rev: d.data_rev, sync_sig: d.sync_sig, me_link: d.me_link || null
+  };
+}
+
+async function applyHead(first) {
+  session.settings = first.settings || {};
+  session.settings.__today_offset_days = todayOffset(first.server_today);
+  if (first.user) session.user = { ...(session.user || {}), ...first.user };
+  await setMeta('bootstrap', headOf(first));
+  await setMeta('users', first.users || []);
+  ls.set('env', first.env || '');
+  applyEnvTitle(first.env);
+  syncBg(first.bg);
+}
+
 /**
- * Tải dữ liệu ban đầu theo quyền, chia trang. onPage(n) trước mỗi trang (màn chờ hiện tiến độ).
+ * Tải dữ liệu ban đầu theo quyền, chia trang (~1,5 MB mỗi trang). onPage(n) trước mỗi trang (màn chờ hiện tiến độ).
  * page1: trang đầu máy chủ đã gửi kèm phản hồi đăng nhập (auth.login with_bootstrap) → không gọi lại trang đầu.
  */
 export async function bootstrap({ onPage, page1 = null } = {}) {
   let pageToken = null, cursor = null, first = null;
   const acc = {};
-  for (let guard = 0; guard < 50; guard++) {
+  for (let guard = 0; guard < 80; guard++) {
     if (onPage) { try { onPage(guard + 1); } catch (e) { /* bỏ qua */ } }
     const r = guard === 0 && page1 && page1.records ? { ok: true, data: page1 }
-      : await api('sync.bootstrap', pageToken ? { page_token: pageToken, sync_cursor: cursor } : {}, { retry: true });
+      : await api('sync.bootstrap', pageToken ? { page_token: pageToken, sync_cursor: cursor, pack: 1 } : { pack: 1 }, { retry: true });
     if (!r.ok) return r;
     if (!first) first = r.data;
     cursor = r.data.sync_cursor;
-    for (const [t, list] of Object.entries(r.data.records || {})) (acc[t] = acc[t] || []).push(...list);
+    for (const [t, list] of Object.entries(r.data.records || {})) {
+      if (t === 'RUN') unpackRuns(list, r.data.dict);
+      (acc[t] = acc[t] || []).push(...list);
+    }
     pageToken = r.data.next_page_token;
     if (!pageToken) break;
   }
   await idb.clear('cs_data', 'records');
   for (const [t, list] of Object.entries(acc)) await idb.put('cs_data', 'records', t, list);
-  session.settings = first.settings || {};
-  session.settings.__today_offset_days = todayOffset(first.server_today);
-  if (first.user) session.user = { ...(session.user || {}), ...first.user };
-  await setMeta('bootstrap', { user: first.user, settings: first.settings, permissions: first.permissions, env: first.env, server_version: first.server_version, released_dot: first.released_dot || 0, settings_rev: first.settings_rev || 0, me_link: first.me_link || null });
-  await setMeta('users', first.users || []);
-  ls.set('env', first.env || '');
-  applyEnvTitle(first.env);
+  await applyHead(first);
   await setMeta('cursor', cursor);
   await setMeta('epoch', session.epoch);
   await setMeta('last_sync', isoNowVN());
-  syncBg(first.bg);
   return { ok: true, data: first };
+}
+
+/**
+ * Máy chủ lên phiên bản mới hoặc Quản trị đổi cài đặt (d1.24): chỉ tải lại phần đầu (quyền, cài đặt, người dùng…),
+ * giữ nguyên hồ sơ trên máy — trước đây tải lại toàn bộ (~vài chục MB) nên đăng nhập/lưu sau mỗi lần phát hành rất chậm.
+ */
+export async function refreshHead() {
+  const r = await api('sync.bootstrap', { head_only: 1, pack: 1 }, { retry: true });
+  if (!r.ok) return r;
+  await applyHead(r.data);
+  return r;
 }
 
 /** Khóa chính theo loại hồ sơ (khớp SYNC_ENTITIES_ của máy chủ) */
@@ -84,29 +111,47 @@ export function takeWriteChanges(cursor) {
   return w && cursor !== null && cursor !== undefined && w.since === String(cursor) ? { ok: true, data: w.data } : null;
 }
 
+/* Tải lại toàn bộ dùng chung một lượt (đồng bộ nền + lưu cùng lúc không tải hai lần); hỏng thì 2 phút sau mới thử lại
+   (trước đây hỏng giữa chừng → lần đồng bộ nào cũng tải lại từ đầu, chiếm hết đường mạng) */
+let reloading = null;
+let reloadFail = null;
+const RELOAD_RETRY_MS = 120000;
+
 /**
- * Lấy thay đổi theo cursor; perm_version đổi thì bootstrap lại.
+ * Lấy thay đổi theo cursor.
  * first: kết quả sync.changes đã gọi sẵn từ đúng cursor đang lưu (lần hỏi máy chủ khi mở app) → không gọi lại trang đầu.
  */
 export async function pullChanges({ first = null, onPage } = {}) {
   let cursor = await getMeta('cursor');
   // Tải lại toàn bộ: báo `applied` để màn xem đang mở vẽ lại (vd mẫu vừa bị xóa hẳn biến mất khỏi Hôm nay)
-  const reload = async () => { const b = await bootstrap({ onPage }); return b.ok ? { ...b, applied: 1, reloaded: true } : b; };
+  const reload = async () => {
+    if (reloadFail && Date.now() - reloadFail.at < RELOAD_RETRY_MS) return reloadFail.res;
+    if (!reloading) {
+      reloading = bootstrap({ onPage }).then((b) => {
+        reloadFail = b.ok ? null : { at: Date.now(), res: b };
+        return b.ok ? { ...b, applied: 1, reloaded: true } : b;
+      }).finally(() => { reloading = null; });
+    }
+    return reloading;
+  };
   if (cursor === null || cursor === undefined) return reload();
-  const boot = await getMeta('bootstrap');
+  let boot = await getMeta('bootstrap');
   let applied = 0;
   for (let guard = 0; guard < 20; guard++) {
-    const r = guard === 0 && first && first.ok ? first : await api('sync.changes', { cursor, limit: 500 }, { retry: true });
+    const r = guard === 0 && first && first.ok ? first : await api('sync.changes', { cursor, limit: 500, pack: 1 }, { retry: true });
     if (!r.ok) return r;
-    if (boot && boot.permissions && r.data.perm_version !== boot.permissions.perm_version) return reload();
-    // Máy chủ lên phiên bản mới: tải lại quyền và cài đặt (action mới có trong danh sách quyền)
-    if (boot && r.data.server_version && boot.server_version && r.data.server_version !== boot.server_version) return reload();
-    // Quản trị đổi cấu hình (giờ ca…) hoặc xóa hẳn mẫu: tải lại toàn bộ (mẫu, gán máy, lượt kiểm đã xóa không còn trên máy)
-    if (boot && r.data.settings_rev !== undefined && Number(r.data.settings_rev) !== Number(boot.settings_rev || 0)) return reload();
+    if (needsReload(boot, r.data)) return reload();
+    if (needsHead(boot, r.data)) {
+      const h = await refreshHead();
+      if (!h.ok) return h;
+      boot = await getMeta('bootstrap');
+      if (needsReload(boot, h.data)) return reload();
+    }
     if (r.data.users) await setMeta('users', r.data.users);
     if (guard === 0) syncBg(r.data.bg);
     const byType = {};
     for (const ch of r.data.changes) (byType[ch.entity_type] = byType[ch.entity_type] || []).push(ch);
+    if (byType.RUN && r.data.dict) unpackRuns(byType.RUN.map((ch) => ch.data).filter(Boolean), r.data.dict);
     for (const [type, chs] of Object.entries(byType)) {
       const list = await getRecords(type);
       const map = new Map(list.map((x) => [keyOf(type, x), x]));

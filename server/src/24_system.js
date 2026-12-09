@@ -185,6 +185,8 @@ function settingsEdit_(ctx) {
   });
   cache_().remove('cfg:settings');
   DB_.settings = null;
+  // Đổi số ngày giữ trên máy: hồ sơ trên máy phải tải lại toàn bộ (d1.24 — đổi cài đặt khác chỉ tải lại cài đặt)
+  if (['runs_sync_days', 'meter_sync_days'].some(function (k) { return parsed[k] !== undefined && parsed[k] !== before[k]; })) bumpDataRev_(ctx.user.user_id);
   if (['backup_weekday', 'backup_hour'].some(function (k) { return parsed[k] !== undefined && parsed[k] !== before[k]; })) {
     try { installTriggers(); } catch (e) { console.warn('installTriggers ' + (e && e.message)); }
   }
