@@ -1094,7 +1094,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .due-item.st-todo { border-left-color: #C9D1DA; }
 .due-item.st-partial, .due-item.st-warn { border-left-color: var(--amber); }
 .due-item.st-local { border-left-color: var(--navy); }
-.due-item.st-fail { border-left-color: var(--red); }
+.due-item.st-fail, .due-item.st-sendfail { border-left-color: var(--red); }
 .due-item.st-done { border-left-color: var(--green); }
 .due-item > svg { color: var(--muted); width: 20px; height: 20px; }
 .due-main { flex: 1; min-width: 0; }

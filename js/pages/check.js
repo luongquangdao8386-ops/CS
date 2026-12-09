@@ -3,8 +3,8 @@
 // ô đang gõ (iPhone giữ bàn phím số). Không đạt bắt buộc ghi chú, chụp ảnh được. Lưu vào hàng chờ trên máy, có mạng tự gửi.
 import { bi, biText, esc, session, uuid, isoNowVN, fmtDate, fmtDateTime, nameText, blobToB64 } from '../core.js';
 import { ICON, toast, dialog, $, $$ } from '../ui.js';
-import { enqueue } from '../sync.js';
-import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, users, userName, queuedRuns, backdateDays, currentShift, offDay } from '../data.js';
+import { enqueue, supersedeStuck } from '../sync.js';
+import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay } from '../data.js';
 import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
@@ -93,7 +93,10 @@ export async function renderCheck(view, { shell, params, query }) {
   // ---- Lượt đã có trong kỳ (bản máy chủ) và bản trong hàng chờ của tôi ----
   const runs = (await recs('RUN')).filter((r) => r.assignment_id === asg.assignment_id);
   const run = runs.find((r) => r.period_key === per.period_key) || null;
-  const queued = (await queuedRuns()).get(asg.assignment_id + '|' + per.period_key) || null;
+  // Bản trên máy bị máy chủ từ chối/xung đột (vd kỳ này đã kiểm từ máy khác): có lượt máy chủ thì hiện bản máy chủ, lưu lại sẽ thay bản cũ
+  const qLast = (await queuedRuns()).get(asg.assignment_id + '|' + per.period_key) || null;
+  const stuckQ = queuedStuck(qLast) ? qLast : null;
+  const queued = stuckQ && run ? null : qLast;
   const prev = runs.filter((r) => r.period_key !== per.period_key && String(r.work_date) <= per.work_date)
     .sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)))[0] || null;
   const prevVal = new Map((prev && prev.results_json || []).map((r) => [r.item_key, r.value_text]));
@@ -254,7 +257,8 @@ export async function renderCheck(view, { shell, params, query }) {
     ${offShift && !query.d ? `<p class="banner warn">${bi('check.off_shift')}</p>` : ''}
     ${offK && !run && !queued ? `<p class="banner info">${bi('check.offday', { K: biText('off.' + offK) })}</p>` : ''}
     ${ro ? `<p class="banner warn">${bi(roWhy)}${locked && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
-    ${queued ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
+    ${queued && !stuckQ ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
+    ${stuckQ ? `<p class="banner warn" id="ck-stuck">${bi('check.draft_stuck')} ${bi(ro ? 'check.draft_stuck_ro' : 'check.draft_stuck_save')}${stuckMsg(stuckQ)} <a class="btn tiny" href="#/account/drafts">${bi('tile.drafts')}</a></p>` : ''}
     ${run && !ro ? `<p class="banner info">${bi('check.editing')}</p>` : ''}
     <div class="ck-progress"><div class="row between small"><span>${bi('chk.filled')} <b id="ck-filled"></b></span><span id="ck-pct"></span></div><div class="bar-track"><div class="bar-fill" id="ck-bar"></div></div></div>
     ${ro || !fillOk.length ? '' : `<div class="row ck-fill"><button type="button" class="btn small" id="ck-all-ok">${bi('chk.all_ok')}</button>${fillStop.length ? `<button type="button" class="btn small" id="ck-all-stop">${bi('chk.all_stop')}</button>` : ''}<span class="muted small">${bi('chk.fill_hint')}</span></div>`}
@@ -437,6 +441,9 @@ export async function renderCheck(view, { shell, params, query }) {
         run_id: runId, assignment_id: asg.assignment_id, template_revision: rev, work_date: per.work_date, shift: per.shift,
         checked_at: run ? run.checked_at : (queued ? queued.payload.checked_at : isoNowVN()), results: out, note: $('#ck-note', R).value.trim()
       };
+      // Bản cũ bị từ chối/xung đột của phiếu này: bản vừa lưu thay thế (không để lại "Đã lưu trên máy" mãi)
+      const old = (await queuedRunOps(asg.assignment_id, per.period_key)).filter(queuedStuck);
+      if (old.length) await supersedeStuck(old, runId);
       await enqueue('check.submit', payload, {
         entity_type: 'RUN', entity_id: runId, expected_version: run ? Number(run.record_version) || 0 : 0, chain: true,
         merge: (o, n) => ({ ...n, checked_at: o.checked_at })
@@ -458,6 +465,13 @@ export async function renderCheck(view, { shell, params, query }) {
       toast(esc(err && err.message), 'err');
     }
   });
+}
+
+/** Lỗi máy chủ của bản bị từ chối (mục đầu), để hiện trên phiếu */
+function stuckMsg(op) {
+  const e = (op.errors || [])[0];
+  const m = e ? [e.message_vi || e.code, e.message_zh].filter(Boolean).join(' · ') : op.last_code;
+  return m ? `<br><span class="small">${esc(m)}</span>` : '';
 }
 
 /** Đổi kỳ (ghi bù kỳ đã qua trong 7 ngày) */

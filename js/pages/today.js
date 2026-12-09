@@ -54,8 +54,8 @@ export async function renderToday(view, { shell }) {
   const off = list.filter((d) => !d.period);
   const offDay = list.filter((d) => d.state.key === 'OFFDAY');
   const n = {
-    done: due.filter((d) => !['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length,
-    todo: due.filter((d) => ['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length,
+    done: due.filter((d) => !['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'].includes(d.state.key)).length,
+    todo: due.filter((d) => ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'].includes(d.state.key)).length,
     fail: due.filter((d) => d.state.key === 'FAIL').length,
     warn: due.filter((d) => d.state.key === 'WARN').length
   };
@@ -66,9 +66,9 @@ export async function renderToday(view, { shell }) {
   let pend = null;
   if (lvl >= 3) pend = { abn: (await openAbnormals()).length, missed: (await missedPeriods()).length, days: (await unconfirmedDays()).length };
   const pick = {
-    todo: (d) => ['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key),
+    todo: (d) => ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'].includes(d.state.key),
     fail: (d) => d.state.key === 'FAIL',
-    done: (d) => !['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key),
+    done: (d) => !['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'].includes(d.state.key),
     all: () => true
   };
   if (!pick[filter]) filter = 'todo';
@@ -89,7 +89,8 @@ export async function renderToday(view, { shell }) {
   const gList = [...groups.values()].sort((a, b) => String(a.area ? a.area.area_code || a.area.name_vi : '~').localeCompare(String(b.area ? b.area.area_code || b.area.name_vi : '~')));
   const item = (d) => {
     const href = d.period ? '#/check/' + encodeURIComponent(d.asg.assignment_id) : '#/m/' + encodeURIComponent(d.mac.machine_id);
-    const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}` : lastText(d.last, null));
+    const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}` : lastText(d.last, null))
+      + (d.state.key === 'SENDFAIL' || d.state.draft ? ` · <span class="t-red-text">${bi('home.draft_stuck')}</span>` : '');
     return `<a class="due-item st-${d.state.key.toLowerCase()}${d.period && d.state.key !== 'OFFDAY' ? '' : ' dim'}" href="${href}">
       <div class="due-main"><div class="due-top"><span class="code">${esc(d.mac.machine_code)}</span>${d.period ? stateBadge(d.state) : badge('state.OFF_SHIFT')}</div>
       <div class="due-name">${esc(nameText(d.mac))}</div>
@@ -119,7 +120,7 @@ export async function renderToday(view, { shell }) {
       <div class="pend-rows">${pend.abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: pend.abn })}</span>` : ''}${pend.missed ? `<span>${bi('pend.n_missed', { N: pend.missed })}</span>` : ''}${pend.days ? `<span>${bi('pend.n_days', { N: pend.days })}</span>` : ''}</div></a>` : '';
   const listHtml = `<div class="chips" role="tablist">${chips.map(([k, l, c]) => `<button type="button" class="chip${filter === k ? ' on' : ''}" data-f="${k}">${bi(l)} <b>${c}</b></button>`).join('')}</div>
     ${gList.map((g) => {
-      const left = g.items.filter((d) => d.period && ['TODO', 'PARTIAL', 'LOCAL'].includes(d.state.key)).length;
+      const left = g.items.filter((d) => d.period && ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'].includes(d.state.key)).length;
       return `<div class="area-head"><h3>${g.area ? esc(nameText(g.area)) : bi('home.no_area')}</h3>${left ? `<span class="muted small">${bi('home.left_n', { N: left })}</span>` : ''}</div>
         <div class="due-list">${g.items.map(item).join('')}</div>`;
     }).join('') || (meterHtml ? '' : `<div class="card empty-state"><p class="muted">${filter === 'todo' && !due.length && offDay.length ? bi('home.offday_all', { K: biText('off.' + offDay[0].state.kind) }) : bi(list.length ? (filter === 'todo' ? 'home.all_done' : 'home.none_filter') : (lvl >= 3 ? 'home.no_assign_c3' : 'home.no_assign'))}</p>

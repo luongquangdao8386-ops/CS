@@ -307,6 +307,23 @@ export async function deleteQueued(operationId) {
   await idb.del('cs_data', 'queue', operationId);
 }
 
+/**
+ * Lưu lại một phiếu có bản cũ bị từ chối/xung đột (d1.21): bỏ các bản cũ đó (bản mới thay thế),
+ * ảnh đang chờ theo bản cũ chuyển sang phiếu mới (newId) và gửi lại từ đầu.
+ */
+export async function supersedeStuck(ops, newId) {
+  const ids = new Set(ops.map((o) => o.entity_id).filter(Boolean));
+  for (const o of ops) await idb.del('cs_data', 'queue', o.operation_id);
+  for (const o of await queueItems()) {
+    if (o.action !== 'doc.upload' || !ids.has(o.parent_id)) continue;
+    o.parent_id = newId;
+    o.payload = { ...(o.payload || {}), entity_id: newId };
+    o.blocked = false;
+    if (o.state === 'REJECTED' || o.state === 'CONFLICT') Object.assign(o, { state: 'QUEUED', attempts: 0, last_code: null, errors: [] });
+    await idb.put('cs_data', 'queue', o.operation_id, o);
+  }
+}
+
 /** Đặt lại một mục Lỗi gửi để gửi lại ở lần đồng bộ tới */
 export async function requeue(operationId) {
   const op = await idb.get('cs_data', 'queue', operationId);

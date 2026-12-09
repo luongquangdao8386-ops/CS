@@ -145,6 +145,19 @@ export async function queuedRuns() {
   return out;
 }
 
+/** Mọi mục check.submit của tôi trong hàng chờ cho một phiếu (máy + kỳ), cũ trước */
+export async function queuedRunOps(assignmentId, perKey) {
+  const uid = session.user && session.user.user_id;
+  const a = (await mapOf('ASSIGNMENT')).get(assignmentId);
+  const t = a && (await mapOf('TEMPLATE')).get(a.template_id);
+  if (!t) return [];
+  return (await queueItems().catch(() => [])).filter((o) => {
+    if (o.action !== 'check.submit' || o.user_id !== uid || o.dataset_epoch !== session.epoch) return false;
+    const p = o.payload || {};
+    return p.assignment_id === assignmentId && periodKey(t.frequency, p.work_date, t.frequency === 'SHIFT' ? String(p.shift) : '') === perKey;
+  });
+}
+
 /** Lượt kiểm theo "assignment|period" (bản máy chủ) */
 async function runIndex() {
   const m = new Map();
@@ -152,17 +165,26 @@ async function runIndex() {
   return m;
 }
 
-/** Trạng thái của một lượt: TODO · OFFDAY (ngày nghỉ theo lịch, chưa kiểm — không phải kiểm) · LOCAL · PARTIAL · FAIL · WARN · DONE */
+/** Bản trong hàng chờ máy chủ đã từ chối / xung đột: không còn "chờ gửi" (gửi lại cũng không được) */
+export function queuedStuck(q) { return !!q && (q.state === 'REJECTED' || q.state === 'CONFLICT'); }
+
+/**
+ * Trạng thái của một lượt: TODO · OFFDAY (ngày nghỉ theo lịch, chưa kiểm — không phải kiểm) · LOCAL · SENDFAIL · PARTIAL · FAIL · WARN · DONE.
+ * Bản trên máy bị máy chủ từ chối (vd phiếu kỳ này đã được kiểm từ máy khác — RUN_EXISTS): có lượt máy chủ thì theo lượt máy chủ
+ * (kèm `draft` để nhắc xem Nháp chờ gửi), chưa có thì SENDFAIL (vẫn là chưa kiểm). d1.21: trước đây hiện mãi "Đã lưu trên máy, chờ gửi".
+ */
 export function runState(run, queued, off = '') {
-  if (queued && queued.state !== 'COMMITTED') {
+  const stuck = queuedStuck(queued);
+  if (queued && queued.state !== 'COMMITTED' && !stuck) {
     const p = queued.payload || {};
     return { key: 'LOCAL', filled: (p.results || []).length };
   }
-  if (!run) return off ? { key: 'OFFDAY', kind: off } : { key: 'TODO' };
-  if (run.status === 'PARTIAL') return { key: 'PARTIAL', filled: run.filled_count, total: run.total_count };
-  if (run.fail_count) return { key: 'FAIL', n: run.fail_count };
-  if (run.warn_count) return { key: 'WARN', n: run.warn_count };
-  return { key: 'DONE' };
+  if (!run) return stuck ? { key: 'SENDFAIL' } : (off ? { key: 'OFFDAY', kind: off } : { key: 'TODO' });
+  const draft = stuck ? queued.state : '';
+  if (run.status === 'PARTIAL') return { key: 'PARTIAL', filled: run.filled_count, total: run.total_count, draft };
+  if (run.fail_count) return { key: 'FAIL', n: run.fail_count, draft };
+  if (run.warn_count) return { key: 'WARN', n: run.warn_count, draft };
+  return { key: 'DONE', draft };
 }
 
 /**

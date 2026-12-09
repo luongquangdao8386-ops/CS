@@ -85,6 +85,7 @@ export async function renderDrafts(view, { shell }) {
         <div class="row">
           ${curTab === 'failed' ? `<button type="button" class="btn tiny" data-retry="${esc(o.operation_id)}">${bi('btn.retry')}</button>` : ''}
           ${curTab === 'conflict' ? `<a class="btn tiny primary" href="#/account/conflict/${esc(o.operation_id)}">${bi('conflict.title')}</a>` : ''}
+          ${curTab === 'rejected' && o.action === 'check.submit' && o.payload && o.payload.assignment_id ? `<a class="btn tiny primary" href="#/check/${encodeURIComponent(o.payload.assignment_id)}?d=${encodeURIComponent(o.payload.work_date || '')}&s=${encodeURIComponent(o.payload.shift || '')}">${bi('draft.open_check')}</a>` : ''}
           ${curTab !== 'old' ? `<button type="button" class="btn tiny danger" data-del="${esc(o.operation_id)}">${ICON.trash}<span>${bi('btn.delete_draft')}</span></button>` : ''}
         </div></div>`;
     }).join('') || `<div class="card empty-state"><p class="muted">${bi('draft.empty')}</p></div>`}</div>

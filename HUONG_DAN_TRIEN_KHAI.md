@@ -597,6 +597,20 @@ Chưa có: phần B bảo dưỡng trên biểu (có sau phiên *Bảo dưỡng 
 
 Cài: **Sao lưu ngay** → dán `apps-script/Code.gs` mới vào `CS_MayChu_THAT` → Lưu → Triển khai › Quản lý › sửa › **Phiên bản mới** (không cần `migrateSchema`) → nói "phát hành Checksheet". Nếu Google hỏi cấp quyền thì bấm Cho phép (dùng lại quyền Docs/Drive đã có).
 
+## Phần AC — Bản 1.0.0-d1.21: Sửa "Đã lưu trên máy, chờ gửi" không hết
+
+Lỗi (09/12/2026): kiểm một máy trên iPhone, nhưng kỳ đó đã được kiểm từ máy tính (hoặc từ máy khác) → máy chủ **từ chối** bản trên iPhone (không ghi đè lượt đã có). Bản bị từ chối nằm lại trong **Nháp chờ gửi**, và Kiểm tra hôm nay hiện mãi **"Đã lưu trên máy · chờ gửi"** dù máy tính thấy đã kiểm xong.
+
+Nay:
+- Kiểm tra hôm nay / Trang chủ **theo lượt trên máy chủ** (Đã kiểm / Không đạt …), kèm dòng đỏ **"Bản trên máy không gửi được — xem Nháp chờ gửi"**. Chưa có lượt máy chủ thì hiện **Gửi lỗi** (đỏ, vẫn tính là chưa kiểm).
+- Mở phiếu: hiện **bản máy chủ**, dòng vàng nói rõ bản trên máy bị từ chối + lý do máy chủ + nút **Nháp chờ gửi**.
+  - Muốn dùng số mới trên iPhone: sửa (nếu cần) → **Lưu** → bản cũ bị thay, gửi lên bình thường (ảnh chờ gửi theo bản cũ chuyển sang phiếu, gửi lại).
+  - Không cần nữa: **Tài khoản → Nháp chờ gửi → thẻ Nháp bị từ chối** → **Xóa nháp** (xác nhận 2 lần). Thẻ này có nút **Mở phiếu** để xem phiếu trước khi xóa.
+
+Đang bị lỗi trên bản cũ: vào **Tài khoản → Nháp chờ gửi → Nháp bị từ chối** → xem lỗi → **Xóa nháp** bản của máy đó (lượt máy tính đã ghi vẫn giữ nguyên).
+
+Cài: chỉ sửa app — **không cần** dán Code.gs (máy chủ chỉ đổi số phiên bản; dán lúc nào tiện cũng được, không migrate). Nói "phát hành Checksheet" → điện thoại mở lại app 1–2 lần để nhận bản mới (Tài khoản hiện `1.0.0-d1.21`).
+
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.

@@ -11,7 +11,7 @@ import { stateBadge } from './today.js';
 import { periodLabel } from './check.js';
 import { meterDueList, needsRead, pendingMeterEvents } from '../meters.js';
 
-const TODO = ['TODO', 'PARTIAL', 'LOCAL'];
+const TODO = ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'];
 
 /** Ô "Chờ bạn xử lý" (Trưởng bộ phận, Quản trị) */
 async function pendingHtml() {
@@ -83,7 +83,7 @@ async function gridHtml(due) {
 /** Bảng Phiếu kỳ này (web): máy phải kiểm kỳ đang chạy, chưa kiểm và Không đạt lên trước */
 async function todayTableHtml(due) {
   const um = await users();
-  const rank = { FAIL: 0, TODO: 1, PARTIAL: 2, LOCAL: 3, WARN: 4, DONE: 5, OFFDAY: 6 };
+  const rank = { FAIL: 0, SENDFAIL: 1, TODO: 1, PARTIAL: 2, LOCAL: 3, WARN: 4, DONE: 5, OFFDAY: 6 };
   const rows = due.filter((d) => d.period).sort((a, b) => (rank[a.state.key] - rank[b.state.key]) || String(a.mac.machine_code).localeCompare(String(b.mac.machine_code)));
   return `<section class="card home-today"><div class="card-head"><h2>${bi('home.today_table')}</h2><a class="btn tiny" href="#/today">${ICON.checklist}<span>${bi('tile.today')}</span></a></div>
     ${rows.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr>
