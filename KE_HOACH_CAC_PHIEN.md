@@ -19,7 +19,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | --- | --- | --- | --- | --- |
 | 0 ✅ | Checksheet | *(không cần phiên mới)* | **Xong — phát hành 07/12/2026.** Cài bản **d1.11** (12 biểu KB, lịch ngày nghỉ, ký hiệu ✓✗△○●B) rồi phát hành | Làm theo mục "Bước 0" bên dưới |
 | 1 ✅ | Checksheet | `Checksheet – In hồ sơ tháng` | **Xong 09/12/2026 (bản d1.20).** Báo cáo → thẻ **Hồ sơ tháng**: chọn tháng là ra **một tệp PDF cả tập**, có mục lục và ô ký. Tải về máy và lưu Drive | **Đã phát hành 09/12/2026** |
-| 2 ✅ | Checksheet | `Checksheet – Chốt tháng` | **Xong 09/12/2026 (bản d1.22).** Báo cáo → Hồ sơ tháng → **Chốt tháng**: tháng đã chốt không ai ghi, sửa được nữa. Mở khóa phải có PIN Trưởng bộ phận + lý do, app ghi nhật ký; bản in lại ghi "Bản chốt" / "Đã mở khóa" | Cài theo HUONG_DAN **Phần AD** (dán Code.gs + `migrateSchema`) rồi nói "phát hành Checksheet" |
+| 2 ✅ | Checksheet | `Checksheet – Chốt tháng` | **Xong 09/12/2026 (bản d1.22).** Báo cáo → Hồ sơ tháng → **Chốt tháng**: tháng đã chốt không ai ghi, sửa được nữa. Mở khóa phải có PIN Trưởng bộ phận + lý do, app ghi nhật ký; bản in lại ghi "Bản chốt" / "Đã mở khóa" | **Đã phát hành 09/12/2026** |
 | 3 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
 | 4 | M&E | `M&E – In hồ sơ tháng` | In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
 | — | *(anh)* | — | **Chia danh mục**: điền cột **Làm ở** (Checksheet / M&E) trong `Danh_muc_hang_muc_kiem_tra_2027.xlsx` và **chọn cách xếp lịch bảo dưỡng**: theo Word KH 2027 (khuyên dùng) hoặc theo chu kỳ | Tệp danh mục đã chia |
@@ -44,7 +44,7 @@ Ghi chú:
 6. Nhắn **"phát hành Checksheet"**. Nhắn ở phiên này hoặc ở đầu phiên Checksheet tiếp theo đều được.
 
 ## Thông tin cho phiên sau (kỹ thuật)
-- **Checksheet:** bản **d1.20 In hồ sơ tháng** đã phát hành THẬT 09/12/2026 (`main` CS). Bản **d1.22 Chốt tháng** (gồm d1.21) ở nhánh `claude/trusting-johnson-83qpza`, chờ anh cài (Phần AD, có `migrateSchema`) và nói "phát hành Checksheet". Phiên Checksheet sau làm từ `main` khi đã phát hành, chưa thì từ nhánh đó.
+- **Checksheet:** bản **d1.22 Chốt tháng** (gồm d1.21) đã phát hành THẬT 09/12/2026 (`main` CS, schema 1.4.0). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
