@@ -47,6 +47,7 @@ Ghi chú:
 ## Thông tin cho phiên sau (kỹ thuật)
 - **Checksheet:** bản **d1.24 Tăng tốc** (trên d1.23 Ảnh nền, d1.22 Chốt tháng, schema 1.4.0) đã phát hành THẬT 09/12/2026 (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.25 Bảo dưỡng trong biểu** (schema 1.5.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
+  - **d1.26 Lưu phiếu nhanh** (gửi gộp nhiều phiếu một lần gọi, không migrate): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
