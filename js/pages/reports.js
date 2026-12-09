@@ -6,8 +6,9 @@ import { recs, today, weekday, inMyAreas, users, userName, can } from '../data.j
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
+import { pmPlan } from '../judge.js';
 import { reportLogo, logoBytes, logoSize } from '../report-logo.js';
-import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday } from './month.js';
+import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy } from './month.js';
 
 const f = { m: '', ym: '', t: '', shift: '' };
 
@@ -15,15 +16,17 @@ const f = { m: '', ym: '', t: '', shift: '' };
  * Thẻ đầu màn Báo cáo: Thiết bị (phiếu kiểm tra tháng của một máy) · Điện nước (báo cáo tháng điện nước, d1.10, khi có đồng hồ) ·
  * Hồ sơ tháng (in cả tập, d1.20, Trưởng bộ phận trở lên). Chỉ một thẻ thì không hiện.
  */
-export function reportTabs(active, { ut = true, ds = false } = {}) {
+export function reportTabs(active, { ut = true, ds = false, pm = false } = {}) {
   const tab = (k, href, label) => `<a class="seg${active === k ? ' on' : ''}" href="${href}" role="tab" aria-selected="${active === k}" id="rpt-tab-${k}">${bi(label)}</a>`;
-  if (!ut && !ds) return '';
-  return `<div class="segs mr-seg" role="tablist">${tab('mac', '#/reports', 'mr.nav_machines')}${ut ? tab('ut', '#/reports/utilities', 'mr.nav') : ''}${ds ? tab('ds', '#/reports/dossier', 'ds.nav') : ''}</div>`;
+  if (!ut && !ds && !pm) return '';
+  return `<div class="segs mr-seg no-print" role="tablist">${tab('mac', '#/reports', 'mr.nav_machines')}${pm ? tab('pm', '#/reports/pm', 'pmr.nav') : ''}${ut ? tab('ut', '#/reports/utilities', 'mr.nav') : ''}${ds ? tab('ds', '#/reports/dossier', 'ds.nav') : ''}</div>`;
 }
 
-/** Thẻ theo dữ liệu trên máy: Điện nước khi có đồng hồ khu vực mình, Hồ sơ tháng khi được in cả tập */
+/** Thẻ theo dữ liệu trên máy: Điện nước khi có đồng hồ khu vực mình, Hồ sơ tháng khi được in cả tập,
+ * Kế hoạch – Thực hiện (d1.25) khi có mẫu đang dùng có lịch bảo dưỡng */
 export async function reportTabsFor(active) {
-  return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start') });
+  const pm = (await recs('TEMPLATE')).some((t) => t.active && Object.keys(pmPlan(t)).length);
+  return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start'), pm });
 }
 
 export async function renderReports(view, { shell, query }) {
@@ -65,7 +68,7 @@ export async function renderReports(view, { shell, query }) {
     return;
   }
   const um = await users();
-  d.runs.forEach((r) => { r.__by = userName(um, r.checked_by); });
+  markBy(d, um);
   const model = monthModel(d, f.ym, { templateId: f.t });
   const logo = await reportLogo().catch(() => null);
   const checkers = [...new Set(d.runs.map((r) => r.__by).filter(Boolean))];
@@ -174,6 +177,17 @@ async function buildExcel(d, model, logo, um) {
       })]);
     });
     aoa.push([biText('rpt.row_checker'), '', ...g.cols.map((c) => (c.run ? c.run.__by || '' : ''))]);
+    // Phần B bảo dưỡng định kỳ (d1.25): "·" = ngày có kế hoạch chưa ghi
+    if ((g.pmRows || []).length) {
+      aoa.push([biText('pm.sec_b')]);
+      g.pmRows.forEach((row, n) => {
+        aoa.push([`B${n + 1}. ${nameText(row)}`, (row.cycle ? biText('cycle.' + row.cycle).split(' · ')[0] + ' · ' : '') + (row.std_vi || ''), ...g.cols.map((c, k) => {
+          const r = resBy[k].get(row.item_key);
+          return r && r.result && r.result !== 'EMPTY' ? cellText(r) : row.plan.has(c.date) ? '·' : '';
+        })]);
+      });
+      aoa.push([biText('rpt.row_maint'), '', ...g.cols.map((c, k) => [...new Set(g.pmRows.map((row) => resBy[k].get(row.item_key)).filter((r) => r && r.result && r.result !== 'EMPTY').map((r) => r.__by || ''))].join(', '))]);
+    }
     aoa.push([]);
     aoa.push([biText('rpt.legend')]);
     const ws = X.utils.aoa_to_sheet(aoa);

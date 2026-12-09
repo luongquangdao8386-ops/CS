@@ -2,7 +2,7 @@
 // danh sách máy phải kiểm kỳ này, việc chờ Trưởng bộ phận (bất thường, bỏ sót, xác nhận ngày)
 import { session, todayVN } from './core.js';
 import { getRecords, getMeta, queueItems, KEY } from './sync.js';
-import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind } from './judge.js';
+import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmPlan, pmDueAt } from './judge.js';
 
 export { KEY };
 
@@ -158,6 +158,47 @@ export async function queuedRunOps(assignmentId, perKey) {
   });
 }
 
+/* ---------------- Bảo dưỡng định kỳ trong biểu (d1.25) ---------------- */
+
+/**
+ * Lần làm việc bảo dưỡng trên máy: "assignment|item_key" → [{d: work_date, run: run_id}] (lượt máy chủ + bản chờ gửi của tôi).
+ * Lượt kiểm giữ trên máy runs_sync_days (40) ngày ≥ PM_CARRY_DAYS (30) nên đủ để biết việc quá hạn đã làm chưa.
+ */
+export async function pmDoneIndex() {
+  const idx = new Map();
+  const add = (aid, key, d, run) => { const k = aid + '|' + key; if (!idx.has(k)) idx.set(k, []); idx.get(k).push({ d: String(d), run }); };
+  for (const r of await recs('RUN')) {
+    if (r.archived_at) continue;
+    for (const x of r.results_json || []) if (x.pm && x.result && x.result !== 'EMPTY') add(r.assignment_id, x.item_key, r.work_date, r.run_id);
+  }
+  for (const q of (await queuedRuns()).values()) {
+    if (queuedStuck(q) || q.state === 'COMMITTED') continue;
+    const p = q.payload || {};
+    for (const x of p.results || []) add(p.assignment_id, x.item_key, p.work_date, p.run_id);
+  }
+  return idx;
+}
+
+/**
+ * Việc bảo dưỡng đến hạn của một gán mẫu tại ngày `day`: [{item, plan, late, overdue, done}] — done = đã làm trong chính lượt runId.
+ * Đã làm ở lượt khác (cùng đợt) thì không hiện. items: hạng mục phiên bản hiện tại (có cycle).
+ */
+export function pmDueFor(tpl, asg, day, idx, items, runId = '') {
+  const plan = pmPlan(tpl);
+  const out = [];
+  for (const it of items) {
+    if (!isPmItem(it) || !plan[it.item_key]) continue;
+    const dates = plan[it.item_key].filter((d) => !asg.start_date || d >= asg.start_date);
+    const list = idx.get(asg.assignment_id + '|' + it.item_key) || [];
+    const other = list.filter((x) => x.run !== runId).map((x) => x.d);
+    const s = pmDueAt(dates, other, day);
+    if (!s || s.done) continue; // không có việc, hoặc đã làm ở lượt khác
+    const mine = list.some((x) => x.run === runId && x.d === day);
+    out.push({ item: it, plan: s.plan, late: s.late, overdue: s.overdue, done: mine });
+  }
+  return out;
+}
+
 /** Lượt kiểm theo "assignment|period" (bản máy chủ) */
 async function runIndex() {
   const m = new Map();
@@ -197,9 +238,11 @@ export async function dueList({ all = false } = {}) {
   const [tpls, macs, areas, runIdx, queued] = [await mapOf('TEMPLATE'), await mapOf('MACHINE'), await mapOf('AREA'), await runIndex(), await queuedRuns()];
   const itemsN = new Map();
   const optKeys = new Map(); // mẫu → item_key các hạng mục không bắt buộc (bỏ được theo máy)
+  const pmItems = new Map(); // mẫu → hạng mục bảo dưỡng định kỳ (d1.25: không tính vào số hạng mục kiểm)
   for (const ti of await recs('TEMPLATE_ITEM')) {
     const t = tpls.get(ti.template_id);
     if (!t || Number(ti.revision) !== Number(t.revision)) continue;
+    if (isPmItem(ti)) { if (!pmItems.has(ti.template_id)) pmItems.set(ti.template_id, []); pmItems.get(ti.template_id).push(ti); continue; }
     itemsN.set(ti.template_id, (itemsN.get(ti.template_id) || 0) + 1);
     if (ti.required === false) { if (!optKeys.has(ti.template_id)) optKeys.set(ti.template_id, new Set()); optKeys.get(ti.template_id).add(ti.item_key); }
   }
@@ -213,6 +256,7 @@ export async function dueList({ all = false } = {}) {
     const cur = lastBy.get(r.assignment_id);
     if (!cur || String(r.checked_at) > String(cur.checked_at)) lastBy.set(r.assignment_id, r);
   }
+  const pmIdx = pmItems.size ? await pmDoneIndex() : null;
   const out = [];
   for (const a of await recs('ASSIGNMENT')) {
     if (!a.active) continue;
@@ -225,8 +269,15 @@ export async function dueList({ all = false } = {}) {
     const q = period ? queued.get(k) || null : null;
     const last = lastBy.get(a.assignment_id) || null;
     const off = period ? offDay(tpl, period.work_date) : '';
+    // Bảo dưỡng hôm nay (d1.25): việc đến hạn / quá hạn chưa làm, đã làm trong phiếu kỳ này
+    let pm = null;
+    if (period && pmItems.has(a.template_id) && (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT')) {
+      const rid = q && !queuedStuck(q) ? q.payload.run_id : run ? run.run_id : '';
+      const due = pmDueFor(tpl, a, period.work_date, pmIdx, pmItems.get(a.template_id), rid);
+      if (due.length) pm = { n: due.length, done: due.filter((x) => x.done).length, overdue: due.filter((x) => x.overdue && !x.done).length };
+    }
     out.push({
-      asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q, off,
+      asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q, off, pm,
       state: runState(run, q, off), last: last && (!run || last.run_id !== run.run_id) ? last : null
     });
   }

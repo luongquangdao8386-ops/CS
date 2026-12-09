@@ -10,7 +10,7 @@ import { recs, mapOf, inMyAreas, myAreas, today, can, users, userName, areaChain
 import { busy, writeWithPin, writeFail } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
-import { offerFile, reportTabs } from './reports.js';
+import { offerFile, reportTabsFor } from './reports.js';
 
 const F = { ym: '', a: '', t: '', ut: false, drive: true, year: '' };
 const online = () => navigator.onLine && !app.offline;
@@ -65,7 +65,7 @@ export async function renderDossier(view, { shell, isCurrent, query = {} }) {
   if (!F.ym) F.ym = addMonths(ymOf(today()), -1); // mặc định tháng vừa xong (in đầu tháng sau)
   const again = () => renderDossier(view, { shell, isCurrent });
   const hasMeters = (await recs('METER')).some((m) => inMyAreas(m.area_id));
-  const tabs = reportTabs('ds', { ut: hasMeters, ds: true });
+  const tabs = await reportTabsFor('ds');
   const areas = await mapOf('AREA');
   const myMacs = (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id));
   const usedAreas = [...new Set(myMacs.map((m) => m.area_id).filter(Boolean))].map((id) => areas.get(id)).filter(Boolean)

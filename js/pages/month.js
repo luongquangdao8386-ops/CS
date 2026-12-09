@@ -4,12 +4,20 @@ import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } f
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
 import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock } from '../data.js';
-import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts } from '../judge.js';
+import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan } from '../judge.js';
 import { stateBadge } from './today.js';
 
 const state = { m: '', ym: '', t: '', shift: '', item: '', day: '' };
 
 export function ymOf(iso) { return iso.slice(0, 7); }
+
+/** Tên người kiểm của lượt (__by) và người ghi từng kết quả (d1.25: người bảo dưỡng ghi thêm vào phiếu người kiểm) */
+export function markBy(d, um) {
+  d.runs.forEach((r) => {
+    r.__by = userName(um, r.checked_by);
+    (r.results_json || []).forEach((x) => { x.__by = x.by ? userName(um, x.by) : r.__by; });
+  });
+}
 export function addMonths(ym, n) {
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) - 1 + n;
   const d = new Date(Date.UTC(y, m, 1));
@@ -64,7 +72,8 @@ function cellState(run, missedRec, span, asg, per, tpl, mac, off) {
 }
 
 /**
- * Mô hình bảng: mỗi (gán mẫu, ca) một bảng: {asg, tpl, shift, rows:[{item_key, name_vi, name_zh, unit, std_vi, input_type, std}], cols:[{key,label,date,last,run,missed,state}]}
+ * Mô hình bảng: mỗi (gán mẫu, ca) một bảng: {asg, tpl, shift, rows:[{item_key, name_vi, name_zh, unit, std_vi, input_type, std}], cols:[{key,label,date,last,run,missed,state}],
+ * pmRows:[{…, cycle, plan: Set ngày KH}]} — pmRows (d1.25): phần B bảo dưỡng định kỳ (như PDF monthGrid_), không nằm trong rows
  */
 export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
   const sh = shifts();
@@ -90,22 +99,27 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
         return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off) };
       });
       // Dòng: hạng mục phiên bản hiện tại, thêm hạng mục chỉ có trong lượt cũ
-      const rows = [];
-      const seen = new Set();
+      const rows = [], pmRows = [];
+      const plan = pmPlan(tpl);
       const cur = (d.items.get(tpl.template_id) || []).filter((x) => Number(x.revision) === Number(tpl.revision)).sort((a, b) => a.step_no - b.step_no);
       // Hạng mục máy này không có (bỏ ở Tiêu chuẩn riêng) và không có giá trị trong tháng: không có dòng
       const offKeys = new Set();
+      const seen = new Set();
+      const pmRow = (o, cycle) => ({ ...o, pm: true, cycle, plan: new Set((plan[o.item_key] || []).filter((x) => x.slice(0, 7) === ym && (!asg || !asg.start_date || x >= asg.start_date))) });
       cur.forEach((ti) => {
         const e = effItem(ti, asg ? asg.overrides_json : null); // tiêu chuẩn của máy này (mẫu + tiêu chuẩn riêng)
         if (offSkip(e, tRuns)) { offKeys.add(ti.item_key); return; }
-        seen.add(ti.item_key); rows.push({ item_key: ti.item_key, name_vi: ti.name_vi, name_zh: ti.name_zh, unit: e.unit, input_type: ti.input_type, std_vi: stdText(e, 'vi'), std: e });
+        seen.add(ti.item_key);
+        const o = { item_key: ti.item_key, name_vi: ti.name_vi, name_zh: ti.name_zh, unit: e.unit, input_type: ti.input_type, std_vi: stdText(e, 'vi'), std: e };
+        if (isPmItem(ti)) pmRows.push(pmRow(o, ti.cycle)); else rows.push(o);
       });
       tRuns.forEach((r) => (r.results_json || []).forEach((x) => {
         if (seen.has(x.item_key) || offKeys.has(x.item_key)) return;
         seen.add(x.item_key);
-        rows.push({ item_key: x.item_key, name_vi: x.name_vi, name_zh: x.name_zh, unit: x.unit, input_type: x.input_type, std_vi: x.std_vi, std: { ...(x.std || {}), input_type: x.input_type } });
+        const o = { item_key: x.item_key, name_vi: x.name_vi, name_zh: x.name_zh, unit: x.unit, input_type: x.input_type, std_vi: x.std_vi, std: { ...(x.std || {}), input_type: x.input_type } };
+        if (x.pm) pmRows.push(pmRow(o, x.cycle || '')); else rows.push(o);
       }));
-      out.push({ asg, tpl, shift: s, rows, cols });
+      out.push({ asg, tpl, shift: s, rows, pmRows, cols });
     }
   }
   return out;
@@ -138,10 +152,26 @@ export function gridHtml(g, { clickable = true } = {}) {
       const cls = r.result === 'FAIL' ? 'res-fail' : r.result === 'WARN' ? 'res-warn' : r.result === 'OK' ? 'res-ok' : '';
       return `<td class="gc ${cls}" title="${esc((r.value_text || '') + (r.note ? ' — ' + r.note : ''))}">${esc(cellText(r))}</td>`;
     }).join('')}</tr>`;
+  // Phần B bảo dưỡng định kỳ (d1.25): ô trắng ngày có kế hoạch, xám ngày khác, ký hiệu khi đã làm; hàng Người bảo dưỡng
+  const pmRows = g.pmRows || [];
+  const pmHtml = !pmRows.length ? '' : `<tr class="grid-sec"><td colspan="${g.cols.length + 2}">${bi('pm.sec_b')}</td></tr>
+    ${pmRows.map((row, n) => `<tr class="pm-row"><th class="gc-item"><span class="vi">B${n + 1}. ${esc(row.name_vi || row.name_zh)}</span>${row.name_zh && row.name_vi ? `<span class="zh">${esc(row.name_zh)}</span>` : ''}</th>
+      <td class="gc-std">${row.cycle ? bi('cycle.' + row.cycle) + (row.std_vi ? ' · ' : '') : ''}${esc(row.std_vi || '')}</td>
+      ${g.cols.map((c, k) => {
+        const r = resBy[k].get(row.item_key);
+        if (r && r.result && r.result !== 'EMPTY') {
+          const cls = r.result === 'FAIL' ? 'res-fail' : r.result === 'WARN' ? 'res-warn' : 'res-ok';
+          return `<td class="gc ${cls}" title="${esc((r.value_text || '') + (r.__by ? ' — ' + r.__by : '') + (r.note ? ' — ' + r.note : ''))}">${esc(cellText(r))}</td>`;
+        }
+        const on = row.plan.has(c.date);
+        return `<td class="gc${on ? ' pm-plan' : ' gc-pm-off'}"${on ? ` title="${esc(biText('pm.plan_on', { D: fmtDate(c.date) }))}"` : ''}></td>`;
+      }).join('')}</tr>`).join('')}
+    <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_maint')}</th>${g.cols.map((c, k) => `<td class="gc">${esc([...new Set(pmRows.map((row) => resBy[k].get(row.item_key)).filter((r) => r && r.result && r.result !== 'EMPTY').map((r) => initials(r.__by || '')))].join(' '))}</td>`).join('')}</tr>`;
   return `<div class="table-wrap grid-wrap"><table class="tbl mgrid">
     <thead><tr><th class="gc-item">${bi('rpt.col_item')}</th><th class="gc-std">${bi('rpt.col_std')}</th>${tdHead}</tr></thead>
     <tbody>${g.rows.map(rowHtml).join('')}
       <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_checker')}</th>${g.cols.map((c) => `<td class="gc${!c.run && c.off ? ' off' : ''}">${c.run ? esc(initials(c.run.__by || '')) : ''}</td>`).join('')}</tr>
+      ${pmHtml}
     </tbody></table></div>`;
 }
 function initials(name) {
@@ -259,7 +289,7 @@ export async function renderMonth(view, { shell, query }) {
     wireHead();
     return;
   }
-  d.runs.forEach((r) => { r.__by = userName(um, r.checked_by); });
+  markBy(d, um);
   const model = monthModel(d, ym);
   const t = today();
   const srcNote = d.source === 'server' ? `<p class="muted small">${bi('month.from_server')}</p>` : '';
@@ -342,11 +372,16 @@ export async function renderMonth(view, { shell, query }) {
     const r = c.run;
     const st = c.state === 'MISSED' ? '<span class="badge t-grey">' + bi('state.MISSED') + '</span>' : c.state === 'REASON' ? '<span class="badge t-grey">' + bi('state.REASON') + '</span>' : stateBadge(r.status === 'PARTIAL' ? { key: 'PARTIAL', filled: r.filled_count, total: r.total_count } : r.fail_count ? { key: 'FAIL', n: r.fail_count } : r.warn_count ? { key: 'WARN', n: r.warn_count } : { key: 'DONE' });
     const fails = r ? (r.results_json || []).filter((x) => x.result === 'FAIL' || x.result === 'WARN') : [];
+    // Bảo dưỡng trong ngày: việc đã làm (ký hiệu, người làm) và việc có kế hoạch chưa làm
+    const pmDone = r ? (r.results_json || []).filter((x) => x.pm && x.result && x.result !== 'EMPTY') : [];
+    const pmPlanned = (g.pmRows || []).filter((row) => row.plan.has(c.date) && !pmDone.some((x) => x.item_key === row.item_key));
+    const pmLine = pmDone.length || pmPlanned.length ? `<div class="small">${bi('pm.short')}: ${pmDone.map((x) => `${esc(x.sym || cellText(x))} ${esc(x.name_vi || x.name_zh)} (${esc(x.__by || '')})`).join(', ')}${pmPlanned.length ? `${pmDone.length ? ' · ' : ''}<span class="t-amber-text">${bi('pm.planned_left', { L: pmPlanned.map((row) => row.name_vi || row.name_zh).join(', ') })}</span>` : ''}</div>` : '';
     const href = g.asg ? `#/check/${encodeURIComponent(g.asg.assignment_id)}?d=${c.date}${c.shift ? '&s=' + c.shift : ''}` : '';
     return `<div class="day-run">
       <div class="row between"><strong>${esc(nameText(g.tpl))}${c.shift ? ' · ' + bi('shift.name' + c.shift) : ''}</strong>${st}</div>
       ${r ? `<div class="muted small">${esc(r.__by || '')} · ${esc(fmtDateTime(r.checked_at))} · ${bi('chk.filled_n', { N: r.filled_count, M: r.total_count })}</div>` : ''}
       ${c.missed ? `<div class="muted small">${bi('pend.reason')}: ${esc([c.missed.reason_vi, c.missed.reason_zh].filter(Boolean).join(' · '))}</div>` : ''}
+      ${pmLine}
       ${fails.map((x) => `<div class="small ${x.result === 'FAIL' ? 't-red-text' : 't-amber-text'}">${esc(x.name_vi || x.name_zh)}: ${esc(x.value_text)} (${esc(x.std_vi || '')})${x.note ? ' — ' + esc(x.note) : ''}</div>`).join('')}
       ${href && (r || (c.state === 'MISSED' && !ml)) ? `<a class="btn tiny" href="${href}">${bi(r ? 'month.open_run' : 'month.backfill')}</a>` : ''}
     </div>`;

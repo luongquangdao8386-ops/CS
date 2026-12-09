@@ -13,7 +13,7 @@ import { reportLogo, logoBytes, logoSize } from '../report-logo.js';
 import { columnChartHtml, barListHtml, wireCharts, chartModelOf, chartPng } from '../chart.js';
 import { meterData, UNIT, UTILITY_TYPES } from '../meters.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
-import { offerFile, reportTabs } from './reports.js';
+import { offerFile, reportTabsFor } from './reports.js';
 
 const TONE = { ELECTRICITY: 'elec', WATER: 'water' };
 const F = { ym: '', t: '', a: '', m: '' };
@@ -221,7 +221,7 @@ const payloadOf = () => ({ ym: F.ym, ...(F.t ? { utility_type: F.t } : {}), ...(
 
 export async function renderMeterReport(view, { shell, query, isCurrent }) {
   shell.setScreen({ title: 'mr.screen', wide: true });
-  const tabs = reportTabs('ut', { ut: true, ds: await can('dossier.start') });
+  const tabs = await reportTabsFor('ut');
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) F.ym = query.ym;
   if (query.t !== undefined) F.t = UTILITY_TYPES.includes(query.t) ? query.t : '';
   if (query.a !== undefined) F.a = query.a;

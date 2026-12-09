@@ -148,7 +148,7 @@ test('iPhone: Nhật ký kết nối không tràn ngang; Sao chép không đư�
     await page.click('#ac-net-copy');
     await page.waitForSelector('.modal .net-log-text', { timeout: 5000 });
     const txt = await page.inputValue('.modal .net-log-text');
-    assert.match(txt, /^Checksheet 1\.0\.0-d1\.24/);
+    assert.match(txt, /^Checksheet 1\.0\.0-d1\.\d+/);
     assert.match(txt, /sync\.bootstrap|auth\.login/);
     assert.ok(await noOverflow(page));
     await page.screenshot({ path: path.join(SHOTS, 'sync-netlog-iphone.png') });

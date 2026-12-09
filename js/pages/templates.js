@@ -3,12 +3,12 @@
 import { bi, biText, esc, uuid, nameText, biName, api, resMsg, badge, fmtDate, fmtDateTime, fmtNumber } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, mapOf, roleLevel, shifts, templateItems, inMyAreas } from '../data.js';
+import { recs, byId, mapOf, roleLevel, shifts, templateItems, inMyAreas, today } from '../data.js';
 import { bilingualInputs, wireForm, showErrors, writeOnline, writeWithPin, writeFail, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { navigate } from '../router.js';
 import { itemEditorHtml, readItem, wireItems, GROUPS } from '../std-edit.js';
-import { stdText, tplShifts } from '../judge.js';
+import { stdText, tplShifts, isPmItem, pmPlan } from '../judge.js';
 
 const FREQS = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
 let showArchived = false;
@@ -91,9 +91,11 @@ async function isoDialog(btn, set) {
   const list = r.data.templates || [];
   const left = list.filter((t) => !t.exists);
   const upd = list.filter((t) => t.exists && t.updatable > 0);
+  // Bảo dưỡng định kỳ (d1.25): mẫu KB đã tạo ở bản cũ còn thiếu phần bảo dưỡng / lịch KH → nút Thêm phần bảo dưỡng
+  const pmAdd = list.filter((t) => t.exists && t.pm_add > 0 && t.active !== false);
   const row = (t) => `<label class="check lib-pick iso-pick"><input type="checkbox" value="${esc(t.key)}"${t.exists ? ' disabled' : ' checked'}>
     <span><span class="code">${esc(t.form_code || t.key)}</span> ${esc(nameText(t))}
-    <span class="muted small"> · ${bi('freq_each.' + t.frequency)} · ${bi('home.items_n', { N: t.items })}${t.off_days ? ' · ' + bi('tpl.off_days_short') : ''}${t.exists ? ` · <span class="badge t-grey">${bi('tpl.iso_exists', { C: t.template_code })}</span>` : ''}${t.exists && t.updatable > 0 ? ` <span class="tag warn">${bi('tpl.preset_updatable', { N: t.updatable })}</span>` : ''}</span></span></label>`;
+    <span class="muted small"> · ${bi('freq_each.' + t.frequency)} · ${bi('home.items_n', { N: t.items })}${t.off_days ? ' · ' + bi('tpl.off_days_short') : ''}${t.pm ? ' · ' + bi('tpl.pm_n', { N: t.pm }) : ''}${t.exists && t.pm_add > 0 ? ` <span class="tag warn">${bi('tpl.pm_missing', { N: t.pm_add })}</span>` : ''}${t.exists ? ` · <span class="badge t-grey">${bi('tpl.iso_exists', { C: t.template_code })}</span>` : ''}${t.exists && t.updatable > 0 ? ` <span class="tag warn">${bi('tpl.preset_updatable', { N: t.updatable })}</span>` : ''}</span></span></label>`;
   const pick = await dialog({
     title: bi(tx.title),
     wide: true,
@@ -101,9 +103,11 @@ async function isoDialog(btn, set) {
       ${r.data.migrated === false ? `<p class="banner warn" id="iso-migrate">${bi(tx.migrate || 'tpl.iso_migrate')}</p>` : ''}
       ${left.length ? `<label class="check"><input type="checkbox" id="iso-all" checked><span>${bi('tpl.iso_all', { N: left.length })}</span></label>` : `<p class="muted">${bi(tx.none)}</p>`}
       ${upd.length ? `<p class="banner warn" id="iso-upd-hint">${bi('tpl.preset_update_hint', { N: upd.length })}</p>` : ''}
+      ${pmAdd.length ? `<p class="banner info" id="iso-pm-hint">${bi('tpl.pm_apply_hint', { N: pmAdd.length })}</p>` : ''}
       <div class="lib-list" id="iso-list">${list.map(row).join('')}</div>`,
     actions: [{ label: bi('btn.cancel'), value: null }]
       .concat(upd.length ? [{ label: bi('tpl.preset_update', { N: upd.length }), kind: left.length ? '' : 'primary', value: { op: 'update', keys: upd.map((t) => t.key) } }] : [])
+      .concat(pmAdd.length ? [{ label: bi('tpl.pm_apply', { N: pmAdd.length }), kind: left.length || upd.length ? '' : 'primary', value: { op: 'pm', keys: pmAdd.map((t) => t.key) } }] : [])
       .concat(left.length && r.data.migrated !== false
         ? [{ label: bi('tpl.iso_create'), kind: 'primary', read: (w) => ({ op: 'seed', keys: $$('#iso-list input:checked', w).map((i) => i.value) }) }] : []),
     onOpen: (w) => {
@@ -113,8 +117,9 @@ async function isoDialog(btn, set) {
   });
   if (!pick || !pick.keys || !pick.keys.length) return false;
   busy(btn, true);
-  const res = await writeWithPin(pick.op === 'update' ? 'template.isoUpdate' : 'template.isoSeed', { keys: pick.keys });
+  const res = await writeWithPin(pick.op === 'pm' ? 'template.pmApply' : pick.op === 'update' ? 'template.isoUpdate' : 'template.isoSeed', { keys: pick.keys });
   busy(btn, false);
+  if (res.ok && pick.op === 'pm') { toast(bi('tpl.pm_applied', { N: (res.data.updated || []).length }), 'ok'); await afterCommit(); return true; }
   if (res.ok && pick.op === 'update') { toast(bi('tpl.preset_updated', { N: (res.data.updated || []).length }), 'ok'); await afterCommit(); return true; }
   if (res.ok) { toast(bi('tpl.iso_created', { N: (res.data.created || []).length }), 'ok'); await afterCommit(); return true; }
   writeFail(res);
@@ -158,6 +163,15 @@ export async function renderTemplateForm(view, { shell, params }) {
   const asg = isNew ? [] : (await recs('ASSIGNMENT')).filter((a) => a.template_id === id && a.active);
   const macs = await mapOf('MACHINE');
   const online = navigator.onLine && !app.offline;
+  // Lịch bảo dưỡng theo Kế hoạch năm (d1.25): mỗi việc bảo dưỡng (hạng mục có chu kỳ) một dòng; sửa lịch không lên phiên bản mẫu
+  const pmItems = items.filter(isPmItem);
+  const plan = tpl ? pmPlan(tpl) : {};
+  const planSec = !pmItems.length ? '' : `<section class="card" id="tp-plan"><h2>${bi('tpl.plan_title')}</h2><p class="muted small">${bi('tpl.plan_hint')}</p>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>${bi('rpt.col_item')}</th><th>${bi('ie.cycle')}</th><th>${bi('tpl.plan_dates')}</th><th></th></tr></thead><tbody>
+    ${pmItems.map((it) => { const d = plan[it.item_key] || []; return `<tr><td>${esc(it.name_vi || it.name_zh)}</td><td>${bi('cycle.' + it.cycle)}</td>
+      <td>${d.length ? `${bi('tpl.plan_n', { N: d.length })} <span class="muted small">(${esc(d.slice(0, 4).map((x) => x.slice(8, 10) + '/' + x.slice(5, 7)).join(', '))}${d.length > 4 ? '…' : ''})</span>` : `<span class="tag warn">${bi('tpl.plan_none')}</span>`}</td>
+      <td><button type="button" class="btn tiny" data-plan="${esc(it.item_key)}"${online && it.item_key ? '' : ' disabled'}>${ICON.calendar}<span>${bi('tpl.plan_edit')}</span></button></td></tr>`; }).join('')}
+    </tbody></table></div></section>`;
 
   view.innerHTML = `<div class="tpl-form">
     <section class="card">
@@ -180,6 +194,7 @@ export async function renderTemplateForm(view, { shell, params }) {
     <div id="tp-items"></div>
     <div class="row"><button type="button" class="btn small" id="tp-lib">${ICON.library}<span>${bi('tpl.add_from_lib')}</span></button>
       <button type="button" class="btn small" id="tp-blank">${ICON.plus}<span>${bi('tpl.add_blank')}</span></button></div>
+    ${planSec}
     <p class="form-err err"></p>
     <div class="row form-actions"><button type="button" class="btn primary" id="tp-save"${online ? '' : ' disabled'}>${bi('btn.save')}</button>
       <a class="btn" href="#/templates">${bi('btn.cancel')}</a></div>
@@ -198,7 +213,7 @@ export async function renderTemplateForm(view, { shell, params }) {
   // Đọc lại các ô đang sửa trước mỗi lần vẽ lại danh sách (thêm/xóa/đổi thứ tự): sửa tại chỗ để giữ đúng đối tượng trong `open`
   const sync = () => { $$('.ie', box).forEach((b, i) => { Object.assign(items[i], readItem(b, [])); if (b.classList.contains('closed')) open.delete(items[i]); else open.add(items[i]); }); };
   const draw = () => {
-    box.innerHTML = items.map((it, i) => itemEditorHtml(it, i, { move: true, del: true, count: items.length, closed: !open.has(it) })).join('') || `<div class="card empty-state"><p class="muted">${bi('tpl.no_items')}</p></div>`;
+    box.innerHTML = items.map((it, i) => itemEditorHtml(it, i, { move: true, del: true, count: items.length, closed: !open.has(it), cycle: true })).join('') || `<div class="card empty-state"><p class="muted">${bi('tpl.no_items')}</p></div>`;
     $('#tp-count', view).textContent = items.length ? `(${items.length})` : '';
     wireItems(box);
   };
@@ -254,6 +269,10 @@ export async function renderTemplateForm(view, { shell, params }) {
   });
   const as = $('#tp-assign', view);
   if (as) as.addEventListener('click', async () => { if (await assignDialog(tpl, asg)) renderTemplateForm(view, { shell, params }); });
+  $$('[data-plan]', view).forEach((b) => b.addEventListener('click', async () => {
+    const it = pmItems.find((x) => x.item_key === b.dataset.plan);
+    if (it && await planDialog(tpl, it, plan)) renderTemplateForm(view, { shell, params });
+  }));
   const ar = $('#tp-archive', view);
   if (ar) ar.addEventListener('click', async () => {
     const ok = await dialog({ title: bi(tpl.active ? 'tpl.archive' : 'tpl.unarchive'), body: `<p>${bi(tpl.active ? 'tpl.archive_q' : 'tpl.unarchive_q')}</p>`,
@@ -266,6 +285,54 @@ export async function renderTemplateForm(view, { shell, params }) {
   const pg = $('#tp-purge', view);
   if (pg) pg.addEventListener('click', async () => { if (await purgeFlow([tpl.template_id], pg)) navigate('/templates', { replace: true }); });
 }
+
+/* ---------------- Lịch bảo dưỡng (d1.25) ---------------- */
+
+/** Sửa lịch một việc bảo dưỡng: lịch 12 tháng của một năm, chạm ngày để bật/tắt; lưu bằng template.edit plan_json (không lên phiên bản) */
+async function planDialog(tpl, it, plan) {
+  const cur = new Set(plan[it.item_key] || []);
+  const years = [...new Set([...cur].map((d) => d.slice(0, 4)))].sort();
+  let year = years.length ? years[years.length - 1] : today().slice(0, 4);
+  const nYear = () => [...cur].filter((d) => d.startsWith(year)).length;
+  const cal = () => Array.from({ length: 12 }, (_, m) => {
+    const ym = `${year}-${String(m + 1).padStart(2, '0')}`;
+    const n = new Date(Date.UTC(Number(year), m + 1, 0)).getUTCDate();
+    const lead = (new Date(Date.UTC(Number(year), m, 1)).getUTCDay() + 6) % 7;
+    const cells = Array.from({ length: lead }, () => '<span class="pc-d blank"></span>').join('')
+      + Array.from({ length: n }, (_, k) => { const d = `${ym}-${String(k + 1).padStart(2, '0')}`; return `<button type="button" class="pc-d${cur.has(d) ? ' on' : ''}" data-d="${d}">${k + 1}</button>`; }).join('');
+    return `<div class="pc-m"><h4>${bi('period.month', { M: String(m + 1).padStart(2, '0') + '/' + year })}</h4><div class="pc-g">${cells}</div></div>`;
+  }).join('');
+  const out = await dialog({
+    title: bi('tpl.plan_edit'),
+    wide: true,
+    body: `<p><strong>${esc(it.name_vi || it.name_zh)}</strong> · ${bi('cycle.' + it.cycle)}</p><p class="muted small">${bi('tpl.plan_edit_hint')}</p>
+      <div class="row"><button type="button" class="btn tiny" id="pl-prev">‹</button><strong id="pl-year"></strong><button type="button" class="btn tiny" id="pl-next">›</button>
+      <span class="muted small" id="pl-n"></span></div><div class="plan-cal" id="pl-cal"></div>`,
+    actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('btn.save'), kind: 'primary', read: () => [...cur].sort() }],
+    onOpen: (w) => {
+      const draw = () => { $('#pl-cal', w).innerHTML = cal(); $('#pl-year', w).textContent = year; $('#pl-n', w).innerHTML = bi('tpl.plan_n', { N: nYear() }); };
+      draw();
+      $('#pl-prev', w).addEventListener('click', () => { year = String(Number(year) - 1); draw(); });
+      $('#pl-next', w).addEventListener('click', () => { year = String(Number(year) + 1); draw(); });
+      $('#pl-cal', w).addEventListener('click', (e) => {
+        const b = e.target.closest('[data-d]');
+        if (!b) return;
+        const d = b.dataset.d;
+        if (cur.has(d)) cur.delete(d); else cur.add(d);
+        b.classList.toggle('on', cur.has(d));
+        $('#pl-n', w).innerHTML = bi('tpl.plan_n', { N: nYear() });
+      });
+    }
+  });
+  if (!out) return false;
+  const next = { ...plan, [it.item_key]: out };
+  if (!out.length) delete next[it.item_key];
+  const res = await writeOnline('template.edit', { template_id: tpl.template_id, plan_json: { v: 1, items: next } }, { expected_version: tpl.record_version });
+  if (res.ok) { toast(bi('form.saved'), 'ok'); await afterCommit(); return true; }
+  writeFail(res);
+  return false;
+}
+
 
 /* ---------------- Xóa hẳn mẫu ---------------- */
 

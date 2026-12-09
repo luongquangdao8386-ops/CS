@@ -217,16 +217,20 @@ test('người bảo dưỡng ghi thêm vào phiếu người kiểm: giữ ngư
   const bad = add.map((x, i) => (i === 0 ? { ...x, choice: 'ADJ' } : x));
   assert.equal(errCode(bd.write('check.submit', { run_id: rid, assignment_id: aid, template_revision: 1, work_date: '2027-01-08', results: bad }, { expected_version: v2.record_version })), 'RESULT_NOT_YOURS');
   assert.equal(errCode(bd.write('check.submit', { run_id: rid, assignment_id: aid, template_revision: 1, work_date: '2027-01-08', results: add.slice(1) }, { expected_version: v2.record_version })), 'RESULT_NOT_YOURS');
-  // Người kiểm (chủ phiếu) sửa mục bảo dưỡng của người khác → cũng không được (cấp 2)
-  const bad2 = add.map((x) => (x.item_key === pm[0].item_key ? { ...x, choice: 'CLEAN' } : x));
-  assert.equal(errCode(kt.write('check.submit', { run_id: rid, assignment_id: aid, template_revision: 1, work_date: '2027-01-08', results: bad2 }, { expected_version: v2.record_version })), 'RESULT_NOT_YOURS');
   // Trưởng bộ phận (owner) sửa được; mục sửa ghi tên Trưởng BP
+  const bad2 = add.map((x) => (x.item_key === pm[0].item_key ? { ...x, choice: 'CLEAN' } : x));
   ok(owner.pin(OWNER_PIN));
-  ok(owner.write('check.submit', { run_id: rid, assignment_id: aid, template_revision: 1, work_date: '2027-01-08', results: bad2 }, { expected_version: v2.record_version }));
+  const v3 = ok(owner.write('check.submit', { run_id: rid, assignment_id: aid, template_revision: 1, work_date: '2027-01-08', results: bad2 }, { expected_version: v2.record_version })).data;
   const ownId = env.rows('Users').find((u) => u.employee_code === 'NV-001').user_id;
   const run2 = env.rows('Runs').find((r) => r.run_id === rid);
   assert.equal(run2.results_json.find((x) => x.item_key === pm[0].item_key).by, ownId);
   assert.equal(run2.results_json.find((x) => x.item_key === pm[1].item_key).by, bdId, 'mục không đổi giữ người ghi');
+  // Chủ phiếu (người kiểm) sửa được cả phiếu (như trước d1.25, kể cả sau khi Trưởng BP sửa); mục sửa thành của chủ phiếu
+  const bad3 = bad2.map((x) => (x.item_key === pm[0].item_key ? { ...x, choice: 'OK' } : x));
+  ok(kt.write('check.submit', { run_id: rid, assignment_id: aid, template_revision: 1, work_date: '2027-01-08', results: bad3 }, { expected_version: v3.record_version }));
+  const run3 = env.rows('Runs').find((r) => r.run_id === rid);
+  assert.equal(run3.results_json.find((x) => x.item_key === pm[0].item_key).by, undefined);
+  assert.equal(run3.results_json.find((x) => x.item_key === pm[1].item_key).by, bdId);
 });
 
 test('pm.report: kế hoạch – thực hiện cả năm (đúng ngày, muộn, bỏ, quá hạn, hôm nay, chưa tới), tên người làm; lọc khu vực; cấp 1 xem được', () => {

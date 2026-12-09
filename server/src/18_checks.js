@@ -199,10 +199,10 @@ function checkSubmit_(ctx) {
       // Tháng đã chốt (d1.22): lượt mới, sửa lượt, bản offline gửi muộn đều bị từ chối
       assertMonthOpen_(wd, mac.area_id, 'work_date');
       // Ai ghi từng mục (d1.25): người bảo dưỡng ghi thêm việc bảo dưỡng vào phiếu người kiểm đã lưu (và ngược lại). Người kiểm cấp 2
-      // (kể cả chủ phiếu) chỉ được điền mục còn trống / sửa mục mình đã ghi; Trưởng bộ phận sửa được mọi mục (ghi tên người sửa)
+      // không phải chủ phiếu chỉ được điền mục còn trống / sửa mục mình đã ghi; chủ phiếu và Trưởng bộ phận sửa được mọi mục (ghi tên người sửa)
       var others = !!now && now.checked_by !== ctx.user.user_id;
       var owner = now ? now.checked_by : ctx.user.user_id;
-      attributeResults_(ev.results, now ? now.results_json : null, owner, ctx.user.user_id, !!now && lvl < 3);
+      attributeResults_(ev.results, now ? now.results_json : null, owner, ctx.user.user_id, others && lvl < 3);
       var row = Object.assign({}, now || {}, {
         run_id: p.run_id, machine_id: asg.machine_id, template_id: tpl.template_id, template_revision: rev, assignment_id: asg.assignment_id,
         frequency: freq, period_key: periodKey, work_date: wd, shift: shift,

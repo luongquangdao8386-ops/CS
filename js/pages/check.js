@@ -4,8 +4,8 @@
 import { bi, biText, esc, session, uuid, isoNowVN, fmtDate, fmtDateTime, nameText, blobToB64 } from '../core.js';
 import { ICON, toast, dialog, $, $$ } from '../ui.js';
 import { enqueue, supersedeStuck } from '../sync.js';
-import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, monthLock, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay } from '../data.js';
-import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts } from '../judge.js';
+import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, monthLock, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay, pmDoneIndex, pmDueFor } from '../data.js';
+import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts, isPmItem } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
 import { app, syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
@@ -39,7 +39,7 @@ export function periodLabel(freq, workDate, shift) {
 function itemsFromRun(run, tplByKey) {
   return (run.results_json || []).map((r) => {
     const ti = tplByKey.get(r.item_key) || {};
-    return { ...(r.std || {}), item_key: r.item_key, step_no: r.step_no, group_key: r.group_key, name_vi: r.name_vi, name_zh: r.name_zh, input_type: r.input_type, unit: r.unit, how_vi: ti.how_vi || '', how_zh: ti.how_zh || '', photo_on_fail: !!ti.photo_on_fail, required: ti.required !== false };
+    return { ...(r.std || {}), item_key: r.item_key, step_no: r.step_no, group_key: r.group_key, name_vi: r.name_vi, name_zh: r.name_zh, input_type: r.input_type, unit: r.unit, how_vi: ti.how_vi || '', how_zh: ti.how_zh || '', photo_on_fail: !!ti.photo_on_fail, required: r.pm ? false : ti.required !== false, cycle: r.cycle || (r.pm ? ti.cycle || 'M' : '') };
   });
 }
 
@@ -108,8 +108,14 @@ export async function renderCheck(view, { shell, params, query }) {
   const raw = run && Number(run.template_revision) !== Number(tpl.revision) ? itemsFromRun(run, tplByKey) : tplItems;
   // Hạng mục máy này không có (bỏ ở Tiêu chuẩn riêng): không hiện, trừ khi lượt đã có giá trị cho nó
   const hasVal = new Set([...((run && run.results_json) || []).filter((r) => r.result && r.result !== 'EMPTY'), ...((queued && queued.payload.results) || [])].map((r) => r.item_key));
-  const items = raw.map((ti) => (run && Number(run.template_revision) !== Number(tpl.revision) ? { ...effItem(ti, null), how_vi: ti.how_vi, how_zh: ti.how_zh } : effItem(ti, asg.overrides_json)))
+  const all = raw.map((ti) => (run && Number(run.template_revision) !== Number(tpl.revision) ? { ...effItem(ti, null), how_vi: ti.how_vi, how_zh: ti.how_zh, cycle: ti.cycle } : effItem(ti, asg.overrides_json)))
     .filter((it) => !it.off || hasVal.has(it.item_key));
+  // Bảo dưỡng định kỳ trong biểu (d1.25): mục có chu kỳ chỉ hiện ngày có lịch KH (và các ngày sau khi quá hạn chưa làm), hoặc khi phiếu đã ghi
+  const curRunId = run ? run.run_id : queued ? queued.payload.run_id : '';
+  const pmDue = new Map(pmDueFor(tpl, asg, per.work_date, await pmDoneIndex(), all.filter(isPmItem), curRunId).map((x) => [x.item.item_key, x]));
+  const daily = all.filter((it) => !isPmItem(it));
+  const pmList = all.filter((it) => isPmItem(it) && (pmDue.has(it.item_key) || hasVal.has(it.item_key)));
+  const items = [...daily, ...pmList];
   if (!items.length) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('check.no_items')}</p></div>`; return; }
 
   // ---- Quyền sửa ----
@@ -117,7 +123,12 @@ export async function renderCheck(view, { shell, params, query }) {
   // Tháng đã chốt (d1.22): chỉ xem; mở khóa ở Báo cáo → Hồ sơ tháng (Trưởng bộ phận + PIN)
   const mLock = await monthLock(String(per.work_date).slice(0, 7), mac.area_id);
   const canCheck = await can('check.submit');
-  const others = run && run.checked_by !== me && lvl < 3;
+  // Người khác đã ghi (d1.25): người kiểm cấp 2 điền được mục còn trống của phiếu người khác (người bảo dưỡng ghi thêm phần bảo dưỡng),
+  // mục người khác đã ghi thì chỉ xem; chủ phiếu và Trưởng bộ phận sửa được mọi mục
+  const byOf = (r) => (r && r.by) || (run && run.checked_by) || '';
+  const takenBy = new Map(lvl < 3 && run && run.checked_by !== me ? (run.results_json || []).filter((r) => (r.result && r.result !== 'EMPTY') || (r.note || '').trim()).filter((r) => byOf(r) !== me).map((r) => [r.item_key, byOf(r)]) : []);
+  const notMine = !!run && run.checked_by !== me && lvl < 3;
+  const others = notMine && items.every((it) => takenBy.has(it.item_key));
   const tooOld = !run && per.work_date < addDaysIso(today(), -backdateDays());
   // Kỳ chưa bắt đầu (vd chọn ca 3 lúc đang ca 1): chưa cho kiểm trước
   const notYet = !run && !queued && periodSpan(tpl.frequency, { date: per.work_date, last: per.work_date }, per.shift, sh).start > nowMs() + EARLY_MIN * 60000;
@@ -126,8 +137,9 @@ export async function renderCheck(view, { shell, params, query }) {
   // Điền nhanh như ghi biểu: "Tất cả ✓" (hạng mục chọn có lựa chọn Đạt, Đạt/Không đạt) · "Máy dừng (B)" (hạng mục có lựa chọn B)
   const okChoice = (it) => (it.choices_json || []).find((c) => c.sym === '✓') || (it.choices_json || []).find((c) => c.result === 'OK' && c.code === 'OK') || null;
   const stopChoice = (it) => (it.choices_json || []).find((c) => c.code === 'STOP') || null;
-  const fillOk = items.filter((it) => it.input_type === 'PASS_FAIL' || (it.input_type === 'CHOICE' && okChoice(it)));
-  const fillStop = items.filter((it) => it.input_type === 'CHOICE' && stopChoice(it));
+  const free = (it) => !takenBy.has(it.item_key);
+  const fillOk = daily.filter((it) => free(it) && (it.input_type === 'PASS_FAIL' || (it.input_type === 'CHOICE' && okChoice(it))));
+  const fillStop = daily.filter((it) => free(it) && it.input_type === 'CHOICE' && stopChoice(it));
   const roWhy = !canCheck ? 'check.ro_level' : mLock ? 'check.ro_month' : locked ? 'check.ro_locked' : others ? 'check.ro_others' : tooOld ? 'check.ro_old' : notYet ? 'check.ro_future' : 'check.ro_inactive';
 
   // ---- Giá trị ban đầu: nháp đang gõ > bản trong hàng chờ > bản máy chủ ----
@@ -143,6 +155,9 @@ export async function renderCheck(view, { shell, params, query }) {
   }
   const draft = !ro ? await loadFormDraft(draftKey) : null;
   if (draft && draft.vals) { Object.assign(vals, draft.vals); overallNote = draft.note ?? overallNote; }
+  // Mục người khác đã ghi: luôn theo bản máy chủ (nháp cũ không đè)
+  if (takenBy.size) for (const r of run.results_json || []) if (takenBy.has(r.item_key)) vals[r.item_key] = valFromResult(r);
+  if (notMine) overallNote = run.note || '';
   const runId = run ? run.run_id : (queued ? queued.payload.run_id : (draft && draft.run_id) || uuid());
   const photos = {}; // item_key → [{id, b64, thumb_b64, url}]
   items.forEach((it) => { if (!vals[it.item_key]) vals[it.item_key] = {}; });
@@ -190,9 +205,10 @@ export async function renderCheck(view, { shell, params, query }) {
     const need = needStd(it) ? `<span class="tag warn ci-need">${bi('chk.need_std')}</span>` : '';
     return [std, w ? `${bi('chk.warn_at')} ${esc(w)}` : '', it.overridden ? `<span class="tag">${bi('chk.own_std')}</span>` : '', need, pv ? `${bi('chk.prev')}: ${esc(pv)}` : ''].filter(Boolean).join(' · ');
   };
+  const itemRo = (it) => ro || takenBy.has(it.item_key);
   const inputHtml = (it, i) => {
     const v = vals[it.item_key];
-    const dis = ro ? ' disabled' : '';
+    const dis = itemRo(it) ? ' disabled' : '';
     if (it.input_type === 'NUMBER') {
       return `<div class="ci-num"><label for="v-${i}">${bi('chk.measure')}</label>
         <input class="inp ci-inp" id="v-${i}" data-i="${i}" data-f="value" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${esc(v.value || '')}"${dis}>
@@ -221,30 +237,40 @@ export async function renderCheck(view, { shell, params, query }) {
       ? `<div class="ci-how muted small">${bi('chk.how')}: ${esc(howT.join(' · '))}</div>`
       : `<details class="ci-how small"><summary>${bi('chk.how')}</summary>${howT.map((x) => `<p class="ci-how-t">${esc(x)}</p>`).join('')}</details>`;
     const nDocs = docs.filter((d) => d.item_key === it.item_key).length;
-    return `<div class="ci" id="ci-${i}" data-i="${i}">
-      <div class="ci-head"><div class="ci-name"><div class="vi">${esc(it.name_vi || it.name_zh)}</div>${it.name_zh && it.name_vi ? `<div class="zh">${esc(it.name_zh)}</div>` : ''}${it.required === false ? `<span class="tag ci-opt">${bi('chk.optional')}</span>` : ''}</div><span class="ci-pill" id="pill-${i}"></span></div>
+    const iro = itemRo(it);
+    const pm = isPmItem(it);
+    const due = pm ? pmDue.get(it.item_key) : null;
+    const tags = pm
+      ? `<span class="tag pm-cyc">${bi('cycle.' + it.cycle)}</span>${due ? `<span class="tag">${bi('pm.plan_on', { D: fmtDate(due.plan).slice(0, 5) })}</span>${due.overdue && !due.done ? `<span class="tag pm-tag over">${bi('pm.late_n', { N: due.late })}</span>` : ''}` : ''}`
+      : (it.required === false ? `<span class="tag ci-opt">${bi('chk.optional')}</span>` : '');
+    const by = takenBy.get(it.item_key);
+    return `<div class="ci${pm ? ' ci-pm' : ''}" id="ci-${i}" data-i="${i}">
+      <div class="ci-head"><div class="ci-name"><div class="vi">${esc(it.name_vi || it.name_zh)}</div>${it.name_zh && it.name_vi ? `<div class="zh">${esc(it.name_zh)}</div>` : ''}${tags}${by && !ro ? `<span class="tag">${bi('pm.by', { U: userName(um, by) })}</span>` : ''}</div><span class="ci-pill" id="pill-${i}"></span></div>
       ${stdLine(it) ? `<div class="ci-std small">${stdLine(it)}</div>` : (it.input_type === 'PASS_FAIL' ? '' : `<div class="ci-std small"><span class="muted">${bi('chk.no_std')}</span></div>`)}
       ${inputHtml(it, i)}
       <div class="ci-msg" id="msg-${i}" hidden></div>
       ${how}
       <div class="ci-note" id="note-${i}" hidden>
         <label for="n-${i}" id="nl-${i}"></label>
-        <textarea class="inp" id="n-${i}" data-i="${i}" data-f="note" rows="2" maxlength="500"${ro ? ' disabled' : ''}>${esc(vals[it.item_key].note || '')}</textarea>
-        ${ro ? '' : `<div class="row ci-photo"><label class="btn small">${ICON.camera}<span>${bi('chk.photo')}</span><input type="file" accept="image/*" capture="environment" data-photo="${i}" hidden></label><span class="muted small" id="pc-${i}"></span></div>`}
+        <textarea class="inp" id="n-${i}" data-i="${i}" data-f="note" rows="2" maxlength="500"${iro ? ' disabled' : ''}>${esc(vals[it.item_key].note || '')}</textarea>
+        ${iro ? '' : `<div class="row ci-photo"><label class="btn small">${ICON.camera}<span>${bi('chk.photo')}</span><input type="file" accept="image/*" capture="environment" data-photo="${i}" hidden></label><span class="muted small" id="pc-${i}"></span></div>`}
         ${nDocs ? `<div class="muted small">${bi('chk.photos_saved', { N: nDocs })}</div>` : ''}
-        ${ro || !it.photo_on_fail || nDocs ? '' : `<div class="small t-amber-text ci-photo-need" id="phn-${i}" hidden>${bi('chk.photo_remind')}</div>`}
+        ${iro || !it.photo_on_fail || nDocs ? '' : `<div class="small t-amber-text ci-photo-need" id="phn-${i}" hidden>${bi('chk.photo_remind')}</div>`}
         <div class="muted small ci-tell" id="tell-${i}" hidden>${bi('chk.tell_c3')}</div>
       </div>
-      ${ro ? '' : `<button type="button" class="link-btn small" id="addn-${i}" data-addnote="${i}">＋ ${bi('chk.add_note')}</button>`}
+      ${iro ? '' : `<button type="button" class="link-btn small" id="addn-${i}" data-addnote="${i}">＋ ${bi('chk.add_note')}</button>`}
     </div>`;
   };
   let lastGroup = null;
-  const body = items.map((it, i) => {
+  const body = daily.map((it, i) => {
     const g = it.group_key || 'OTHER';
     const head = g !== lastGroup ? `<h2 class="grp-title">${bi('grp.' + g)}</h2>` : '';
     lastGroup = g;
     return head + itemHtml(it, i);
   }).join('');
+  // Phần bảo dưỡng: tiêu đề riêng (như phần "Bảo dưỡng định kỳ" của biểu giấy)
+  const pmBody = pmList.length ? `<section class="pm-sec" id="ck-pm"><h2 class="grp-title pm-title">${bi(per.work_date === today() ? 'pm.today' : 'pm.on_day', { D: fmtDate(per.work_date) })} <span class="muted small" id="ck-pm-n"></span></h2>
+    <p class="muted small">${bi('pm.hint')}</p>${pmList.map((it, k) => itemHtml(it, daily.length + k)).join('')}</section>` : '';
   const checker = run ? userName(um, run.checked_by) : (session.user && session.user.display_name);
   view.innerHTML = `<div class="ck-root"><div class="check-page">
     <section class="card mac-card">
@@ -257,7 +283,8 @@ export async function renderCheck(view, { shell, params, query }) {
         ${ro ? '' : `<button type="button" class="btn tiny" id="ck-period">${ICON.calendar}<span>${bi('check.change_period')}</span></button>`}</div>
     </section>
     ${offShift && !query.d ? `<p class="banner warn">${bi('check.off_shift')}</p>` : ''}
-    ${offK && !run && !queued ? `<p class="banner info">${bi('check.offday', { K: biText('off.' + offK) })}</p>` : ''}
+    ${offK && !run && !queued ? `<p class="banner info">${bi(pmList.length ? 'pm.offday' : 'check.offday', { K: biText('off.' + offK) })}</p>` : ''}
+    ${notMine && !others && !ro ? `<p class="banner info">${bi('pm.others_fill', { U: userName(um, run.checked_by) })}</p>` : ''}
     ${ro ? `<p class="banner warn">${mLock ? bi('check.ro_month', { M: mLock.ym.slice(5, 7) + '/' + mLock.ym.slice(0, 4) }) + (lvl >= 3 ? ` <a class="btn tiny" href="#/reports/dossier?ym=${esc(mLock.ym)}">${ICON.lock}<span>${bi('lock.open_dossier')}</span></a>` : `<br><span class="small">${bi('lock.ask_unlock')}</span>`) : bi(roWhy)}${locked && !mLock && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked && !mLock ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
     ${queued && !stuckQ ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
     ${stuckQ ? `<p class="banner warn" id="ck-stuck">${bi('check.draft_stuck')} ${bi(ro ? 'check.draft_stuck_ro' : 'check.draft_stuck_save')}${stuckMsg(stuckQ)} <a class="btn tiny" href="#/account/drafts">${bi('tile.drafts')}</a></p>` : ''}
@@ -265,7 +292,8 @@ export async function renderCheck(view, { shell, params, query }) {
     <div class="ck-progress"><div class="row between small"><span>${bi('chk.filled')} <b id="ck-filled"></b></span><span id="ck-pct"></span></div><div class="bar-track"><div class="bar-fill" id="ck-bar"></div></div></div>
     ${ro || !fillOk.length ? '' : `<div class="row ck-fill"><button type="button" class="btn small" id="ck-all-ok">${bi('chk.all_ok')}</button>${fillStop.length ? `<button type="button" class="btn small" id="ck-all-stop">${bi('chk.all_stop')}</button>` : ''}<span class="muted small">${bi('chk.fill_hint')}</span></div>`}
     ${body}
-    <div class="fld"><label for="ck-note">${bi('chk.overall_note')}</label><textarea class="inp" id="ck-note" rows="2" maxlength="500"${ro ? ' disabled' : ''}>${esc(overallNote)}</textarea></div>
+    ${pmBody}
+    <div class="fld"><label for="ck-note">${bi('chk.overall_note')}</label><textarea class="inp" id="ck-note" rows="2" maxlength="500"${ro || notMine ? ' disabled' : ''}>${esc(overallNote)}</textarea></div>
     <div class="ck-spacer"></div>
   </div>
   ${ro ? '' : `<div class="ck-bar" id="ck-foot">
@@ -284,7 +312,7 @@ export async function renderCheck(view, { shell, params, query }) {
     const j = evalItem(it);
     results[i] = j;
     const card = $('#ci-' + i, R);
-    card.className = 'ci st-' + j.result.toLowerCase();
+    card.className = 'ci' + (isPmItem(it) ? ' ci-pm' : '') + ' st-' + j.result.toLowerCase();
     $('#pill-' + i, R).innerHTML = pill(j.result);
     const m = msgOf(it, j);
     const mb = $('#msg-' + i, R);
@@ -308,17 +336,24 @@ export async function renderCheck(view, { shell, params, query }) {
     if (phn) phn.hidden = !fail || (photos[it.item_key] || []).length > 0;
     card.classList.toggle('need-note', fail && !(v.note || '').trim() && card.dataset.tried === '1');
   };
+  const has = (j) => j && j.result !== 'EMPTY' && j.result !== 'BAD';
   const summary = () => {
-    const filled = results.filter((j) => j && j.result !== 'EMPTY' && j.result !== 'BAD').length;
-    const reqLeft = items.filter((it, k) => it.required !== false && (!results[k] || results[k].result === 'EMPTY' || results[k].result === 'BAD')).length;
+    // Tiến độ theo phần kiểm hằng ngày (như máy chủ: mục bảo dưỡng không tính vào số mục); phần bảo dưỡng đếm riêng
+    const nD = daily.length;
+    const dFilled = results.slice(0, nD).filter(has).length;
+    const pmFilled = results.slice(nD).filter(has).length;
+    const filled = dFilled + pmFilled;
+    const reqLeft = daily.filter((it, k) => it.required !== false && (!results[k] || results[k].result === 'EMPTY' || results[k].result === 'BAD')).length;
     const fail = results.filter((j) => j && j.result === 'FAIL').length;
     const warn = results.filter((j) => j && j.result === 'WARN').length;
-    const pct = Math.round(filled / items.length * 100);
-    $('#ck-filled', R).textContent = `${filled}/${items.length}`;
+    const pct = nD ? Math.round(dFilled / nD * 100) : (pmList.length ? Math.round(pmFilled / pmList.length * 100) : 0);
+    $('#ck-filled', R).textContent = nD ? `${dFilled}/${nD}` : `${pmFilled}/${pmList.length}`;
     $('#ck-pct', R).textContent = pct + ' %';
     $('#ck-bar', R).style.width = pct + '%';
+    const pn = $('#ck-pm-n', R);
+    if (pn) pn.textContent = `${pmFilled}/${pmList.length}`;
     if (!ro) {
-      $('#ck-s-filled', R).innerHTML = bi('chk.filled_n', { N: filled, M: items.length });
+      $('#ck-s-filled', R).innerHTML = bi('chk.filled_n', { N: dFilled, M: nD }) + (pmList.length ? ' · ' + bi('pm.filled_n', { N: pmFilled, M: pmList.length }) : '');
       $('#ck-s-fail', R).innerHTML = fail ? bi('chk.fail_n', { N: fail }) : '';
       $('#ck-s-warn', R).innerHTML = warn ? bi('chk.warn_n', { N: warn }) : '';
       const lb = $('#ck-left', R);
@@ -335,8 +370,14 @@ export async function renderCheck(view, { shell, params, query }) {
   const saveDraftSoon = () => {
     if (ro) return;
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => { saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value }); }, 400);
+    draftTimer = setTimeout(saveDraftNow, 400);
   };
+  // Bấm chọn: lưu ngay (màn có thể vẽ lại liền sau đó — đổi cỡ cửa sổ, xoay máy — thì nháp vẫn còn)
+  function saveDraftNow() {
+    if (ro) return;
+    clearTimeout(draftTimer);
+    saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value });
+  }
 
   // ---- Sự kiện ----
   R.addEventListener('input', (e) => {
@@ -350,13 +391,14 @@ export async function renderCheck(view, { shell, params, query }) {
   });
   R.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]');
-    if (b && !ro && (b.dataset.choice !== undefined || b.dataset.pass !== undefined)) {
+    if (b && !ro && !b.disabled && (b.dataset.choice !== undefined || b.dataset.pass !== undefined)) {
       const i = Number(b.dataset.i), it = items[i];
+      if (takenBy.has(it.item_key)) return;
       const v = vals[it.item_key];
       if (b.dataset.choice !== undefined) v.choice = v.choice === b.dataset.choice ? null : b.dataset.choice;
       else { const want = b.dataset.pass === '1'; v.pass = v.pass === want ? undefined : want; }
       $$(`button[data-i="${i}"]`, R).forEach((x) => x.classList.toggle('on', x.dataset.choice !== undefined ? x.dataset.choice === v.choice : (x.dataset.pass === '1' ? v.pass === true : v.pass === false)));
-      paint(i); summary(); saveDraftSoon();
+      paint(i); summary(); saveDraftNow();
       if (results[i].result === 'FAIL') setTimeout(() => { const n = $('#n-' + i, R); if (n && !n.value) n.focus(); }, 50);
       return;
     }
@@ -374,7 +416,7 @@ export async function renderCheck(view, { shell, params, query }) {
       $$(`button[data-i="${i}"]`, R).forEach((x) => x.classList.toggle('on', x.dataset.choice !== undefined ? x.dataset.choice === v.choice : (x.dataset.pass === '1' ? v.pass === true : v.pass === false)));
       paint(i);
     });
-    summary(); saveDraftSoon();
+    summary(); saveDraftNow();
     toast(n ? bi('chk.filled_quick', { N: n }) : bi('chk.filled_none'));
   };
   const bOk = $('#ck-all-ok', R), bStop = $('#ck-all-stop', R);
@@ -441,7 +483,7 @@ export async function renderCheck(view, { shell, params, query }) {
       });
       const payload = {
         run_id: runId, assignment_id: asg.assignment_id, template_revision: rev, work_date: per.work_date, shift: per.shift,
-        checked_at: run ? run.checked_at : (queued ? queued.payload.checked_at : isoNowVN()), results: out, note: $('#ck-note', R).value.trim()
+        checked_at: run ? run.checked_at : (queued ? queued.payload.checked_at : isoNowVN()), results: out, note: notMine ? run.note || '' : $('#ck-note', R).value.trim()
       };
       // Bản cũ bị từ chối/xung đột của phiếu này: bản vừa lưu thay thế (không để lại "Đã lưu trên máy" mãi)
       const old = (await queuedRunOps(asg.assignment_id, per.period_key)).filter(queuedStuck);

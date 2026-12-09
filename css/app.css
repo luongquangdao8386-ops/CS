@@ -1514,3 +1514,56 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .tbl.net-log th, .tbl.net-log td { padding: 4px 6px; white-space: nowrap; }
 .tbl.net-log .num { text-align: right; }
 .net-log-text { width: 100%; font: 0.75rem/1.4 ui-monospace, monospace; }
+
+/* ---- Bảo dưỡng định kỳ trong biểu (d1.25) ---- */
+.tag.pm-tag { background: #FFF4D6; color: var(--amber); font-size: 0.6875rem; padding: 1px 7px; margin-left: 4px; }
+.tag.pm-tag.over { background: #FDECEA; color: var(--red); }
+.tag.pm-tag.ok { background: #E7F4EC; color: #1E7B45; }
+.tag.pm-cyc { background: #E8EEF5; color: var(--navy); }
+.ci-name .tag { margin: 4px 4px 0 0; }
+.pm-sec { margin-top: 18px; padding-top: 4px; border-top: 2px dashed #C9D3DE; }
+.pm-title { display: flex; align-items: baseline; gap: 8px; }
+.ci.ci-pm { border-left: 4px solid #6C8EB5; }
+.pm-tbl { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.pm-tbl th, .pm-tbl td { border: 1px solid #D5DCE3; padding: 3px 5px; text-align: center; vertical-align: middle; }
+.pm-tbl th.l, .pm-tbl td.l { text-align: left; }
+.pm-tbl td.pm-DONE { background: #E7F4EC; color: #1E7B45; font-weight: 700; }
+.pm-tbl td.pm-LATE { background: #FFF4D6; color: var(--amber); font-weight: 700; }
+.pm-tbl td.pm-MISSED, .pm-tbl td.pm-OVERDUE { background: #FDECEA; color: var(--red); font-weight: 700; }
+.pm-tbl td.pm-DUE { background: #FFF4D6; color: var(--amber); }
+.pm-tbl td.pm-PLANNED { color: #6B7785; }
+.pm-tbl td.pm-none { background: #F2F4F6; }
+.pm-wrap { overflow-x: auto; }
+.pm-sum { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.pm-sum .kc { background: var(--bg); border-radius: 10px; padding: 6px 10px; min-width: 72px; }
+.pm-sum .kc strong { display: block; font-size: 1.125rem; }
+.gc-pm-off { background: #E3E6EA; }
+.grid-sec td { background: #EEF2F7; font-weight: 700; text-align: left; }
+.plan-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.plan-cal .pc-m h4 { margin: 0 0 4px; font-size: 0.8125rem; }
+.plan-cal .pc-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.plan-cal .pc-d { font-size: 0.6875rem; border: 1px solid #E1E6EB; border-radius: 4px; background: #fff; padding: 3px 0; text-align: center; cursor: pointer; }
+.plan-cal .pc-d.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.plan-cal .pc-d.blank { visibility: hidden; }
+@page pmland { size: A4 landscape; margin: 10mm; }
+.pm-o { display: inline-block; min-width: 1.6em; padding: 0 2px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.pm-o sup { font-size: 0.7em; margin-left: 1px; }
+.pm-o.pm-DONE { background: #E7F4EC; color: #1E7B45; font-weight: 700; }
+.pm-o.pm-LATE { background: #FFF4D6; color: var(--amber); font-weight: 700; }
+.pm-o.pm-MISSED, .pm-o.pm-OVERDUE { background: #FDECEA; color: var(--red); font-weight: 700; }
+.pm-o.pm-DUE { background: #FFF4D6; color: var(--amber); }
+.pm-o.pm-PLANNED { color: #6B7785; }
+.pm-tbl td.pm-cell { white-space: normal; min-width: 64px; }
+.pm-mac h3 { font-size: 0.9375rem; margin: 0 0 6px; }
+.pm-h { font-size: 1.0625rem; color: var(--navy); margin: 8px 0 2px; }
+.pm-sum .kc.green strong { color: var(--green); }
+.pm-sum .kc.amber strong { color: var(--amber); }
+.pm-sum .kc.red strong { color: var(--red); }
+.ie-cycle { display: inline-flex; align-items: center; gap: 6px; }
+.ie-cycle select { min-height: 36px; width: auto; }
+@media print {
+  .pm-report { page: pmland; }
+  .pm-report .card { box-shadow: none; border: 0; padding: 0; break-inside: avoid; }
+  .pm-wrap { overflow: visible; }
+  .pm-tbl { font-size: 8pt; }
+}

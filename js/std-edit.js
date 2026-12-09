@@ -53,11 +53,11 @@ function choiceRow(c, j) {
 /**
  * Ô sửa một hạng mục. i: số thứ tự; opts: {move, del} có nút lên/xuống/xóa (trong mẫu)
  */
-export function itemEditorHtml(it, i, { move = false, del = false, count = 0, closed = false } = {}) {
+export function itemEditorHtml(it, i, { move = false, del = false, count = 0, closed = false, cycle = false } = {}) {
   const t = it.input_type || 'NUMBER';
   const choices = Array.isArray(it.choices_json) && it.choices_json.length ? it.choices_json : DEFAULT_CHOICES;
   return `<div class="ie card it-${t}${closed ? ' closed' : ''}" data-ie="${i}" data-key="${esc(it.item_key || '')}" data-lib="${esc(it.library_item_id || '')}">
-    <div class="ie-head"><span class="ie-no">${i + 1}</span><strong class="ie-title">${esc(it.name_vi || it.name_zh || biText('ie.new_item'))}</strong><span class="grow"></span>
+    <div class="ie-head"><span class="ie-no">${i + 1}</span><strong class="ie-title">${esc(it.name_vi || it.name_zh || biText('ie.new_item'))}</strong>${cycle && it.cycle ? `<span class="tag pm-cyc">${bi('cycle.' + it.cycle)}</span>` : ''}<span class="grow"></span>
       ${move ? `<button type="button" class="btn tiny ie-toggle" data-toggle="${i}">${closed ? ICON.edit : ICON.up}<span>${bi(closed ? 'btn.edit' : 'ie.collapse')}</span></button>` : ''}
       ${move ? `<button type="button" class="icon-btn" data-up="${i}" aria-label="${esc(biText('ie.up'))}"${i === 0 ? ' disabled' : ''}>${ICON.up}</button>
         <button type="button" class="icon-btn" data-down="${i}" aria-label="${esc(biText('ie.down'))}"${i === count - 1 ? ' disabled' : ''}>${ICON.down}</button>` : ''}
@@ -82,6 +82,7 @@ export function itemEditorHtml(it, i, { move = false, del = false, count = 0, cl
     <div class="row ie-flags">
       <label class="check"><input type="checkbox" data-k="required"${it.required === false ? '' : ' checked'}><span>${bi('ie.required')}</span></label>
       <label class="check"><input type="checkbox" data-k="photo_on_fail"${it.photo_on_fail ? ' checked' : ''}><span>${bi('ie.photo_on_fail')}</span></label>
+      ${cycle ? `<label class="ie-cycle"><span class="small">${bi('ie.cycle')}</span> <select class="inp sel small" data-k="cycle">${['', 'W', 'M', 'Q', 'H', 'Y'].map((c) => `<option value="${c}"${String(it.cycle || '') === c ? ' selected' : ''}>${esc(biText(c ? 'cycle.' + c : 'ie.cycle_none'))}</option>`).join('')}</select></label>` : ''}
     </div>
     <div class="ie-preview small"></div>
   </div>`;
@@ -102,6 +103,9 @@ export function readItem(box, errs = [], prefix = '') {
     input_type: g('input_type'), unit: g('unit') || '', std_text_vi: g('std_text_vi') || '', std_text_zh: g('std_text_zh') || '',
     how_vi: g('how_vi') || '', how_zh: g('how_zh') || '', required: g('required') !== false, photo_on_fail: !!g('photo_on_fail')
   };
+  // Chu kỳ bảo dưỡng (d1.25): có chu kỳ = việc bảo dưỡng định kỳ, hiện trên phiếu theo lịch Kế hoạch năm, không bắt buộc
+  const cyc = g('cycle');
+  if (cyc !== undefined) { it.cycle = cyc; if (cyc) it.required = false; }
   it.std_type = 'NONE';
   ['std_min', 'std_max', 'std_nominal', 'std_tol_pct', 'warn_lo', 'warn_hi'].forEach((k) => { it[k] = null; });
   it.choices_json = null; it.extra_json = null;

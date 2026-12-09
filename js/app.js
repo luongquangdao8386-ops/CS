@@ -132,7 +132,8 @@ export async function afterCommit() {
 export async function openMachine(machineId, { replace = false } = {}) {
   const due = (await dueList({ all: true })).filter((d) => d.mac.machine_id === machineId && d.period);
   // Ngày nghỉ theo lịch: mẫu nghỉ hôm nay không tính khi chọn (vd Chủ nhật máy phát chỉ còn biểu chạy thử tuần)
-  const work = due.filter((d) => d.state.key !== 'OFFDAY');
+  // — trừ khi hôm nay có việc bảo dưỡng theo kế hoạch (d1.25: tủ điện làm Chủ nhật)
+  const work = due.filter((d) => d.state.key !== 'OFFDAY' || (d.pm && d.pm.done < d.pm.n));
   const one = work.length === 1 ? work[0] : due.length === 1 ? due[0] : null;
   if (one) { navigate('/check/' + encodeURIComponent(one.asg.assignment_id), { replace }); return; }
   navigate('/m/' + encodeURIComponent(machineId), { replace });
@@ -192,6 +193,7 @@ function registerRoutes() {
   route('/reports', lazy('./pages/reports.js', 'renderReports'), { nav: 'reports' });
   route('/reports/utilities', lazy('./pages/meter-report.js', 'renderMeterReport'), { nav: 'reports' });
   route('/reports/dossier', lazy('./pages/dossier.js', 'renderDossier'), { nav: 'reports' });
+  route('/reports/pm', lazy('./pages/pm-report.js', 'renderPmReport'), { nav: 'reports' });
   route('/account', lazy('./pages/account.js', 'renderAccount'), { nav: 'account' });
   route('/account/drafts', lazy('./pages/drafts.js', 'renderDrafts'), { nav: 'account' });
   route('/account/conflict/:op', lazy('./pages/drafts.js', 'renderConflict'), { nav: 'account' });
