@@ -65,7 +65,6 @@ function meterImportPlan_(ctx, p, opts) {
   var errors = [];
   var counts = { meters_add: 0, meters_update: 0, meters_same: 0, readings_add: 0, readings_same: 0, readings_review: 0, baseline_moved: 0, flipped: 0, errors: 0 };
   var trNeeds = [];
-  var lvl4 = Number(ctx.user.role_level) >= 4;
   var tolReady = balReady_();
 
   /* ---- Sheet meters ---- */

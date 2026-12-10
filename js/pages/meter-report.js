@@ -5,7 +5,7 @@
 // Excel dựng trên máy từ cùng số liệu, có logo công ty.
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, fmtNumber, nameText, b64ToBytes, badge, L } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
-import { mapOf, inMyAreas, today, can } from '../data.js';
+import { mapOf, inMyAreas, today } from '../data.js';
 import { busy } from '../form.js';
 import { app } from '../app.js';
 import { loadXlsx, workbookFile, cell } from '../xlsx.js';
@@ -25,7 +25,6 @@ const wdText = (iso) => { const w = L['wd_short.' + weekday(iso)] || ['', '']; r
 const dayLabel = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const pctText = (p) => (p === null || p === undefined ? '' : `${fmtNumber(p, 2)} %`);
 const lossText = (loss, p) => (loss === null || loss === undefined ? '—' : `${fmtNumber(loss)}${p === null || p === undefined ? '' : ` (${pctText(p)})`}`);
-const qty = (v, unit) => (v === null || v === undefined ? '—' : `${fmtNumber(v)} ${esc(unit)}`);
 const areaText = (a) => (a ? [a.area_code, nameText(a)].filter(Boolean).join(' · ') : '');
 
 /** Ô số của một ngày: số (* = thiếu một phần); ngày chưa tới → trống; chưa chốt → …; thiếu số đo → — */
@@ -363,7 +362,6 @@ async function buildExcel(d, logo) {
   if (f.meter) sum.push([biText('ut.meter'), `${f.meter.meter_code} · ${f.meter.name_vi || f.meter.name_zh || ''}`]);
   sum.push([biText('rpt.generated_at'), fmtDateTime(d.generated_at)], [biText('rpt.prepared_by'), d.generated_by_name || ''], []);
   d.types.forEach((t) => {
-    const unit = UNIT[t];
     sum.push([biText('utility_type.' + t).toUpperCase(), '']);
     tiles(d, t).forEach((x) => sum.push([x.label, x.value, x.note || '']));
     sum.push([]);

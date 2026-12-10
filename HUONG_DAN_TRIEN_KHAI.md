@@ -1,7 +1,56 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.5 (d1.1 THỬ chạy và phát hành THẬT 28/10/2026; d1.2 bộ mẫu theo biểu ISO 30/10/2026; d1.3 bộ mẫu hằng ngày 7 loại máy; d1.4 số tiêu chuẩn đề xuất; d1.5 xóa hẳn mẫu)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.30 (tổng hợp 10/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
+
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối.
+
+## Tổng hợp — đọc trước (cập nhật d1.30)
+
+**Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
+
+### App gồm những gì — phần nào trong tài liệu này
+| Việc | Ở đâu trong app | Phần |
+| --- | --- | --- |
+| Dựng máy chủ, đăng nhập lần đầu, nối M&E lấy thiết bị/khu vực | Tài khoản → Quản trị → Kết nối M&E | A–D, I |
+| Người dùng, cấp 1–4, khu vực phụ trách, giờ ca, logo báo cáo | Tài khoản → Quản trị | F |
+| Mẫu checksheet, thư viện hạng mục, tiêu chuẩn riêng từng máy, xóa hẳn mẫu | Mẫu checksheet | F, J, K, L, M |
+| 12 biểu KB-01…12, ký hiệu ✓✗△○●B, lịch ngày nghỉ | Mẫu → Tạo bộ biểu; Quản trị → Lịch ngày nghỉ | S |
+| Bảo dưỡng trong biểu (lịch theo Word KH 2027), Kế hoạch – Thực hiện năm | Phiếu kiểm (phần Bảo dưỡng hôm nay); Báo cáo → Kế hoạch – Thực hiện | AG |
+| Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ |
+| Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
+| Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI |
+| Báo cáo một máy (PDF/Excel một trang) | Bảng tháng / Báo cáo | T–Z |
+| Hồ sơ tháng (in cả tập, lưu Drive), Chốt tháng | Báo cáo → Hồ sơ tháng | AB, AD |
+| Ảnh nền đăng nhập/trang chủ | Quản trị → Ảnh nền | AE |
+| Lưu trữ năm (từ 01/01/2028 cho năm 2026) | Quản trị → Lưu trữ năm | AK |
+| App ISO đọc ngày có hồ sơ (cả điện nước BM-CĐ-08-01) | — (máy chủ ISO tự hỏi mỗi giờ) | AL |
+| Sao lưu, đổi mã kết nối, owner quên PIN | Quản trị → Sao lưu; trình soạn Apps Script | Lưu ý an toàn |
+
+### Cài một bản mới (mọi lần, chỉ THẬT)
+1. Checksheet → Tài khoản → Quản trị → **Sao lưu → Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Tiện ích mở rộng → Apps Script → **Code.gs** → xóa hết → dán mã ở link raw Claude gửi → **Lưu**.
+3. Chỉ khi Claude dặn: chọn hàm **`migrateSchema`** → **Chạy** → nhật ký có `schema_version=…`.
+4. **Triển khai → Quản lý bản triển khai → bút chì → Phiên bản mới → Triển khai** (link `/exec` giữ nguyên).
+5. App → Quản trị → **Trạng thái hệ thống**: máy chủ đúng số bản mới.
+6. Nhắn **"phát hành Checksheet"** → trang app lên bản mới. iPhone: đóng hẳn app rồi mở lại; máy tính: Ctrl+Shift+R.
+- Lỗi lạ sau khi cài: xem dòng "Lỗi máy chủ (chi tiết)" trong thông báo, hoặc Tài khoản → **Nhật ký kết nối**, chụp gửi Claude.
+
+### Việc định kỳ
+- **Hằng ngày:** Người kiểm quét QR, kiểm theo phiếu (có bảo dưỡng thì làm cùng phiếu); đọc đồng hồ. Trưởng bộ phận xem **Chờ xử lý**.
+- **Đầu tháng:** Báo cáo → **Hồ sơ tháng** tháng vừa xong → in, ký, cất bìa → **Chốt tháng**. Chờ xử lý → **Thất thoát**: ghi cách xử lý đồng hồ tổng vượt ngưỡng.
+- **Hằng tuần (tự động):** sao lưu Chủ nhật 1 giờ, giữ 8 bản trong `CS_Backups`. Trạng thái hệ thống cảnh báo khi quá 8 ngày chưa sao lưu được.
+- **Đầu năm:** Lưu trữ năm Y−2 (lần đầu: năm 2026, từ 01/01/2028) — in đủ Hồ sơ tháng trước. Năm 2028: sửa lịch bảo dưỡng ở Mẫu hoặc gửi Word KH 2028.
+- **ISO đánh giá:** đưa bìa Hồ sơ tháng đã ký; app ISO có ô ✓ cho các biểu in từ Checksheet (Phần AL).
+
+### Kiểm nhanh khi có chuyện
+| Hiện tượng | Thường do | Làm |
+| --- | --- | --- |
+| Nút/màn mới không có, hoặc báo *Không có quyền* với tính năng mới | Máy chủ chưa dán Code.gs bản mới / chưa Phiên bản mới | Làm lại bước 2–4 ở trên |
+| Báo *chưa chạy migrateSchema* | Bản có thêm sheet/cột mà chưa chạy `migrateSchema` | Chạy `migrateSchema` rồi Phiên bản mới |
+| Phiếu nằm mãi "Đã lưu trên máy · chờ gửi" | Mất mạng, hoặc máy chủ từ chối (kỳ đã kiểm ở máy khác) | Tài khoản → Nháp chờ gửi xem lý do; Phần AC |
+| Không ghi/sửa được, báo tháng đã chốt | Tháng đã Chốt tháng | Trưởng bộ phận mở khóa có lý do (Phần AD) |
+| App ISO thẻ Checksheet báo "App kia từ chối" | Máy chủ Checksheet chưa có d1.30, hoặc mã kết nối khác | Phần AL |
 
 ## Hai môi trường
 
@@ -657,6 +706,7 @@ Bản này gồm cả d1.21 (sửa "Đã lưu trên máy, chờ gửi").
 ## Lưu ý an toàn
 
 - **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.
+- **Mã kết nối cho app ISO** (`FEED_KEY_ISO`, d1.30) cũng giống mật khẩu: chỉ dán ở app ISO. Lộ mã: xóa `FEED_KEY_ISO` → chạy lại `adminCreateFeedKeyIso` → dán mã mới bên ISO (Phần AL).
 - Không chia sẻ, không sửa tay hai bảng tính `CS_NghiepVu` / `CS_BaoMat` trong thư mục `CS_HeThong`.
 - **Owner quên PIN**: Thuộc tính tập lệnh thêm `OWNER_RESET_TEMP_PIN` = 6 số → chạy **`adminResetOwnerPin`** → đăng nhập bằng PIN tạm và đổi ngay.
 - **Sao lưu** tự động hằng tuần (Chủ nhật 1 giờ, giữ 8 bản trong `CS_Backups`); **Quản trị → Sao lưu → Sao lưu ngay** trước khi sửa lớn.
@@ -887,3 +937,49 @@ Mở tệp bằng tài khoản Google của máy chủ Checksheet; tải Excel: 
 4. Xong: mục **Đã lưu trữ** có nút **Mở tệp lưu trữ**.
 - Đóng trang giữa chừng: mở lại màn Lưu trữ năm → **Chạy tiếp**.
 - Lỗi giữa chừng: bấm **Chạy lại** — dùng tiếp tệp cũ, không chép trùng. Muốn lấy lại như trước: khôi phục từ bản sao lưu ghi ở sheet Thông tin (hỏi người code).
+
+## Phần AL — Bản 1.0.0-d1.30: Điện nước Phiên 6 — nối app ISO + rà soát cuối
+
+**Để làm gì:** app ISO · 体系管理 hỏi Checksheet mỗi giờ "mã biểu nào có hồ sơ vào ngày nào" để ô ✓ của biểu in từ Checksheet tự lên,
+không ai phải nộp lại. Giờ có thêm **biểu điện nước BM-CĐ-08-01** (trước đây ISO lấy từ M&E; M&E đã bỏ điện nước từ 04/12/2026).
+
+**Vì sao phải làm lại:** cửa đọc này đã làm ở bản d1.5 trên một nhánh riêng (11/11/2026) và anh đã dán vào máy chủ (ISO báo *Kết nối
+Checksheet Đạt* 12/11). Nhưng nhánh đó **không vào `main`**, nên từ lần dán Code.gs sau (d1.5 Xóa hẳn mẫu, 14/11) cửa này mất — app ISO
+thẻ **App Checksheet** từ đó báo lỗi kết nối / "App kia từ chối". Mã kết nối `FEED_KEY_ISO` vẫn còn trong Thuộc tính tập lệnh (dán
+Code.gs không xóa) → cài d1.30 xong là ISO nối lại, **không phải dán mã mới** bên ISO.
+
+**Checksheet gửi gì** (chỉ đọc, 400 ngày gần nhất, không tên máy / người / kết quả / chỉ số / ảnh):
+- **Lượt kiểm:** ngày làm việc (ca 3 qua nửa đêm tính vào ngày bắt đầu ca) của mẫu có **Mã biểu mẫu ISO**; số lượt trong ngày. Mẫu đã
+  ngừng vẫn tính lượt cũ, lượt đã xóa không tính. Mẫu chưa có mã biểu (12 biểu **KB-01…12**, bộ hằng ngày HN-01…07) **không gửi** — muốn ISO
+  thấy thì Mẫu checksheet → bấm mẫu → ô **Mã biểu mẫu ISO** → điền đúng mã trong danh mục ISO → Lưu.
+- **Điện nước:** ngày đọc chỉ số (giờ Việt Nam) của chỉ số còn hiệu lực (kể cả *Cần xem lại*; chỉ số đã hủy không tính) → mã biểu ở
+  **Quản trị → Cấu hình → Mã biểu mẫu ISO của báo cáo điện nước** (mặc định `BM-CĐ-08-01`; xóa trống = không gửi điện nước).
+- Năm đã lưu trữ (Phần AK) không còn trong app nên không gửi nữa; ISO giữ ô ✓ đã nhận.
+
+**Rà soát cuối (không đổi gì anh thấy, trừ dòng Trạng thái hệ thống):**
+- ESLint toàn bộ mã máy chủ + app: không có biến chưa khai báo, không trùng tên hàm giữa các tệp; dọn 5 biến thừa. Lệnh `npm run lint`.
+- Test mới đối chiếu **bảng quyền ↔ hàm máy chủ ↔ chỗ app gọi**: 82 thao tác đều có hàm; thao tác cần PIN đều hỏi PIN; thao tác ghi đều đi
+  đường ghi (chống ghi trùng); thao tác offline chỉ đi hàng chờ. Không phát hiện lỗi.
+- Test mới **mở 37 màn × 4 cấp (Tra cứu, Người kiểm, Trưởng bộ phận, Quản trị) × iPhone/web**: mọi màn vẽ xong, không lỗi, không lộ khóa
+  nhãn, iPhone không tràn ngang.
+- 116 test máy chủ + 54 test giao diện đạt.
+
+### Cài bản d1.30
+1. Checksheet → Tài khoản → Quản trị → **Sao lưu → Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → **Code.gs** → xóa hết → dán mã ở link raw Claude gửi → **Lưu**. **Không cần `migrateSchema`.**
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.30`; dòng **Cửa đọc cho app ISO (ngày có hồ sơ)** = **ON**, ghi chú
+   "Mã biểu điện nước: BM-CĐ-08-01".
+   - Dòng này **OFF** = chưa có mã kết nối: trong trình soạn chọn hàm **`adminCreateFeedKeyIso`** → **Chạy** → Nhật ký thực thi có
+     "Mã kết nối cho app ISO: …" → chép mã (không gửi qua chat) → app ISO → Tài khoản → Quản trị → **Kết nối M&E / Checksheet** → thẻ
+     **App Checksheet** → dán **link /exec** của `CS_MayChu_THAT` + mã → **Thử kết nối** → **Lưu** (PIN).
+5. Nhắn **"phát hành Checksheet"**.
+6. App ISO → Quản trị → **Kết nối M&E / Checksheet** → thẻ **App Checksheet** → **Cập nhật ngay** → *Đã nối*, có số biểu và số dòng
+   ngày. Bảng kỳ của **BM-CĐ-08-01** có ✓ ở các ngày đã đọc đồng hồ ("Có hồ sơ trong Checksheet").
+   - Bên ISO, cột **Nơi làm** của BM-CĐ-08-01 đang là *Một phần M&E* → nên sửa thành *Một phần Checksheet* (hoặc *Checksheet*) khi
+     anh mở phiên ISO; không sửa thì ô ✓ vẫn lên.
+   - ISO báo "mã biểu không có trong danh mục": sửa **Mã biểu mẫu ISO** của mẫu bên Checksheet cho khớp danh mục ISO (mã con như
+     `BM-CĐ-07-06-KT` được, ISO tự gộp về mã cha).
+
+**Đổi mã** (lộ mã): Thuộc tính tập lệnh của `CS_MayChu_THAT` → xóa `FEED_KEY_ISO` → chạy lại `adminCreateFeedKeyIso` → dán mã mới ở app ISO
+(mã cũ hết dùng được ngay). **Ngắt hẳn**: xóa `FEED_KEY_ISO` (Trạng thái hệ thống về OFF).

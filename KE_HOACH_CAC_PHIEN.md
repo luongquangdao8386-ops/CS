@@ -27,9 +27,10 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 6 ✅ | M&E | `M&E – In hồ sơ tháng` | **Xong 10/12/2026 (M&E d4.52).** In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | **Đã đẩy THẬT.** Dán Code.gs + Phiên bản mới (HUONG_DAN M&E Phần AR) |
 | 7 ✅ | M&E | `M&E – Nhập bảo dưỡng` | **Xong 10/12/2026 (M&E d4.53).** Chuyển các mục "Làm ở = M&E" thành tệp Excel nhập kế hoạch bảo trì và checklist của M&E, rồi anh nhập vào app | **Đã đẩy THẬT.** Dán Code.gs + Phiên bản mới, nhập 2 tệp Excel (HUONG_DAN M&E Phần AS) |
 | 8 ✅ | Checksheet | `Checksheet – Lưu trữ năm` | **Xong 10/12/2026 (bản d1.29, làm sớm theo ý anh).** Tài khoản → Quản trị → **Lưu trữ năm**: chuyển lượt kiểm, chỉ số, nhật ký… của năm cũ sang tệp `CS_LuuTru_<năm>` trên Drive (có sheet Tổng kết). App giữ năm nay + năm trước: năm 2026 lưu trữ được từ **01/01/2028**. In đủ Hồ sơ tháng trước khi lưu trữ | **Đã phát hành 10/12/2026.** HUONG_DAN **Phần AK**: Sao lưu → dán Code.gs → Phiên bản mới (không migrate). Lần lưu trữ đầu: đầu năm 2028 |
+| 9 ✅ | Checksheet | `Checksheet điện nước – Phiên 6` | **Xong 10/12/2026 (bản d1.30).** App ISO đọc lại được "ngày có hồ sơ" của Checksheet (cửa đọc bị mất từ giữa tháng 11), có thêm **biểu điện nước BM-CĐ-08-01** (ngày đọc chỉ số). Rà soát cuối: lint, đối chiếu quyền, mở mọi màn × 4 cấp × iPhone/web — không lỗi. Hướng dẫn có mục **Tổng hợp** ở đầu | **Chưa phát hành.** HUONG_DAN **Phần AL**: Sao lưu → dán Code.gs → Phiên bản mới (không migrate) → Trạng thái hệ thống dòng *Cửa đọc cho app ISO* = ON → "phát hành Checksheet" → app ISO: Kết nối → Cập nhật ngay |
 
 Ghi chú:
-- **Còn lại (10/12/2026):** `Checksheet điện nước – Phiên 6` (nối app ISO với biểu điện nước + rà soát toàn app) — làm lúc nào cũng được. Lần lưu trữ năm đầu tiên: đầu năm 2028.
+- **Đã xong mọi phiên trong kế hoạch (10/12/2026).** Còn: anh cài d1.30 + "phát hành Checksheet" (dòng 9). Lần lưu trữ năm đầu tiên: đầu năm 2028. Phiên mới chỉ khi anh có yêu cầu (sửa lỗi, tính năng mới, ISO sửa Nơi làm của BM-CĐ-08-01, M&E "khóa tháng").
 - **Thứ tự mới (anh chốt 09/12/2026): làm xong Checksheet trước**, rồi mới tới M&E. Phiên 3 là phần quan trọng nhất: nhân viên biết hôm nay có việc bảo dưỡng nào.
 - Chia danh mục: anh giao cho Claude — đã chia xong 09/12/2026: **43 Checksheet / 36 M&E** (gợi ý cũ 44 / 35), lịch theo Word KH 2027.
 - M&E đã có sẵn Lưu trữ theo năm, không cần làm lại.
@@ -51,6 +52,7 @@ Ghi chú:
   - **d1.26 Lưu phiếu nhanh** (gửi gộp nhiều phiếu một lần gọi, không migrate): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.27 Thất thoát điện nước** (điện nước Phiên 5; schema 1.6.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.28** (phiếu đã gửi không quay về "Chưa kiểm", chỉ app) + **d1.29 Lưu trữ năm** (máy chủ, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
+  - **d1.30 Điện nước Phiên 6** (cửa đọc `feed.isoEvidence` cho app ISO + rà soát, không migrate): nhánh `claude/jolly-brahmagupta-3vnfk3`, **chưa phát hành** — "phát hành Checksheet" = đưa `main` lên nhánh này.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 676cba7 (d4.53) — đã xong cả 3 phiên M&E (Đơn giản duyệt, In hồ sơ tháng, Nhập bảo dưỡng).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.

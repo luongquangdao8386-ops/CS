@@ -8,7 +8,7 @@ import { isWide } from '../shell.js';
 import { mapOf, can, roleLevel, inMyAreas, myAreas, boot, nowMs, meterLockAt } from '../data.js';
 import { navigate, back } from '../router.js';
 import { app, afterCommit, syncNow, updateSyncStatus, refreshAfterSend } from '../app.js';
-import { enqueue, recentDone, getMeta } from '../sync.js';
+import { enqueue, recentDone } from '../sync.js';
 import {
   textInput, selectInput, bilingualInputs, textArea, fieldWrap, wireForm, readField, showErrors, writeOnline, writeFail, busy, evBtn,
   loadFormDraft, saveFormDraft, clearFormDraft, parseNumberInput, unconfirmedAmbiguous, oneLang
