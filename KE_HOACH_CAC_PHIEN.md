@@ -23,12 +23,13 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 2b ✅ | Checksheet | `Checksheet – Tăng tốc` | **Xong 09/12/2026 (bản d1.24).** Lên bản mới / đổi cài đặt không còn tải lại toàn bộ dữ liệu; lượt kiểm gửi gọn hơn ~7 lần; Tài khoản có **Nhật ký kết nối** | **App đã phát hành 09/12/2026.** Anh làm tiếp HUONG_DAN **Phần AF** từ bước 2 (mở app các máy → Sao lưu → dán Code.gs → Phiên bản mới) |
 | 3 ✅ | Checksheet | `Checksheet – Bảo dưỡng trong biểu` | **Xong 09/12/2026 (bản d1.25).** Việc bảo dưỡng làm tại chỗ (43 việc, 11 biểu KB) nằm trong biểu của máy, lịch **theo Word KH 2027**: ngày có lịch phiếu hiện **Bảo dưỡng hôm nay**, chưa làm thì ngày sau hiện *quá hạn*; Bảng tháng/PDF có **phần B** + hàng Người bảo dưỡng; Báo cáo → **Kế hoạch – Thực hiện** cả năm. Chia danh mục 43 Checksheet / 36 M&E (tệp danh mục Claude gửi) | **Đã phát hành 09/12/2026.** HUONG_DAN **Phần AG**: Sao lưu → dán Code.gs → **`migrateSchema`** → Phiên bản mới → "phát hành Checksheet" → Mẫu → **Thêm phần bảo dưỡng** |
 | 4 ✅ | Checksheet | `Checksheet điện nước – Phiên 5` | **Xong 09/12/2026 (bản d1.27).** Ngưỡng thất thoát **riêng** cho từng đồng hồ tổng (Sửa đồng hồ / Excel); **Chờ xử lý → Thất thoát** báo Trưởng bộ phận đồng hồ tổng vượt ngưỡng của tháng vừa xong → **Ghi cách xử lý**; báo cáo tháng in bảng *Cách xử lý thất thoát*. Không làm biểu giá | **Đã phát hành 09/12/2026.** HUONG_DAN **Phần AI**: Sao lưu → dán Code.gs → **`migrateSchema`** → Phiên bản mới → "phát hành Checksheet" |
-| 5 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
-| 6 | M&E | `M&E – In hồ sơ tháng` | In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
-| 7 | M&E | `M&E – Nhập bảo dưỡng` | Chuyển các mục "Làm ở = M&E" thành tệp Excel nhập kế hoạch bảo trì và checklist của M&E, rồi anh nhập vào app | Tệp `Danh_muc_hang_muc_kiem_tra_2027.xlsx` (Claude gửi ở phiên 3, cột **Làm ở = M&E**, 36 mục) |
+| 5 ✅ | M&E | `M&E – Đơn giản duyệt` | **Xong 09/12/2026 (M&E d4.51).** Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | **Đã đẩy THẬT.** Dán Code.gs + Phiên bản mới (HUONG_DAN M&E Phần AQ) |
+| 6 ✅ | M&E | `M&E – In hồ sơ tháng` | **Xong 10/12/2026 (M&E d4.52).** In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | **Đã đẩy THẬT.** Dán Code.gs + Phiên bản mới (HUONG_DAN M&E Phần AR) |
+| 7 ✅ | M&E | `M&E – Nhập bảo dưỡng` | **Xong 10/12/2026 (M&E d4.53).** Chuyển các mục "Làm ở = M&E" thành tệp Excel nhập kế hoạch bảo trì và checklist của M&E, rồi anh nhập vào app | **Đã đẩy THẬT.** Dán Code.gs + Phiên bản mới, nhập 2 tệp Excel (HUONG_DAN M&E Phần AS) |
 | 8 ✅ | Checksheet | `Checksheet – Lưu trữ năm` | **Xong 10/12/2026 (bản d1.29, làm sớm theo ý anh).** Tài khoản → Quản trị → **Lưu trữ năm**: chuyển lượt kiểm, chỉ số, nhật ký… của năm cũ sang tệp `CS_LuuTru_<năm>` trên Drive (có sheet Tổng kết). App giữ năm nay + năm trước: năm 2026 lưu trữ được từ **01/01/2028**. In đủ Hồ sơ tháng trước khi lưu trữ | **Đã phát hành 10/12/2026.** HUONG_DAN **Phần AK**: Sao lưu → dán Code.gs → Phiên bản mới (không migrate). Lần lưu trữ đầu: đầu năm 2028 |
 
 Ghi chú:
+- **Còn lại (10/12/2026):** `Checksheet điện nước – Phiên 6` (nối app ISO với biểu điện nước + rà soát toàn app) — làm lúc nào cũng được. Lần lưu trữ năm đầu tiên: đầu năm 2028.
 - **Thứ tự mới (anh chốt 09/12/2026): làm xong Checksheet trước**, rồi mới tới M&E. Phiên 3 là phần quan trọng nhất: nhân viên biết hôm nay có việc bảo dưỡng nào.
 - Chia danh mục: anh giao cho Claude — đã chia xong 09/12/2026: **43 Checksheet / 36 M&E** (gợi ý cũ 44 / 35), lịch theo Word KH 2027.
 - M&E đã có sẵn Lưu trữ theo năm, không cần làm lại.
@@ -51,7 +52,7 @@ Ghi chú:
   - **d1.27 Thất thoát điện nước** (điện nước Phiên 5; schema 1.6.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.28** (phiếu đã gửi không quay về "Chưa kiểm", chỉ app) + **d1.29 Lưu trữ năm** (máy chủ, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
-- **M&E:** `main` = 4725882 (d4.48).
+- **M&E:** `main` = 676cba7 (d4.53) — đã xong cả 3 phiên M&E (Đơn giản duyệt, In hồ sơ tháng, Nhập bảo dưỡng).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
   - Ghi chú chi tiết ở skill `quan-ly-me`.
 - **Tệp danh mục** `Danh_muc_hang_muc_kiem_tra_2027.xlsx`:
