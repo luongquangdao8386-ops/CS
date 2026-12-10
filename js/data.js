@@ -6,16 +6,29 @@ import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDays
 
 export { KEY };
 
+// Bộ nhớ tạm giữ LỜI HỨA (promise) của lần đọc, gắn vào đúng bộ nhớ lúc bắt đầu đọc (d1.31): invalidate() chạy giữa lúc đang đọc
+// (vd phiếu trước vừa gửi xong — sự kiện cs:sent — đúng lúc quét máy sau) không làm hỏng lần đọc đó. Trước d1.31 lần đọc dở trả
+// undefined / ghi vào null → màn "Lỗi trên máy" ((intermediate value) is not iterable, Cannot read properties of null (reading 'set')).
 let memo = {};
-let bootMeta = null;
-let usersMemo = null;
+let bootMeta = null; // Promise<object>
+let usersMemo = null; // Promise<Map>
 
-/** Xóa bộ nhớ tạm sau đồng bộ, đăng xuất */
+/** Xóa bộ nhớ tạm sau đồng bộ, đăng xuất (lần đọc đang dở vẫn xong với dữ liệu nó đã đọc; lần đọc sau đọc lại từ máy) */
 export function invalidate() { memo = {}; bootMeta = null; usersMemo = null; }
 
-export async function recs(type) {
-  if (!memo[type]) memo[type] = await getRecords(type);
-  return memo[type];
+/** Đệm một lần đọc: lỗi thì bỏ khỏi bộ nhớ tạm (lần sau đọc lại), không để lỗi treo */
+function keep(p, drop) {
+  p.catch(drop);
+  return p;
+}
+
+export function recs(type) {
+  const m = memo;
+  if (!m[type]) {
+    const p = getRecords(type);
+    m[type] = keep(p, () => { if (m[type] === p) delete m[type]; });
+  }
+  return m[type];
 }
 
 export async function byId(type, id) {
@@ -33,8 +46,11 @@ export async function mapOf(type) {
   return m;
 }
 
-export async function boot() {
-  if (!bootMeta) bootMeta = (await getMeta('bootstrap')) || {};
+export function boot() {
+  if (!bootMeta) {
+    const p = getMeta('bootstrap').then((b) => b || {});
+    bootMeta = keep(p, () => { if (bootMeta === p) bootMeta = null; });
+  }
   return bootMeta;
 }
 
@@ -49,10 +65,14 @@ export function roleLevel() { return Number(session.user && session.user.role_le
 export function isOwner() { return !!(session.user && session.user.is_system_owner && roleLevel() === 4); }
 
 /** Danh bạ người dùng (mã, tên) để hiện người kiểm, người xử lý */
-export async function users() {
+export function users() {
   if (!usersMemo) {
-    usersMemo = new Map();
-    for (const u of (await getMeta('users')) || []) usersMemo.set(u.user_id, u);
+    const p = getMeta('users').then((list) => {
+      const map = new Map();
+      for (const u of list || []) map.set(u.user_id, u);
+      return map;
+    });
+    usersMemo = keep(p, () => { if (usersMemo === p) usersMemo = null; });
   }
   return usersMemo;
 }

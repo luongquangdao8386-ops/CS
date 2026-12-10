@@ -1,9 +1,9 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.30 (tổng hợp 10/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.31 (tổng hợp 10/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
 
-> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối.
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu.
 
 ## Tổng hợp — đọc trước (cập nhật d1.30)
 
@@ -983,3 +983,21 @@ Code.gs không xóa) → cài d1.30 xong là ISO nối lại, **không phải d�
 
 **Đổi mã** (lộ mã): Thuộc tính tập lệnh của `CS_MayChu_THAT` → xóa `FEED_KEY_ISO` → chạy lại `adminCreateFeedKeyIso` → dán mã mới ở app ISO
 (mã cũ hết dùng được ngay). **Ngắt hẳn**: xóa `FEED_KEY_ISO` (Trạng thái hệ thống về OFF).
+
+## Phần AM — Bản 1.0.0-d1.31: Sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu
+
+**Lỗi:** người kiểm lưu phiếu máy này rồi quét ngay máy tiếp theo. Nếu đúng lúc đó phiếu trước vừa gửi lên máy chủ xong, màn phiếu
+mới có khi hiện **"Lỗi trên máy · 本机错误"** (kèm chữ *is not iterable* hoặc *reading 'set'*) thay vì mở phiếu; quét lại thì được.
+Claude tìm ra khi đo tốc độ với 100 máy × 40 ngày lượt kiểm trên điện thoại chậm (lần thử nào cũng gặp sau 1–2 máy).
+
+**Nguyên nhân:** từ d1.28, mỗi khi một phiếu gửi xong app xóa bộ nhớ tạm để vẽ lại màn cho đúng. Lần đọc dữ liệu đang dở của màn
+phiếu mới bị xóa theo → màn vỡ. Nay bộ nhớ tạm giữ nguyên lần đọc đang dở (lần đọc sau mới đọc lại), nhiều màn đọc cùng lúc dùng chung
+một lần đọc. Dữ liệu, phiếu đã lưu không bị ảnh hưởng (phiếu luôn lưu trên máy trước rồi mới gửi).
+
+**Đo tốc độ kiểm hằng ngày** (100 máy × 40 ngày, iPhone giả lập; máy chủ trễ 6 giây mỗi lần gọi): quét tem → mở phiếu 0,2–0,4 s;
+*Tất cả ✓* ~0,1 s; Lưu → về Kiểm tra hôm nay 0,3–0,6 s — người kiểm **không chờ máy chủ** (phiếu gửi nền). Bước chậm duy nhất là
+**đăng nhập / tải lại toàn bộ** (~30 giây khi Google chậm), phiên đăng nhập giữ 30 ngày nên ít gặp.
+
+### Cài bản d1.31
+Chỉ đổi app: **không bắt buộc dán Code.gs** (máy chủ chỉ đổi số phiên bản), không migrate. Nhắn **"phát hành Checksheet"** → trang
+app lên d1.31. iPhone: đóng hẳn app rồi mở lại; máy tính: Ctrl+Shift+R. Tài khoản → Thông tin ghi `1.0.0-d1.31`.

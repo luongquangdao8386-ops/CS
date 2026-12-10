@@ -52,6 +52,7 @@ Ghi chú:
   - **d1.26 Lưu phiếu nhanh** (gửi gộp nhiều phiếu một lần gọi, không migrate): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.27 Thất thoát điện nước** (điện nước Phiên 5; schema 1.6.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.28** (phiếu đã gửi không quay về "Chưa kiểm", chỉ app) + **d1.29 Lưu trữ năm** (máy chủ, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
+  - **d1.31** (sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu, chỉ app): nhánh `claude/jolly-brahmagupta-3vnfk3`, **chưa phát hành** — "phát hành Checksheet" = đưa `main` lên nhánh.
   - **d1.30 Điện nước Phiên 6** (cửa đọc `feed.isoEvidence` cho app ISO + rà soát, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 676cba7 (d4.53) — đã xong cả 3 phiên M&E (Đơn giản duyệt, In hồ sơ tháng, Nhập bảo dưỡng).
