@@ -122,3 +122,32 @@ test('iPhone: máy chủ chưa dán Code.gs mới (không có sync.pushMany) →
     assert.deepEqual(app.consoleErrors, []);
   } finally { await app.close(); }
 });
+
+// d1.28: phiếu rời hàng chờ (máy chủ đã lưu) thì lượt kiểm máy chủ trả về được ghi ngay vào hồ sơ trên máy — trước đây phải đợi
+// lấy thay đổi (sync.changes) xong; trong lúc đó / khi lấy thay đổi lỗi, Hôm nay hiện lại "Chưa kiểm" (người dùng báo 10/12/2026)
+test('iPhone: lấy thay đổi chậm/lỗi — phiếu đã lưu máy chủ vẫn là Đã kiểm, không quay về "Chưa kiểm"', async () => {
+  const { env, asgs } = seeded();
+  const pick = asgs.slice(0, 3);
+  env.g.syncChanges_ = () => { throw new Error('giả lập lấy thay đổi hỏng'); };
+  const app = await openApp({ env, now: NOW, ...IPHONE, delays: { 'sync.pushMany': 1200, 'sync.changes': 60000 } });
+  try {
+    const { page } = app;
+    await login(page);
+    await page.waitForTimeout(800);
+    for (const a of pick) await saveCard(page, a);
+    await until(page, queueEmpty, 30000);
+    assert.equal(runsOf(env, pick).length, 3);
+    const ids = pick.map((a) => a.assignment_id);
+    const states = await page.evaluate(async (ids) => {
+      const { dueList, invalidate } = await import('./js/data.js');
+      invalidate();
+      const l = await dueList({ all: true });
+      return ids.map((id) => (l.find((d) => d.asg.assignment_id === id) || {}).state);
+    }, ids);
+    for (const s of states) assert.ok(s && !['TODO', 'LOCAL', 'SENDFAIL'].includes(s.key), JSON.stringify(states));
+    // Màn Hôm nay tự vẽ lại sau khi gửi: không còn "Đã lưu trên máy", ba máy không nằm ở Chưa kiểm
+    await page.waitForTimeout(800);
+    assert.doesNotMatch(await page.textContent('.view'), /Đã lưu trên máy/);
+    assert.deepEqual(app.consoleErrors.filter((e) => !/giả lập/.test(e)), []);
+  } finally { await app.close(); }
+});

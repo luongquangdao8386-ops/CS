@@ -298,6 +298,18 @@ window.addEventListener('cs:pending-changed', async () => {
   refresh();
 });
 
+// d1.28: phiếu trong hàng chờ vừa lưu máy chủ (đã ghi vào hồ sơ trên máy) → vẽ lại màn xem đang mở ngay, không đợi cả lượt đồng bộ
+let sentTimer = null;
+window.addEventListener('cs:sent', () => {
+  if (!app.shell) return;
+  clearTimeout(sentTimer);
+  sentTimer = setTimeout(async () => {
+    invalidate();
+    await updateSyncStatus();
+    refreshAfterSend({ committed: 1 });
+  }, 400);
+});
+
 // Quay lại app/tab: lần đồng bộ cuối quá 1 phút thì lấy thay đổi của người khác; có thay đổi thì vẽ lại màn xem đang mở
 let lastReturnSync = 0;
 async function syncOnReturn() {

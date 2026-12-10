@@ -93,13 +93,72 @@ function todayOffset(serverToday) {
   return Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 86400000);
 }
 
+/* Ghi danh sách hồ sơ trên máy lần lượt (đọc–sửa–ghi cả danh sách; hai lượt chồng nhau thì lượt sau xóa mất bản ghi của lượt trước) */
+let recChain = Promise.resolve();
+function recLock(fn) {
+  const r = recChain.then(fn, fn);
+  recChain = r.catch(() => {});
+  return r;
+}
+
 /** Áp một bản ghi máy chủ trả về (sau COMMITTED) vào cache cục bộ */
 export async function upsertLocal(type, rec) {
-  const list = await getRecords(type);
-  const id = keyOf(type, rec);
-  const i = list.findIndex((x) => keyOf(type, x) === id);
-  if (i >= 0) list[i] = rec; else list.push(rec);
-  await idb.put('cs_data', 'records', type, list);
+  return recLock(async () => {
+    const list = await getRecords(type);
+    const id = keyOf(type, rec);
+    const i = list.findIndex((x) => keyOf(type, x) === id);
+    if (i >= 0) list[i] = rec; else list.push(rec);
+    await idb.put('cs_data', 'records', type, list);
+  });
+}
+
+/**
+ * d1.28: thao tác hàng chờ vừa COMMITTED → ghi ngay bản ghi máy chủ trả về vào hồ sơ trên máy (phiếu, bất thường, ảnh, chỉ số).
+ * Trước đây phiếu rời hàng chờ mà phải đợi cả lượt đồng bộ xong (gửi hết các phiếu sau + lấy thay đổi) mới có lượt kiểm trên máy
+ * → trong lúc đó Hôm nay hiện lại "Chưa kiểm", lấy thay đổi lỗi/chậm thì "Chưa kiểm" tới lần đồng bộ sau.
+ * Không đè bản mới hơn (record_version lớn hơn) đã có trên máy.
+ */
+async function applyCommitted(op, data) {
+  if (!data || typeof data !== 'object') return 0;
+  const put = [];
+  const drop = []; // [type, pred]
+  if (op.action === 'check.submit' && data.run && data.run.run_id) {
+    put.push(['RUN', data.run]);
+    const keep = new Set();
+    for (const a of data.abnormals || []) if (a && a.abnormal_id) { put.push(['ABNORMAL', a]); keep.add(a.abnormal_id); }
+    // Máy chủ chuyển các bất thường đang mở khác của phiếu này sang Đã hủy (mục hết Không đạt)
+    drop.push(['ABNORMAL', (x) => x.run_id === data.run.run_id && x.status === 'OPEN' && !keep.has(x.abnormal_id)]);
+  } else if (op.action === 'doc.upload' && data.record && data.record.document_id) put.push(['DOCUMENT', data.record]);
+  else if (op.action === 'reading.create' && data.record && data.record.reading_id) put.push(['METER_READING', data.record]);
+  if (!put.length) return 0;
+  return recLock(async () => {
+    let n = 0;
+    const types = new Set([...put.map((x) => x[0]), ...drop.map((x) => x[0])]);
+    for (const type of types) {
+      let list = await getRecords(type);
+      let changed = false;
+      for (const [, pred] of drop.filter((x) => x[0] === type)) {
+        const before = list.length;
+        list = list.filter((x) => !pred(x));
+        if (list.length !== before) changed = true;
+      }
+      for (const [, rec] of put.filter((x) => x[0] === type)) {
+        if (rec.archived_at) continue;
+        const id = keyOf(type, rec);
+        const i = list.findIndex((x) => keyOf(type, x) === id);
+        if (i >= 0 && Number(list[i].record_version || 0) > Number(rec.record_version || 0)) continue;
+        if (i >= 0) list[i] = rec; else list.push(rec);
+        changed = true; n++;
+      }
+      if (changed) await idb.put('cs_data', 'records', type, list);
+    }
+    return n;
+  });
+}
+
+/* Báo màn đang mở: có thao tác vừa lưu máy chủ (app.js vẽ lại Hôm nay…) */
+function notifySent(n) {
+  if (n && typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new CustomEvent('cs:sent', { detail: { n } }));
 }
 
 /* Thay đổi máy chủ gửi kèm phản hồi ghi (changes_since): afterCommit dùng thay cho một lượt sync.changes nếu cùng cursor */
@@ -152,15 +211,17 @@ export async function pullChanges({ first = null, onPage } = {}) {
     const byType = {};
     for (const ch of r.data.changes) (byType[ch.entity_type] = byType[ch.entity_type] || []).push(ch);
     if (byType.RUN && r.data.dict) unpackRuns(byType.RUN.map((ch) => ch.data).filter(Boolean), r.data.dict);
-    for (const [type, chs] of Object.entries(byType)) {
-      const list = await getRecords(type);
-      const map = new Map(list.map((x) => [keyOf(type, x), x]));
-      for (const ch of chs) {
-        if (ch.op === 'TOMBSTONE') map.delete(ch.entity_id); else map.set(ch.entity_id, ch.data);
-        applied++;
+    await recLock(async () => {
+      for (const [type, chs] of Object.entries(byType)) {
+        const list = await getRecords(type);
+        const map = new Map(list.map((x) => [keyOf(type, x), x]));
+        for (const ch of chs) {
+          if (ch.op === 'TOMBSTONE') map.delete(ch.entity_id); else map.set(ch.entity_id, ch.data);
+          applied++;
+        }
+        await idb.put('cs_data', 'records', type, [...map.values()]);
       }
-      await idb.put('cs_data', 'records', type, [...map.values()]);
-    }
+    });
     cursor = r.data.next_cursor;
     await setMeta('cursor', cursor);
     if (r.data.server_today && session.settings) {
@@ -238,6 +299,8 @@ export async function recentDone() {
 
 async function markDone(op, res) {
   const p = op.payload || {};
+  // Bản ghi máy chủ vào hồ sơ trên máy trước khi rời hàng chờ: không có lúc nào phiếu vừa gửi thành "Chưa kiểm"
+  await applyCommitted(op, res && res.data).catch((e) => console.warn('applyCommitted', e));
   op.state = 'COMMITTED';
   op.last_code = res.code;
   op.result = res.data || null;
@@ -249,6 +312,7 @@ async function markDone(op, res) {
   await idb.put('cs_data', 'done', op.operation_id, op);
   await idb.del('cs_data', 'queue', op.operation_id);
   await pruneDone();
+  notifySent(1);
 }
 
 /** Giữ tối đa DONE_KEEP_MAX mục trong DONE_KEEP_DAYS ngày gần nhất */

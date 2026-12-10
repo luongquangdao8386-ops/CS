@@ -835,3 +835,15 @@ Sửa lỗi anh báo 09/12/2026: kiểm xong nhiều máy liền nhau, các phi�
 7. Thử: Chờ xử lý → nếu tháng 11 có đồng hồ tổng lệch quá ngưỡng thì có thẻ **Thất thoát**. Không có thẻ = không đồng hồ tổng
    nào vượt ngưỡng (hoặc chưa có đồng hồ tổng – nhánh). Không tạo đồng hồ/chỉ số thử trên THẬT.
    Thẻ Thất thoát báo *chưa chạy migrateSchema 1.6.0* → làm lại bước 3–4.
+
+## Phần AJ — Bản 1.0.0-d1.28: Phiếu đã gửi không quay về "Chưa kiểm"
+
+**Lỗi người dùng báo (10/12/2026):** kiểm liền nhiều máy (Phòng Máy nén khí), một lúc sau các máy đã kiểm lại hiện **Chưa kiểm** (dòng "Lần trước: hôm qua"), các máy kiểm sau nằm lâu ở **Đã lưu trên máy**.
+
+**Nguyên nhân:** phiếu gửi lên máy chủ xong thì rời hàng chờ, nhưng lượt kiểm chỉ được ghi vào dữ liệu trên điện thoại khi **cả lượt đồng bộ** xong (gửi hết các phiếu lưu sau đó rồi mới lấy thay đổi). Trong khoảng đó, hoặc khi bước lấy thay đổi chậm/lỗi trên mạng yếu, màn Hôm nay không thấy phiếu ở đâu → hiện "Chưa kiểm". Dữ liệu trên máy chủ **không mất**.
+
+**Sửa (chỉ app):** máy chủ trả lại phiếu vừa lưu → app ghi ngay vào dữ liệu trên máy (cả bất thường, ảnh, chỉ số đồng hồ) trước khi bỏ khỏi hàng chờ; màn đang mở tự vẽ lại sau mỗi phiếu gửi xong (không đợi cả lượt); các lần ghi dữ liệu trên máy đi lần lượt (không ghi đè nhau).
+
+**Cài:** máy chủ chỉ đổi số phiên bản → **không bắt buộc** dán Code.gs, không migrate. Nói "phát hành Checksheet" → trang app lên d1.28; trên iPhone đóng hẳn app rồi mở lại (hoặc kéo tải lại) để lấy bản mới.
+
+**Lưu chậm:** gửi mỗi phiếu lên Google mất vài giây (d1.26 đã gửi gộp nhiều phiếu một lượt). Nếu vẫn chậm: Tài khoản → **Nhật ký kết nối**, chụp màn hình gửi Claude (xem dòng `sync.pushMany` bao nhiêu giây, có lỗi gì).
