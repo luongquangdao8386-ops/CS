@@ -26,7 +26,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 5 | M&E | `M&E – Đơn giản duyệt` | Bỏ các bước gửi rồi chờ duyệt. Bảo trì, sửa chữa **làm xong là xong**. Có công tắc **Cần duyệt** (mặc định Tắt) | Muốn giữ bước duyệt nào thì nói khi mở phiên |
 | 6 | M&E | `M&E – In hồ sơ tháng` | In một tệp cả tháng gồm phiếu bảo trì, phiếu sửa chữa, kiểm định đã làm, có mục lục và ô ký. Tải về máy và lưu Drive | Không cần gì |
 | 7 | M&E | `M&E – Nhập bảo dưỡng` | Chuyển các mục "Làm ở = M&E" thành tệp Excel nhập kế hoạch bảo trì và checklist của M&E, rồi anh nhập vào app | Tệp `Danh_muc_hang_muc_kiem_tra_2027.xlsx` (Claude gửi ở phiên 3, cột **Làm ở = M&E**, 36 mục) |
-| 8 ✅ | Checksheet | `Checksheet – Lưu trữ năm` | **Xong 10/12/2026 (bản d1.29, làm sớm theo ý anh).** Tài khoản → Quản trị → **Lưu trữ năm**: chuyển lượt kiểm, chỉ số, nhật ký… của năm cũ sang tệp `CS_LuuTru_<năm>` trên Drive (có sheet Tổng kết). App giữ năm nay + năm trước: năm 2026 lưu trữ được từ **01/01/2028**. In đủ Hồ sơ tháng trước khi lưu trữ | **Chưa phát hành.** HUONG_DAN **Phần AK**: Sao lưu → dán Code.gs → Phiên bản mới (không migrate) → "phát hành Checksheet". Lần lưu trữ đầu: đầu năm 2028 |
+| 8 ✅ | Checksheet | `Checksheet – Lưu trữ năm` | **Xong 10/12/2026 (bản d1.29, làm sớm theo ý anh).** Tài khoản → Quản trị → **Lưu trữ năm**: chuyển lượt kiểm, chỉ số, nhật ký… của năm cũ sang tệp `CS_LuuTru_<năm>` trên Drive (có sheet Tổng kết). App giữ năm nay + năm trước: năm 2026 lưu trữ được từ **01/01/2028**. In đủ Hồ sơ tháng trước khi lưu trữ | **Đã phát hành 10/12/2026.** HUONG_DAN **Phần AK**: Sao lưu → dán Code.gs → Phiên bản mới (không migrate). Lần lưu trữ đầu: đầu năm 2028 |
 
 Ghi chú:
 - **Thứ tự mới (anh chốt 09/12/2026): làm xong Checksheet trước**, rồi mới tới M&E. Phiên 3 là phần quan trọng nhất: nhân viên biết hôm nay có việc bảo dưỡng nào.
@@ -49,7 +49,7 @@ Ghi chú:
   - **d1.25 Bảo dưỡng trong biểu** (schema 1.5.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.26 Lưu phiếu nhanh** (gửi gộp nhiều phiếu một lần gọi, không migrate): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.27 Thất thoát điện nước** (điện nước Phiên 5; schema 1.6.0, cần `migrateSchema`): **đã phát hành THẬT 09/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
-  - **d1.28** (phiếu đã gửi không quay về "Chưa kiểm", chỉ app) + **d1.29 Lưu trữ năm** (máy chủ, không migrate): nhánh `claude/lucid-goldberg-bv0aey`, **chưa phát hành** — anh làm HUONG_DAN Phần AK rồi nói "phát hành Checksheet".
+  - **d1.28** (phiếu đã gửi không quay về "Chưa kiểm", chỉ app) + **d1.29 Lưu trữ năm** (máy chủ, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 4725882 (d4.48).
   - M&E **chưa dùng thật**: dữ liệu là dữ liệu thử.
