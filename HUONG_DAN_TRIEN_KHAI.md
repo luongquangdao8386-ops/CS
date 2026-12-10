@@ -847,3 +847,43 @@ Sửa lỗi anh báo 09/12/2026: kiểm xong nhiều máy liền nhau, các phi�
 **Cài:** máy chủ chỉ đổi số phiên bản → **không bắt buộc** dán Code.gs, không migrate. Nói "phát hành Checksheet" → trang app lên d1.28; trên iPhone đóng hẳn app rồi mở lại (hoặc kéo tải lại) để lấy bản mới.
 
 **Lưu chậm:** gửi mỗi phiếu lên Google mất vài giây (d1.26 đã gửi gộp nhiều phiếu một lượt). Nếu vẫn chậm: Tài khoản → **Nhật ký kết nối**, chụp màn hình gửi Claude (xem dòng `sync.pushMany` bao nhiêu giây, có lỗi gì).
+
+## Phần AK — Bản 1.0.0-d1.29: Lưu trữ năm
+
+**Để làm gì:** bảng lượt kiểm trên Google Sheets lớn dần (mỗi lượt kiểm ~10 KB, 40 máy ≈ 15 nghìn lượt/năm). Mỗi đầu năm, anh chuyển dữ liệu của **năm cũ** sang một tệp lưu trữ riêng trên Drive. **App luôn giữ năm nay + năm trước**, nên app không chậm dần theo năm.
+
+**Lưu trữ được khi nào:** năm Y lưu trữ được từ **01/01 năm Y+2**. Năm 2026 lưu trữ được từ **01/01/2028** (lúc đó app vẫn giữ 2027 và 2028). Lưu trữ lần lượt, năm cũ nhất trước. Bây giờ (12/2026) màn chỉ báo "Năm 2026 lưu trữ được từ 01/01/2028" — **chưa phải làm gì**.
+
+**Chuyển sang tệp lưu trữ** (chép sang tệp trước, xóa khỏi bảng chính sau):
+- lượt kiểm, bất thường đã xử lý, lý do bỏ sót, xác nhận ngày của năm đó — lượt kiểm còn **Không đạt chưa xử lý** thì giữ lại trong app;
+- chỉ số điện nước của năm đó — giữ **mốc gốc** và **lần đọc cuối năm** mỗi đồng hồ để báo cáo tháng 1 năm sau vẫn tính đúng;
+- dòng ảnh của lượt kiểm / chỉ số đã chuyển (tệp ảnh vẫn nằm ở Drive);
+- nhật ký thao tác, thao tác đã xong.
+
+**Giữ nguyên trong app:** thiết bị, khu vực, mẫu, gán máy, lịch bảo dưỡng, đồng hồ, sự kiện đồng hồ, chốt tháng, cách xử lý thất thoát, người dùng, cài đặt. **PDF Hồ sơ tháng đã in** (Drive `HoSo/YYYY/MM`) giữ nguyên — đó là bản giấy cho ISO.
+
+**Sau khi lưu trữ năm Y:** Bảng tháng, báo cáo một máy, Hồ sơ tháng, Kế hoạch – Thực hiện, báo cáo điện nước của năm Y **không xem trong app được nữa** (app báo "Dữ liệu năm Y đã chuyển sang tệp lưu trữ…"). Không ghi, sửa dữ liệu năm Y được nữa. → **In đủ Hồ sơ tháng 12 tháng của năm Y trước khi lưu trữ.** Màn Lưu trữ năm nhắc vàng các tháng chưa in.
+
+**Tệp lưu trữ** `CS_LuuTru_<năm>` (Google Sheets, thư mục `LuuTru` của app trên Drive, riêng tư), các sheet:
+- **Thông tin** — năm, mốc, ai chạy, lúc nào, bản sao lưu trước khi chuyển, số dòng đã chuyển;
+- **Hồ sơ tháng** — danh sách PDF Hồ sơ tháng đã in của năm (số hồ sơ, người in, bản chốt, liên kết) + tháng chưa in;
+- **Tổng kết kiểm tra** — mỗi máy × biểu: số lượt kiểm từng tháng T1…T12, cả năm, số lượt có Không đạt;
+- **Tổng kết điện nước** — tiêu thụ từng tháng mỗi đồng hồ (— = thiếu số đo đầu/cuối kỳ);
+- rồi mỗi bảng đã chuyển một sheet (`Runs`, `Abnormals`, `MissedReasons`, `DayConfirms`, `MeterReadings`, `Documents`, `AuditLogs`, `Operations`).
+Mở tệp bằng tài khoản Google của máy chủ Checksheet; tải Excel: Tệp → Tải xuống.
+
+### Cài bản d1.29 (bây giờ)
+1. Checksheet → Tài khoản → Quản trị → **Sao lưu → Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. Mở `CS_MayChu_THAT` → Tiện ích mở rộng → Apps Script → **Code.gs** → xóa hết, dán mã ở link raw của nhánh (Claude gửi trong tin nhắn) → Lưu. **Không cần `migrateSchema`** (không thêm sheet/cột).
+3. Triển khai → Quản lý bản triển khai → Sửa → **Phiên bản mới** → Triển khai.
+4. Quản trị → Trạng thái hệ thống: máy chủ `1.0.0-d1.29`.
+5. Nhắn **"phát hành Checksheet"** → trang app lên d1.29 (gồm cả d1.28). iPhone: đóng hẳn app rồi mở lại.
+6. Thử: Tài khoản → Quản trị → **Lưu trữ năm** → thấy "Năm 2026 lưu trữ được từ 01/01/2028". Không có mục này = máy chủ chưa dán Code.gs d1.29 / chưa Phiên bản mới.
+
+### Khi lưu trữ (từ 01/01/2028, Quản trị)
+1. Báo cáo → **Hồ sơ tháng**: in đủ 12 tháng của năm cần lưu trữ (nếu chưa in).
+2. Chọn lúc không ai ghi phiếu (vd chiều tối). Tài khoản → Quản trị → **Lưu trữ năm** → xem số dòng sẽ chuyển → **Lưu trữ năm 2026** → xác nhận → PIN.
+3. Giữ trang mở: máy chủ **tự sao lưu trước** (phải *Đã kiểm chứng*, không thì dừng, chưa chuyển gì), tạo tệp, rồi chuyển từng bảng. Thường vài phút.
+4. Xong: mục **Đã lưu trữ** có nút **Mở tệp lưu trữ**.
+- Đóng trang giữa chừng: mở lại màn Lưu trữ năm → **Chạy tiếp**.
+- Lỗi giữa chừng: bấm **Chạy lại** — dùng tiếp tệp cũ, không chép trùng. Muốn lấy lại như trước: khôi phục từ bản sao lưu ghi ở sheet Thông tin (hỏi người code).

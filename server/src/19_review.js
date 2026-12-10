@@ -75,6 +75,7 @@ function missedReason_(ctx) {
 /** Xác nhận / bỏ xác nhận ngày của tháng đã chốt (d1.22) → MONTH_LOCKED; '*' (cả ngày) bị chặn khi có khu vực nào đã chốt tháng */
 function dayMonthOpen_(wd, areaIds) {
   var ym = String(wd).slice(0, 7);
+  assertNotArchived_(wd, 'work_date');
   var locks = activeLocks_().filter(function (l) { return l.ym === ym; });
   if (!locks.length) return;
   areaIds.forEach(function (a) {

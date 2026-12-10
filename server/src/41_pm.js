@@ -143,6 +143,7 @@ function pmReport_(ctx) {
   var p = ctx.req.payload || {};
   var year = String(p.year || todayVN_().slice(0, 4));
   if (!/^\d{4}$/.test(year)) throw validationError_([fieldError_('year', 'INVALID_VALUE')]);
+  assertNotArchived_(year + '-12-31', 'year');
   if (!pmMigrated_()) throw validationError_([fieldError_('year', 'MIGRATE_REQUIRED')]);
   var today = todayVN_();
   var areas = readRows_('Areas');

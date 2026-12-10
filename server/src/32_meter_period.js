@@ -262,6 +262,7 @@ function meterSummary_(ctx) {
     if (b < a) { var t0 = a; a = b; b = t0; }
     if (dayNum_(b) - dayNum_(a) + 1 > METER_SUMMARY_MAX_DAYS_) throw validationError_([fieldError_('to', 'INVALID_VALUE')]);
   }
+  assertNotArchived_(a, p.ym !== undefined ? 'ym' : 'from');
   if (p.utility_type !== undefined && p.utility_type !== '' && UTILITY_TYPES_.indexOf(p.utility_type) < 0) throw validationError_([fieldError_('utility_type', 'INVALID_VALUE')]);
   var inArea = p.area_id ? areaDescendants_(String(p.area_id)) : null;
   var only = Array.isArray(p.meter_ids) && p.meter_ids.length ? p.meter_ids.map(String) : null;

@@ -98,6 +98,10 @@ var ACTION_TABLE_ = [
   'audit.view|3|net|R',
   'backup.view|4|net|R',
   'backup.run|4|pin|W',
+  // Lưu trữ năm (d1.29)
+  'archive.view|4|net|R',
+  'archive.start|4|pin|W',
+  'archive.step|4|net|R',
   'settings.edit|4|pin|W',
   'system.status|4|net|R',
   'me.link.set|4|pin|W',

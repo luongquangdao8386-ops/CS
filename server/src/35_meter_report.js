@@ -205,6 +205,7 @@ function meterTotals_(rows) {
 function meterReportFilters_(p) {
   var ym = String(p.ym || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) throw validationError_([fieldError_('ym', 'INVALID_VALUE')]);
+  assertNotArchived_(ym, 'ym');
   if (p.utility_type !== undefined && p.utility_type !== '' && p.utility_type !== null && UTILITY_TYPES_.indexOf(p.utility_type) < 0) {
     throw validationError_([fieldError_('utility_type', 'INVALID_VALUE')]);
   }

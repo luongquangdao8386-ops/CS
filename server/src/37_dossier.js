@@ -97,6 +97,7 @@ function dossierYm_(ym) {
   ym = trimStr_(ym);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) throw validationError_([fieldError_('ym', 'INVALID_VALUE')]);
   if (ym > todayVN_().slice(0, 7)) throw validationError_([fieldError_('ym', 'FUTURE_DATE')]);
+  assertNotArchived_(ym, 'ym');
   return ym;
 }
 

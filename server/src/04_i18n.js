@@ -127,6 +127,11 @@ var SUB_MSG = {
   NOT_LOCKED: ['Tháng này chưa chốt (hoặc đã mở khóa)', '该月未结账（或已解锁）'],
   // Thất thoát (d1.27)
   BAL_NO_CHILDREN: ['Đồng hồ này không có đồng hồ nhánh nên không có cân bằng tổng – nhánh', '该仪表没有分表，无总表–分表平衡'],
+  // Lưu trữ năm (d1.29) — YEAR_ARCHIVED được thay lời có năm ở yearArchivedErr_
+  YEAR_ARCHIVED: ['Dữ liệu năm này đã chuyển sang tệp lưu trữ', '该年数据已转入归档文件'],
+  ARCHIVE_DONE: ['Năm này đã lưu trữ', '该年已归档'],
+  ARCHIVE_TOO_EARLY: ['Chưa tới lúc lưu trữ năm này — app giữ năm nay và năm trước', '尚未到归档该年的时间——应用保留今年和去年的数据'],
+  ARCHIVE_ORDER: ['Lưu trữ năm cũ hơn trước', '请先归档更早的年份'],
   TIME_MISSING: ['Thiếu giờ đọc — ghi dd/mm/yyyy hh:mm hoặc chọn giờ đọc mặc định', '缺少读表时间——请填写 dd/mm/yyyy hh:mm 或选择默认读表时间']
 };
 

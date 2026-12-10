@@ -217,6 +217,7 @@ function registerRoutes() {
   route('/admin/report-logo', lazy('./pages/admin.js', 'renderReportLogo'), { nav: 'account' });
   route('/admin/background', lazy('./pages/admin.js', 'renderBackground'), { nav: 'account' });
   route('/admin/backup', lazy('./pages/admin.js', 'renderBackup'), { nav: 'account' });
+  route('/admin/archive', lazy('./pages/archive.js', 'renderArchive'), { nav: 'account' });
   route('/admin/audit', lazy('./pages/admin.js', 'renderAudit'), { nav: 'account' });
   route('/admin/sample', lazy('./pages/admin.js', 'renderSample'), { nav: 'account' });
   // Link tem QR M&E (máy) hoặc tem đồng hồ Checksheet mở trong app (vd quét bằng Camera rồi chọn mở bằng Checksheet)

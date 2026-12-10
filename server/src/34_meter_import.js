@@ -59,7 +59,7 @@ function meterImportPlan_(ctx, p, opts) {
   // Tháng đã chốt (d1.22): chỉ số (cả chỉ số ban đầu của đồng hồ mới) thuộc / trước tháng đã chốt của khu vực → lỗi dòng MONTH_LOCKED
   var locks = activeLocks_(), lockAreas = locks.length ? areasById_() : {};
   var lockErr = function (at, areaId, field, row) {
-    var lk = locks.length && at ? meterLockAt_(at, areaId || '', locks, lockAreas) : null;
+    var lk = (locks.length || archiveUntil_()) && at ? meterLockAt_(at, areaId || '', locks, lockAreas) : null;
     return lk ? monthLockedErr_(field, lk.ym, row) : null;
   };
   var errors = [];

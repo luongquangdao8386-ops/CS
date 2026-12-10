@@ -170,6 +170,9 @@ export function esc(s) {
 /** Lời báo của phản hồi máy chủ */
 export function resMsg(r) {
   if (!r) return '';
+  // Năm đã lưu trữ (d1.29): lời báo có năm nằm ở lỗi trường
+  const e0 = r.code === 'VALIDATION_ERROR' && Array.isArray(r.errors) ? r.errors[0] : null;
+  if (e0 && e0.code === 'YEAR_ARCHIVED' && e0.message_vi) return `${e0.message_vi} · ${e0.message_zh || ''}`;
   if (r.message_vi) return `${r.message_vi} · ${r.message_zh || ''}${r.code === 'INTERNAL_ERROR' && r.data && r.data.detail ? ` (${r.data.detail})` : ''}`;
   if (r.code === 'UNKNOWN_RESULT') return biText('unknown_result');
   if (r.code === 'NETWORK_ERROR') return biText('network_error');

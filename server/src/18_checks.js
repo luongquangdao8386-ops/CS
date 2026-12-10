@@ -263,6 +263,7 @@ function checkSubmit_(ctx) {
 /** Dữ liệu một tháng của một máy (dòng gốc): lượt kiểm, bất thường, lý do bỏ sót, xác nhận ngày, gán mẫu, mẫu */
 function monthData_(machineId, ym) {
   if (!/^\d{4}-\d{2}$/.test(ym)) throw validationError_([fieldError_('ym', 'INVALID_VALUE')]);
+  assertNotArchived_(ym, 'ym');
   var mac = findOne_('Machines', 'machine_id', machineId);
   if (!mac) throw apiError_('NOT_FOUND');
   var inMonth = function (r) { return String(r.work_date || '').slice(0, 7) === ym && !r.archived_at; };

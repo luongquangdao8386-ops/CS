@@ -264,7 +264,7 @@ function readingBulk_(ctx) {
       var segUpd = null;
       var locks = activeLocks_(), areasBy = locks.length ? areasById_() : {};
       var lockedAt = function (i, iso) {
-        var lk = locks.length ? meterLockAt_(iso, m.area_id, locks, areasBy) : null;
+        var lk = locks.length || archiveUntil_() ? meterLockAt_(iso, m.area_id, locks, areasBy) : null;
         if (lk) rowErrs.push(monthLockedErr_('reading_ids', lk.ym, i));
         return !!lk;
       };

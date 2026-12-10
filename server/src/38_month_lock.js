@@ -59,6 +59,7 @@ function monthLockOf_(ym, areaId, locks) {
 
 /** Lỗi trường MONTH_LOCKED có tháng trong lời báo ("Tháng 11/2026 đã chốt…") */
 function monthLockedErr_(field, ym, row) {
+  if (arcIsArchived_(ym)) return yearArchivedErr_(field, ym, row); // năm đã lưu trữ (d1.29)
   var e = fieldError_(field, 'MONTH_LOCKED', row);
   var m = String(ym || '');
   var t = m.slice(5, 7) + '/' + m.slice(0, 4);
@@ -70,6 +71,7 @@ function monthLockedErr_(field, ym, row) {
 
 /** Ném MONTH_LOCKED khi ngày làm việc workDate thuộc tháng đã chốt của khu vực areaId (lượt kiểm, bất thường, bỏ sót, xác nhận ngày) */
 function assertMonthOpen_(workDate, areaId, field) {
+  assertNotArchived_(workDate, field || 'work_date');
   var ym = String(workDate || '').slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(ym)) return;
   var l = monthLockOf_(ym, areaId);
@@ -81,6 +83,7 @@ function meterLockAt_(at, areaId, locks, areasBy) {
   var t = at ? parseTime_(at) : null;
   if (!t) return null;
   var ym = isoVN_(t).slice(0, 7);
+  if (arcIsArchived_(isoVN_(t).slice(0, 10))) return { ym: ym, area_id: '*', status: 'ARCHIVED', archived: true }; // năm đã lưu trữ (d1.29)
   var ls = (locks || activeLocks_()).filter(function (l) { return String(l.ym) >= ym; });
   if (!ls.length) return null;
   var chain = null;
