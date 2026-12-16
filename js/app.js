@@ -299,6 +299,14 @@ window.addEventListener('cs:pending-changed', async () => {
   refresh();
 });
 
+// d1.32: lịch bảo dưỡng M&E vừa đọc lại và có thay đổi → vẽ lại Kiểm tra hôm nay (thẻ "M&E n"); màn kiểm tự vá khung của nó
+window.addEventListener('cs:me-pm-changed', () => {
+  if (!app.shell || currentPath() !== '/today' || document.querySelector('.modal')) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('.view')) return;
+  refresh();
+});
+
 // d1.28: phiếu trong hàng chờ vừa lưu máy chủ (đã ghi vào hồ sơ trên máy) → vẽ lại màn xem đang mở ngay, không đợi cả lượt đồng bộ
 let sentTimer = null;
 window.addEventListener('cs:sent', () => {

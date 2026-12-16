@@ -33,6 +33,7 @@ var HANDLERS_ = {
   'template.isoUpdate': function (ctx) { return templateIsoUpdate_(ctx); },
   'template.pmApply': function (ctx) { return templatePmApply_(ctx); },
   'pm.report': function (ctx) { return pmReport_(ctx); },
+  'pm.me': function (ctx) { return pmMe_(ctx); },
   'template.purgeInfo': function (ctx) { return templatePurgeInfo_(ctx); },
   'template.purge': function (ctx) { return templatePurge_(ctx); },
   'library.edit': function (ctx) { return libraryEdit_(ctx); },

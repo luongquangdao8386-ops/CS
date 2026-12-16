@@ -8,6 +8,7 @@ import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLoc
 import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts, isPmItem } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
+import { meDueLive, meItemsFor, meCardHtml } from '../me-pm.js';
 import { app, syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
 import { navigate, refresh } from '../router.js';
 
@@ -115,6 +116,13 @@ export async function renderCheck(view, { shell, params, query }) {
   const pmDue = new Map(pmDueFor(tpl, asg, per.work_date, await pmDoneIndex(), all.filter(isPmItem), curRunId).map((x) => [x.item.item_key, x]));
   const daily = all.filter((it) => !isPmItem(it));
   const pmList = all.filter((it) => isPmItem(it) && (pmDue.has(it.item_key) || hasVal.has(it.item_key)));
+  // Việc bảo dưỡng làm ở M&E trên máy này (d1.32): chỉ để biết — hiện khi phiếu là hôm nay / hôm qua (ca đêm); bản cũ thì hỏi lại nền
+  const meShow = per.work_date >= addDaysIso(today(), -1);
+  const meRec = meShow ? await meDueLive((n) => {
+    const slot = view.querySelector('#ck-me-slot');
+    if (slot && slot.isConnected) slot.innerHTML = meCardHtml(meItemsFor(n, mac.machine_id));
+  }) : null;
+  const meCard = meShow ? meCardHtml(meItemsFor(meRec, mac.machine_id)) : '';
   const items = [...daily, ...pmList];
   if (!items.length) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('check.no_items')}</p></div>`; return; }
 
@@ -289,6 +297,7 @@ export async function renderCheck(view, { shell, params, query }) {
     ${queued && !stuckQ ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
     ${stuckQ ? `<p class="banner warn" id="ck-stuck">${bi('check.draft_stuck')} ${bi(ro ? 'check.draft_stuck_ro' : 'check.draft_stuck_save')}${stuckMsg(stuckQ)} <a class="btn tiny" href="#/account/drafts">${bi('tile.drafts')}</a></p>` : ''}
     ${run && !ro ? `<p class="banner info">${bi('check.editing')}</p>` : ''}
+    <div id="ck-me-slot">${meCard}</div>
     <div class="ck-progress"><div class="row between small"><span>${bi('chk.filled')} <b id="ck-filled"></b></span><span id="ck-pct"></span></div><div class="bar-track"><div class="bar-fill" id="ck-bar"></div></div></div>
     ${ro || !fillOk.length ? '' : `<div class="row ck-fill"><button type="button" class="btn small" id="ck-all-ok">${bi('chk.all_ok')}</button>${fillStop.length ? `<button type="button" class="btn small" id="ck-all-stop">${bi('chk.all_stop')}</button>` : ''}<span class="muted small">${bi('chk.fill_hint')}</span></div>`}
     ${body}

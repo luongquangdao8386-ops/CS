@@ -45,6 +45,8 @@ var ACTION_TABLE_ = [
   'template.isoUpdate|3|pin|W',
   'template.pmApply|3|pin|W',
   'pm.report|1|net|R',
+  // Đọc lịch bảo dưỡng M&E (d1.32): phần việc M&E cho báo cáo Kế hoạch – Thực hiện và "hôm nay M&E có việc gì" — chỉ đọc, khu vực mình
+  'pm.me|1|net|R',
   // Xóa hẳn mẫu: mẫu đã có dữ liệu kiểm thì chỉ owner (kiểm trong templatePurge_)
   'template.purgeInfo|3|net|R',
   'template.purge|3|pin|W',

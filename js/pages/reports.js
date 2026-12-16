@@ -7,6 +7,7 @@ import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
 import { pmPlan } from '../judge.js';
+import { meDue } from '../me-pm.js';
 import { reportLogo, logoBytes, logoSize } from '../report-logo.js';
 import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy } from './month.js';
 
@@ -25,7 +26,9 @@ export function reportTabs(active, { ut = true, ds = false, pm = false } = {}) {
 /** Thẻ theo dữ liệu trên máy: Điện nước khi có đồng hồ khu vực mình, Hồ sơ tháng khi được in cả tập,
  * Kế hoạch – Thực hiện (d1.25) khi có mẫu đang dùng có lịch bảo dưỡng */
 export async function reportTabsFor(active) {
-  const pm = (await recs('TEMPLATE')).some((t) => t.active && Object.keys(pmPlan(t)).length);
+  // Thẻ Kế hoạch – Thực hiện: có biểu có lịch bảo dưỡng, hoặc đã nối M&E (d1.32: có phần việc làm ở M&E)
+  const me = await meDue({ refresh: false });
+  const pm = (await recs('TEMPLATE')).some((t) => t.active && Object.keys(pmPlan(t)).length) || !!(me && me.linked && me.plans.length);
   return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start'), pm });
 }
 

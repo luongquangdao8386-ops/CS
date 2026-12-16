@@ -1,9 +1,9 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.31 (tổng hợp 10/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.32 (tổng hợp 16/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
 
-> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu.
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E.
 
 ## Tổng hợp — đọc trước (cập nhật d1.30)
 
@@ -17,6 +17,7 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 | Mẫu checksheet, thư viện hạng mục, tiêu chuẩn riêng từng máy, xóa hẳn mẫu | Mẫu checksheet | F, J, K, L, M |
 | 12 biểu KB-01…12, ký hiệu ✓✗△○●B, lịch ngày nghỉ | Mẫu → Tạo bộ biểu; Quản trị → Lịch ngày nghỉ | S |
 | Bảo dưỡng trong biểu (lịch theo Word KH 2027), Kế hoạch – Thực hiện năm | Phiếu kiểm (phần Bảo dưỡng hôm nay); Báo cáo → Kế hoạch – Thực hiện | AG |
+| Việc bảo dưỡng làm ở M&E: xem trên phiếu, ở Kiểm tra hôm nay và trong Kế hoạch – Thực hiện (chỉ đọc) | Phiếu kiểm (khung Bảo dưỡng ở M&E); Báo cáo → Kế hoạch – Thực hiện | AN |
 | Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
 | Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI |
@@ -51,6 +52,7 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 | Phiếu nằm mãi "Đã lưu trên máy · chờ gửi" | Mất mạng, hoặc máy chủ từ chối (kỳ đã kiểm ở máy khác) | Tài khoản → Nháp chờ gửi xem lý do; Phần AC |
 | Không ghi/sửa được, báo tháng đã chốt | Tháng đã Chốt tháng | Trưởng bộ phận mở khóa có lý do (Phần AD) |
 | App ISO thẻ Checksheet báo "App kia từ chối" | Máy chủ Checksheet chưa có d1.30, hoặc mã kết nối khác | Phần AL |
+| Kế hoạch – Thực hiện báo *máy chủ M&E chưa có cửa đọc lịch* | M&E chưa dán Code.gs d4.54 / chưa Phiên bản mới | Phần AN |
 
 ## Hai môi trường
 
@@ -1001,3 +1003,52 @@ một lần đọc. Dữ liệu, phiếu đã lưu không bị ảnh hưởng (p
 ### Cài bản d1.31
 Chỉ đổi app: **không bắt buộc dán Code.gs** (máy chủ chỉ đổi số phiên bản), không migrate. Nhắn **"phát hành Checksheet"** → trang
 app lên d1.31. iPhone: đóng hẳn app rồi mở lại; máy tính: Ctrl+Shift+R. Tài khoản → Thông tin ghi `1.0.0-d1.31`.
+
+## Phần AN — Bản 1.0.0-d1.32: Đọc lịch bảo dưỡng M&E
+
+**Để làm gì:** việc bảo dưỡng chia hai nơi làm (danh mục 2027: 43 việc **Checksheet**, 36 việc **M&E**). Việc Checksheet nằm trong biểu
+(Phần AG); việc M&E làm và ghi ở **app M&E** (kế hoạch bảo trì → phiếu bảo trì, M&E bản d4.54 lịch theo đúng ngày Word KH 2027). Từ bản
+này Checksheet **đọc** lịch + phiếu của M&E để:
+- **Báo cáo → Kế hoạch – Thực hiện** có đủ cả hai phần — một bảng đặt cạnh bản KH năm (Word có cả mục Checksheet lẫn M&E) khi ISO đánh giá;
+- nhân viên quét QR máy thấy **hôm nay M&E có việc bảo dưỡng gì** trên máy đó.
+
+Checksheet **không ghi gì** sang M&E và không cho tích việc M&E (tránh ghi hai nơi). Muốn ghi việc M&E đã làm → mở app M&E, làm phiếu bảo trì.
+
+**Anh sẽ thấy:**
+- **Báo cáo → Kế hoạch – Thực hiện:** mỗi kế hoạch bảo trì M&E một dòng có nhãn **M&E**, dưới tên là mã kế hoạch (KH-…) và các bước
+  checklist; ô tháng như phần Checksheet: ✓ làm đúng ngày · ◐ làm muộn · ✗ bỏ · ! quá hạn (phiếu còn mở) · • hôm nay · ⊘ phiếu đã hủy.
+  Phiếu M&E **ngoài lịch** có dấu **+** (khung nét đứt), không tính vào số đợt kế hoạch. Rê chuột vào ô (máy tính) thấy mã phiếu, ngày
+  làm, người làm. Máy chỉ có việc M&E (không có biểu KB có lịch) hiện mục riêng "chỉ có việc làm ở M&E".
+  - Ô chọn mới **Mọi nơi làm / Làm ở Checksheet / Làm ở M&E**; Excel có thêm cột **Làm ở** và **Phiếu M&E**.
+  - Dòng "Phần M&E đọc từ app M&E lúc …" + nút **Đọc lại lịch M&E** (lấy ngay, không đợi 10 phút).
+- **Kiểm tra hôm nay:** máy có việc M&E hôm nay hoặc quá hạn chưa làm có thẻ xanh **Việc M&E n** (không tính vào "Chưa kiểm").
+- **Phiếu kiểm** (quét QR): khung **Bảo dưỡng ở M&E** ở đầu phiếu — mỗi kế hoạch một dòng: *Hôm nay* / *Quá hạn N ngày* (KH ngày …) /
+  *Đã làm* / *Sắp tới* (≤ 7 ngày), mã phiếu M&E hoặc "M&E chưa lập phiếu", bấm **N bước** xem checklist. Không có ô tích.
+
+**Cách app lấy:** máy chủ Checksheet hỏi M&E bằng **chính link /exec + mã kết nối đã dán ở Kết nối M&E** (không cần mã mới), giữ bản đọc
+10 phút; bấm **Cập nhật từ M&E** (Thiết bị) cũng đọc lại. Điện thoại giữ bản việc M&E của 31 ngày trước – 7 ngày sau, hỏi lại mỗi 30 phút
+khi mở Kiểm tra hôm nay / phiếu. M&E không trả lời thì dùng bản đọc trước (báo cáo ghi rõ giờ đọc).
+Máy ghép theo **ID thiết bị** (Checksheet lấy nguyên ID của M&E) — đổi mã, đổi tên bên M&E không lệch. Người dùng chỉ thấy máy khu vực mình.
+
+### Cài bản d1.32
+**Trước hết, bên M&E** phải có bản **d4.54** trên máy chủ THẬT (`ME_MayChu_THAT`): HUONG_DAN của M&E **Phần AT** (Sao lưu → dán Code.gs
+`main` → `healthCheck` → Phiên bản mới → sau cùng `migrateSchema` 1.5.9) và đã nhập tệp `NhapBaoDuong_ME_2027.xlsx`. Chưa có thì Checksheet
+vẫn chạy bình thường, chỉ báo "máy chủ M&E chưa có cửa đọc lịch".
+
+1. Checksheet → Tài khoản → Quản trị → **Sao lưu → Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → **Code.gs** → xóa hết → dán mã ở link raw Claude gửi → **Lưu**. **Không cần `migrateSchema`.**
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.32`; dòng mới **Lịch bảo dưỡng M&E (đọc gần nhất)**:
+   - `OK · <giờ> · N kế hoạch năm 2026` — nối được (năm 2026 có thể 0 kế hoạch vì lịch M&E bắt đầu 2027; mở Kế hoạch – Thực hiện **Năm
+     2027** thì dòng này ghi số kế hoạch 2027);
+   - `FORBIDDEN` — M&E chưa dán Code.gs d4.54 / chưa Phiên bản mới → làm Phần AT bên M&E rồi bấm **Đọc lại lịch M&E**;
+   - lỗi khác (mạng…) — đợi vài phút, thử lại.
+5. Nhắn **"phát hành Checksheet"** → trang app lên d1.32. iPhone: đóng hẳn app rồi mở lại; máy tính: Ctrl+Shift+R.
+6. Báo cáo → **Kế hoạch – Thực hiện** → **Năm 2027**: có các dòng **M&E** (29–76 kế hoạch tùy cách nhập bên M&E). Đối chiếu nhanh vài
+   ngày với Word KH 2027.
+
+**Lưu ý:**
+- Máy bên M&E mà Checksheet chưa có (vừa thêm ở M&E, chưa tới giờ lấy thiết bị) vẫn hiện trong báo cáo theo mã M&E; bấm **Cập nhật từ M&E**
+  để Checksheet lấy ngay.
+- Lịch M&E sửa ở **app M&E** (Bảo trì → Kế hoạch). Lịch việc Checksheet sửa ở **Mẫu** (Phần AG). Hai bên không chép lịch cho nhau.
+- Hồ sơ tháng của Checksheet **không** in phiếu M&E — phiếu M&E in ở **Hồ sơ tháng của M&E** (M&E d4.52).

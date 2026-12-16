@@ -6,6 +6,7 @@ import { dueList, roleLevel, today, currentShift, nowMs, shifts, openAbnormals, 
 import { periodSpan } from '../judge.js';
 import { scanAndOpen } from '../app.js';
 import { meterDueList, needsRead } from '../meters.js';
+import { meDue, meOpenCount, meTag } from '../me-pm.js';
 
 let filter = 'todo';
 
@@ -57,6 +58,8 @@ export async function renderToday(view, { shell }) {
   const lvl = roleLevel();
   const list = await dueList();
   const um = await users();
+  // Việc bảo dưỡng làm ở M&E hôm nay / quá hạn trên máy (d1.32): thẻ "M&E n" — chỉ để biết, không tính vào Chưa kiểm
+  const meN = meOpenCount(await meDue());
   // Ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch", chưa kiểm): không phải kiểm — chỉ hiện ở "Tất cả", vẫn mở kiểm được
   // Bảo dưỡng định kỳ (d1.25): phiếu còn việc bảo dưỡng đến hạn chưa làm vẫn là "Chưa kiểm" (kể cả ngày nghỉ)
   const pmOpen = (d) => !!d.pm && d.pm.done < d.pm.n;
@@ -103,7 +106,7 @@ export async function renderToday(view, { shell }) {
     const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}${['WEEK', 'MONTH'].includes(d.tpl.frequency) && d.run.work_date ? ` · ${bi('home.checked_on', { D: fmtDate(d.run.work_date) })}` : ''}` : lastText(d.last, null))
       + (d.state.key === 'SENDFAIL' || d.state.draft ? ` · <span class="t-red-text">${bi('home.draft_stuck')}</span>` : '');
     return `<a class="due-item st-${d.state.key.toLowerCase()}${d.period && (d.state.key !== 'OFFDAY' || pmOpen(d)) ? '' : ' dim'}" href="${href}">
-      <div class="due-main"><div class="due-top"><span class="code">${esc(d.mac.machine_code)}</span>${d.period ? stateBadge(d.state) : badge('state.OFF_SHIFT')}${pmTag(d.pm)}</div>
+      <div class="due-main"><div class="due-top"><span class="code">${esc(d.mac.machine_code)}</span>${d.period ? stateBadge(d.state) : badge('state.OFF_SHIFT')}${pmTag(d.pm)}${meTag(meN.get(d.mac.machine_id))}</div>
       <div class="due-name">${esc(nameText(d.mac))}</div>
       <div class="muted small">${esc(nameText(d.tpl))} · ${freqText(d.tpl, d.items)}${sub}</div></div>${ICON.chevron}</a>`;
   };

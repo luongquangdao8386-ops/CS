@@ -128,10 +128,19 @@ export function meFeed({ rev = 'r1', locations, equipment } = {}) {
 
 /** Nối máy chủ giả với "M&E" trả feed; trả hàm đổi feed */
 export function linkMe(env, feed = meFeed()) {
-  const state = { feed, calls: 0 };
+  // pm: lịch bảo dưỡng M&E (feed.maintenance, M&E d4.54) — object, hàm (year) → object, hoặc null = M&E cũ chưa có cửa (FORBIDDEN)
+  const state = { feed, calls: 0, pm: null, pmCalls: 0, pmDown: false };
   env.urlFetch.handler = (url, o) => {
     state.calls++;
     const body = JSON.parse(o.payload);
+    if (url === ME_EXEC && body.action === 'feed.maintenance') {
+      state.pmCalls++;
+      if (state.pmDown) throw new Error('Address unavailable');
+      if (body.payload.key !== ME_KEY || !state.pm) return { ok: false, code: 'FORBIDDEN' };
+      const d = typeof state.pm === 'function' ? state.pm(body.payload.year) : state.pm;
+      if (body.payload.since_rev && body.payload.since_rev === d.rev) return { ok: true, code: 'OK', data: { unchanged: true, rev: d.rev } };
+      return { ok: true, code: 'OK', data: d };
+    }
     if (url !== ME_EXEC || body.action !== 'feed.equipment') return { code: 404, body: { ok: false, code: 'NOT_FOUND' } };
     if (body.payload.key !== ME_KEY) return { ok: false, code: 'FORBIDDEN' };
     if (body.payload.since_rev && body.payload.since_rev === state.feed.rev) return { ok: true, code: 'OK', data: { unchanged: true, rev: state.feed.rev } };

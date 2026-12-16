@@ -4,12 +4,13 @@
 
 var ME_EXEC_RE_ = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
 
-/** Gọi feed.equipment của M&E. Mất phản hồi (chặng chuyển hướng của Google) thì thử lại tối đa 3 lần. */
-function meFetchWith_(url, key, sinceRev) {
+/** Gọi một cửa đọc của M&E (feed.equipment, feed.maintenance…) bằng mã kết nối. Mất phản hồi (chặng chuyển hướng của Google) thì thử
+ * lại tối đa 3 lần. Lỗi → ME_LINK_FAILED {reason}: mã lỗi M&E trả (FORBIDDEN: sai mã hoặc M&E chưa có cửa này) hoặc lỗi mạng. */
+function meFeedCall_(url, key, action, payload) {
   var dev = prop_('ME_FEED_DEVICE_ID');
   if (!isUuidV4_(dev)) { dev = uuid_(); setProp_('ME_FEED_DEVICE_ID', dev); }
   var body = JSON.stringify({
-    api_contract_version: '1.0', action: 'feed.equipment', payload: { key: key, since_rev: sinceRev || '', client: APP_ID },
+    api_contract_version: '1.0', action: action, payload: Object.assign({ key: key, client: APP_ID }, payload || {}),
     device_id: dev, app_version: SERVER_VERSION
   });
   var json = null, lastErr = '';
@@ -27,6 +28,11 @@ function meFetchWith_(url, key, sinceRev) {
   if (!json) throw apiError_('ME_LINK_FAILED', { reason: lastErr || 'NO_RESPONSE' }, [fieldError_('exec_url', 'ME_LINK_FAILED')]);
   if (!json.ok) throw apiError_('ME_LINK_FAILED', { reason: json.code || 'ERROR' }, [fieldError_('key', 'ME_LINK_FAILED')]);
   return json.data || {};
+}
+
+/** Gọi feed.equipment của M&E */
+function meFetchWith_(url, key, sinceRev) {
+  return meFeedCall_(url, key, 'feed.equipment', { since_rev: sinceRev || '' });
 }
 
 function meLinked_() { return !!(prop_('ME_EXEC_URL') && prop_('ME_FEED_KEY')); }
@@ -137,6 +143,7 @@ function syncMachinesHourly() {
 /** machine.sync: Trưởng bộ phận/Quản trị bấm "Cập nhật từ M&E" */
 function machineSyncAction_(ctx) {
   var out = syncMachines_(true);
+  mePmForget_(); // lịch bảo dưỡng M&E cũng đọc lại ở lần xem sau
   out.last_sync_at = isoVN_(now_());
   return out;
 }

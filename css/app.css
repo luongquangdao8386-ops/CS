@@ -1100,6 +1100,10 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .due-item > svg { color: var(--muted); width: 20px; height: 20px; }
 .due-main { flex: 1; min-width: 0; }
 .due-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* d1.32: thẻ Bảo dưỡng + M&E cùng hàng → xuống dòng, không bóp mã máy / trạng thái */
+.due-top { flex-wrap: wrap; row-gap: 4px; }
+.due-top > * { flex-shrink: 0; }
+.due-top .tag { margin-left: 0; }
 .due-name { font-weight: 700; margin: 2px 0; }
 .home-web { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
 .home-web-side { position: sticky; top: 76px; }
@@ -1567,6 +1571,24 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
   .pm-wrap { overflow: visible; }
   .pm-tbl { font-size: 8pt; }
 }
+
+/* Đọc lịch bảo dưỡng M&E (d1.32) */
+.tag.me-src { background: #E6EDF5; color: var(--navy); font-size: 0.6875rem; padding: 0 6px; font-weight: 700; vertical-align: 1px; }
+.tag.me-tag { background: #E6EDF5; color: var(--navy); font-size: 0.6875rem; padding: 1px 7px; margin-left: 4px; }
+.me-pm { border-left: 4px solid #6C8EB5; }
+.me-pm .grp-title { margin-top: 0; }
+.me-line { padding: 8px 0; border-top: 1px solid var(--line); }
+.me-line:first-of-type { border-top: 0; }
+.me-line .me-top { line-height: 1.35; }
+.me-line .me-st { margin: 4px 0 2px; }
+.me-steps summary { cursor: pointer; color: var(--navy); }
+.me-steps ol { margin: 4px 0 0; padding-left: 20px; }
+.pm-me-row td.l { background: #F6F8FB; }
+.pm-me-sub { margin-top: 2px; }
+.pm-o.pm-CANCELLED { color: #6B7785; text-decoration: line-through; }
+.pm-o.pm-extra { outline: 1px dashed #8FA3B8; }
+.pm-me-at { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media print { .pm-me-at .btn { display: none; } }
 
 /* Lưu trữ năm (d1.29) */
 .arc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; }

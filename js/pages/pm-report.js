@@ -2,30 +2,68 @@
 // (Templates.plan_json theo Kế hoạch năm) → mỗi việc bảo dưỡng → 12 tháng, mỗi ngày kế hoạch một ô: làm đúng ngày (xanh), làm muộn
 // trong đợt (vàng), bỏ (đỏ, tới đợt sau vẫn chưa làm), quá hạn (đỏ, đợt chưa hết), hôm nay, chưa tới (xám). Để đặt cạnh bản KH năm
 // (Word) khi ISO đánh giá: in trang (khổ ngang) hoặc tải Excel. Số liệu do máy chủ tính (pm.report) nên cần mạng.
+// d1.32 ("Checksheet – Đọc lịch bảo dưỡng M&E"): thêm phần việc "Làm ở = M&E" đọc từ M&E (pm.me → feed.maintenance): mỗi kế hoạch bảo
+// trì M&E một dòng (nhãn M&E, các bước checklist), ghép vào đúng máy; phiếu ngoài lịch hiện dấu +, không tính vào số đợt kế hoạch.
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
-import { mapOf, inMyAreas, today } from '../data.js';
+import { mapOf, inMyAreas, today, can } from '../data.js';
 import { busy } from '../form.js';
 import { app } from '../app.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
 import { offerFile, reportTabsFor } from './reports.js';
 
-const F = { y: '', a: '', t: '' };
-let cache = null; // {key, at, data}
+const F = { y: '', a: '', t: '', s: '' };
+let cache = null; // {key, at, data, me}
 const online = () => navigator.onLine && !app.offline;
 const ST = ['DONE', 'LATE', 'MISSED', 'OVERDUE', 'DUE', 'PLANNED'];
-const SYM = { DONE: '✓', LATE: '◐', MISSED: '✗', OVERDUE: '!', DUE: '•', PLANNED: '' };
+const SYM = { DONE: '✓', LATE: '◐', MISSED: '✗', OVERDUE: '!', DUE: '•', PLANNED: '', CANCELLED: '⊘' };
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
+const symOf = (o) => (SYM[o.status] || '') + (o.extra ? '+' : '');
 
-/** Chữ một đợt: "08/01 · làm 11/01 (muộn 3 ngày) · Tên" */
+/** Chữ một đợt: "08/01 · làm 11/01 (muộn 3 ngày) · Tên · phiếu M&E" */
 function occTitle(o) {
-  return [biText('pm.plan_on', { D: dm(o.plan) }), biText('pm_st.' + o.status), o.done ? biText('pmr.done_on', { D: dm(o.done) }) : '', o.late ? biText('pm.late_n', { N: o.late }) : '', o.by, o.sym].filter(Boolean).join(' · ');
+  return [biText('pm.plan_on', { D: dm(o.plan) }), biText('pm_st.' + o.status), o.extra ? biText('pmr.extra') : '', o.done ? biText('pmr.done_on', { D: dm(o.done) }) : '',
+    o.late ? biText('pm.late_n', { N: o.late }) : '', o.by, o.sym, o.wo ? biText('mepm.wo', { C: o.wo }) : ''].filter(Boolean).join(' · ');
 }
 
-/** Tỉ lệ làm đúng hạn trên các đợt đã tới hạn (không tính chưa tới, hôm nay) */
+/** Tỉ lệ làm đúng hạn trên các đợt đã tới hạn (không tính chưa tới, hôm nay, đã hủy) */
 export function onTimePct(t) {
   const due = t.done + t.late + t.missed + t.overdue;
   return due ? Math.round((t.done / due) * 1000) / 10 : null;
+}
+
+/** Một kế hoạch bảo trì M&E → một dòng việc của báo cáo (đợt: plan = ngày kế hoạch) */
+function meItem(p) {
+  return {
+    src: 'ME', item_key: 'me:' + p.plan_id, name_vi: p.title_vi, name_zh: p.title_zh, cycle: p.cycle || '', plan_code: p.plan_code, steps: p.steps || [],
+    active: p.active !== false,
+    occ: p.occ.map((o) => ({ plan: o.date, status: o.status, late: o.late || 0, done: o.done || '', by: o.by || '', sym: '', wo: o.wo || '', extra: !!o.extra }))
+  };
+}
+
+/**
+ * Ghép phần M&E vào các máy của báo cáo: máy đã có dòng (biểu KB có lịch) thì thêm việc M&E vào cuối; máy chưa có thì thêm mục máy mới
+ * (chỉ việc M&E). Trả bản mới (không sửa dữ liệu đệm).
+ */
+export function mergeMe(rows, me) {
+  const out = rows.map((r) => ({ ...r, items: r.items.map((it) => ({ ...it, src: 'CS' })) }));
+  if (!me || !Array.isArray(me.plans)) return out;
+  const byMac = new Map();
+  out.forEach((r) => { if (!byMac.has(r.machine_id)) byMac.set(r.machine_id, r); });
+  me.plans.forEach((p) => {
+    let r = byMac.get(p.machine_id);
+    if (!r) {
+      r = {
+        assignment_id: '', machine_id: p.machine_id, machine_code: p.machine_code, machine_name_vi: p.machine_name_vi, machine_name_zh: p.machine_name_zh,
+        area: p.area || '', template_id: '', template_code: '', template_name_vi: '', template_name_zh: '', form_code: '', active: true, me_only: true, items: []
+      };
+      byMac.set(p.machine_id, r);
+      out.push(r);
+    }
+    r.items.push(meItem(p));
+  });
+  out.sort((x, y) => String(x.machine_code).localeCompare(String(y.machine_code)) || String(x.template_code).localeCompare(String(y.template_code)));
+  return out;
 }
 
 export async function renderPmReport(view, { shell, query }) {
@@ -41,69 +79,105 @@ export async function renderPmReport(view, { shell, query }) {
   const head = `${tabs}<div class="toolbar rp-filters no-print"><div class="row">
       <select class="inp sel" id="pr-y" aria-label="${esc(biText('pmr.year'))}">${years.map((y) => `<option value="${y}"${y === F.y ? ' selected' : ''}>${esc(biText('pmr.year_n', { Y: y }))}</option>`).join('')}</select>
       ${areas.length > 1 ? `<select class="inp sel" id="pr-a"><option value="">${esc(biText('mr.all_areas'))}</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === F.a ? ' selected' : ''}>${esc(nameText(a))}</option>`).join('')}</select>` : ''}
-      <select class="inp sel" id="pr-t" hidden></select></div>
+      <select class="inp sel" id="pr-t" hidden></select><select class="inp sel" id="pr-s" hidden aria-label="${esc(biText('pmr.src'))}"></select></div>
       <div class="row"><button type="button" class="btn small primary" id="pr-print">${ICON.file}<span>${bi('pmr.print')}</span></button>
         <button type="button" class="btn small" id="pr-xlsx">${ICON.excel}<span>${bi('rp.excel')}</span></button></div></div>`;
   if (!online()) { view.innerHTML = head + `<p class="banner warn">${bi('pmr.need_network')}</p>`; wire(view, shell, null); return; }
   view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
   const key = [F.y, F.a].join('|');
-  let d = cache && cache.key === key && Date.now() - cache.at < 60000 ? cache.data : null;
-  if (!d) {
-    const r = await api('pm.report', { year: F.y, area_id: F.a || undefined }, { retry: true });
+  let c = cache && cache.key === key && Date.now() - cache.at < 60000 ? cache : null;
+  if (!c) {
+    // Phần Checksheet và phần M&E hỏi cùng lúc; phần M&E lỗi không làm hỏng báo cáo
+    const withMe = await can('pm.me');
+    const [r, rm] = await Promise.all([
+      api('pm.report', { year: F.y, area_id: F.a || undefined }, { retry: true }),
+      withMe ? api('pm.me', { year: Number(F.y), area_id: F.a || undefined }, { retry: true }).catch(() => null) : Promise.resolve(null)
+    ]);
     if (!r.ok) {
       const mig = (r.errors || []).some((e) => e.code === 'MIGRATE_REQUIRED');
       view.innerHTML = head + `<p class="banner warn">${mig ? bi('pmr.migrate') : esc(resMsg(r))}</p>`;
       wire(view, shell, null);
       return;
     }
-    d = r.data;
-    cache = { key, at: Date.now(), data: d };
+    c = cache = { key, at: Date.now(), data: r.data, me: !withMe ? null : rm && rm.ok ? rm.data : { linked: true, ok: false, code: (rm && rm.code) || 'NETWORK', plans: [] } };
   }
-  // Lọc biểu (KB-xx) trên máy
-  const tpls = [...new Map(d.rows.map((r) => [r.template_id, r])).values()].sort((a, b) => String(a.template_code).localeCompare(String(b.template_code)));
+  const d = c.data;
+  const all = mergeMe(d.rows, c.me);
+  const hasMe = all.some((r) => r.items.some((it) => it.src === 'ME'));
+  // Lọc biểu (KB-xx) và nơi làm trên máy
+  const tpls = [...new Map(all.filter((r) => r.template_id).map((r) => [r.template_id, r])).values()].sort((a, b) => String(a.template_code).localeCompare(String(b.template_code)));
   if (F.t && !tpls.some((t) => t.template_id === F.t)) F.t = '';
-  const rows = d.rows.filter((r) => !F.t || r.template_id === F.t);
-  view.innerHTML = head + pageHtml(d, rows);
+  if (!hasMe) F.s = '';
+  const rows = all.filter((r) => !F.t || r.template_id === F.t)
+    .map((r) => (F.s ? { ...r, items: r.items.filter((it) => it.src === F.s) } : r)).filter((r) => r.items.length);
+  view.innerHTML = head + pageHtml(d, rows, c.me, hasMe);
   const ts = $('#pr-t', view);
   if (tpls.length > 1) {
     ts.hidden = false;
     ts.innerHTML = `<option value="">${esc(biText('rp.all_templates'))}</option>${tpls.map((t) => `<option value="${esc(t.template_id)}"${t.template_id === F.t ? ' selected' : ''}>${esc(t.form_code || t.template_code)} · ${esc(nameText({ name_vi: t.template_name_vi, name_zh: t.template_name_zh }))}</option>`).join('')}`;
   }
-  wire(view, shell, { d, rows });
+  const ss = $('#pr-s', view);
+  if (hasMe) {
+    ss.hidden = false;
+    ss.innerHTML = [['', 'pmr.src_all'], ['CS', 'pmr.src_CS'], ['ME', 'pmr.src_ME']].map(([v, k]) => `<option value="${v}"${v === F.s ? ' selected' : ''}>${esc(biText(k))}</option>`).join('');
+  }
+  wire(view, shell, { d, rows, me: c.me });
 }
 
-/** Tổng theo các dòng đang xem */
+/** Tổng theo các dòng đang xem (phiếu M&E ngoài lịch không phải đợt kế hoạch) */
 function totalsOf(rows) {
-  const t = { plan: 0, done: 0, late: 0, missed: 0, overdue: 0, due: 0, planned: 0 };
-  rows.forEach((r) => r.items.forEach((it) => it.occ.forEach((o) => { t.plan++; t[o.status.toLowerCase()]++; })));
+  const t = { plan: 0, done: 0, late: 0, missed: 0, overdue: 0, due: 0, planned: 0, cancelled: 0 };
+  rows.forEach((r) => r.items.forEach((it) => it.occ.forEach((o) => { if (o.extra) return; t.plan++; t[o.status.toLowerCase()]++; })));
   return t;
 }
 
-function pageHtml(d, rows) {
+/** Dòng báo phần M&E: đọc lúc…, chưa nối, M&E chưa có cửa, M&E không trả lời (đang dùng bản cũ) */
+function meNote(me) {
+  if (!me) return '';
+  if (!me.linked) return `<p class="muted small no-print">${bi('pmr.me_not_linked')}</p>`;
+  const again = `<button type="button" class="btn tiny no-print" id="pr-me-refresh">${ICON.refresh}<span>${bi('pmr.me_refresh')}</span></button>`;
+  if (!me.ok) return `<p class="banner warn no-print">${me.code === 'FORBIDDEN' ? bi('pmr.me_old') : bi('pmr.me_fail', { C: me.code || '—' })} ${again}</p>`;
+  if (me.stale) return `<p class="banner warn no-print">${bi('pmr.me_stale', { D: fmtDateTime(me.fetched_at) })} ${again}</p>`;
+  return `<p class="muted small pm-me-at">${bi('pmr.me_at', { D: fmtDateTime(me.fetched_at) })} ${again}</p>`;
+}
+
+function pageHtml(d, rows, me, hasMe) {
   const t = totalsOf(rows);
   const pct = onTimePct(t);
   const tile = (k, n, cls = '') => `<div class="kc ${cls}"><strong>${n}</strong><span class="small">${bi(k)}</span></div>`;
   const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+  const itemName = (it) => {
+    if (it.src !== 'ME') return `${esc(it.name_vi || it.name_zh)}${it.name_zh && it.name_vi ? `<div class="zh small">${esc(it.name_zh)}</div>` : ''}`;
+    const steps = it.steps.filter((s) => s.vi || s.zh);
+    const shown = steps.slice(0, 12).map((s) => esc(s.vi || s.zh)).join(' · ') + (steps.length > 12 ? ` · +${steps.length - 12}` : '');
+    return `<span class="tag me-src">M&amp;E</span> ${esc(it.name_vi || it.name_zh)}${it.name_zh && it.name_vi ? `<div class="zh small">${esc(it.name_zh)}</div>` : ''}
+      <div class="muted small pm-me-sub">${esc(it.plan_code)}${it.active ? '' : ' · ' + bi('pmr.me_stopped')}${shown ? ' · ' + shown : ''}</div>`;
+  };
   const machine = (r) => {
     const body = r.items.map((it) => {
-      const done = it.occ.filter((o) => o.status === 'DONE').length;
+      const plan = it.occ.filter((o) => !o.extra);
+      const done = plan.filter((o) => o.status === 'DONE').length;
       const cells = months.map((m) => {
         const os = it.occ.filter((o) => o.plan.slice(5, 7) === m);
         if (!os.length) return '<td class="pm-none"></td>';
-        return `<td class="pm-cell">${os.map((o) => `<span class="pm-o pm-${o.status}" title="${esc(occTitle(o))}">${esc(o.plan.slice(8, 10))}${SYM[o.status] ? `<sup>${SYM[o.status]}</sup>` : ''}</span>`).join(' ')}</td>`;
+        return `<td class="pm-cell">${os.map((o) => `<span class="pm-o pm-${o.status}${o.extra ? ' pm-extra' : ''}" title="${esc(occTitle(o))}">${esc(o.plan.slice(8, 10))}${symOf(o) ? `<sup>${symOf(o)}</sup>` : ''}</span>`).join(' ')}</td>`;
       }).join('');
-      return `<tr><td class="l">${esc(it.name_vi || it.name_zh)}${it.name_zh && it.name_vi ? `<div class="zh small">${esc(it.name_zh)}</div>` : ''}</td><td>${bi('cycle.' + it.cycle)}</td>${cells}<td>${done}/${it.occ.length}</td></tr>`;
+      return `<tr${it.src === 'ME' ? ' class="pm-me-row"' : ''}><td class="l">${itemName(it)}</td><td>${it.cycle ? bi('cycle.' + it.cycle) : bi('pmr.cycle_plan')}</td>${cells}<td>${done}/${plan.length}</td></tr>`;
     }).join('');
+    const sub = r.me_only ? bi('pmr.me_only') : `${esc(r.form_code || r.template_code)} ${esc(nameText({ name_vi: r.template_name_vi, name_zh: r.template_name_zh }))}`;
     return `<section class="card pm-mac"><h3><span class="code">${esc(r.machine_code)}</span> ${esc(nameText({ name_vi: r.machine_name_vi, name_zh: r.machine_name_zh }))}
-      <span class="muted small">· ${esc(r.form_code || r.template_code)} ${esc(nameText({ name_vi: r.template_name_vi, name_zh: r.template_name_zh }))}${r.area ? ' · ' + esc(r.area) : ''}${r.active ? '' : ' · ' + bi('tpl.archived')}</span></h3>
+      <span class="muted small">· ${sub}${r.area ? ' · ' + esc(r.area) : ''}${r.active ? '' : ' · ' + bi('tpl.archived')}</span></h3>
       <div class="pm-wrap"><table class="pm-tbl"><thead><tr><th class="l">${bi('rpt.col_item')}</th><th>${bi('ie.cycle')}</th>${months.map((m) => `<th>${bi('pmr.month_short', { M: Number(m) })}</th>`).join('')}<th>${bi('pmr.on_time')}</th></tr></thead>
       <tbody>${body}</tbody></table></div></section>`;
   };
+  const legend = ST.concat(hasMe ? ['CANCELLED'] : []).map((s) => `<span class="pm-o pm-${s}">dd${SYM[s] ? `<sup>${SYM[s]}</sup>` : ''}</span> ${bi('pm_st.' + s)}`)
+    .concat(hasMe ? [`<span class="pm-o pm-DONE pm-extra">dd<sup>✓+</sup></span> ${bi('pmr.extra_legend')}`] : []).join(' · ');
   return `<div class="pm-report">
     <h2 class="pm-h">${bi('pmr.title', { Y: d.year })}</h2>
-    <p class="muted small">${bi('pmr.hint')}</p>
-    <div class="pm-sum">${tile('pmr.t_plan', t.plan)}${tile('pm_st.DONE', t.done, 'green')}${tile('pm_st.LATE', t.late, 'amber')}${tile('pm_st.MISSED', t.missed, 'red')}${tile('pm_st.OVERDUE', t.overdue, 'red')}${tile('pm_st.DUE', t.due)}${tile('pm_st.PLANNED', t.planned)}${tile('pmr.pct', pct === null ? '—' : pct + ' %')}</div>
-    <p class="small pm-legend">${ST.map((s) => `<span class="pm-o pm-${s}">dd${SYM[s] ? `<sup>${SYM[s]}</sup>` : ''}</span> ${bi('pm_st.' + s)}`).join(' · ')}</p>
+    <p class="muted small">${bi(hasMe ? 'pmr.hint_me' : 'pmr.hint')}</p>
+    ${meNote(me)}
+    <div class="pm-sum">${tile('pmr.t_plan', t.plan)}${tile('pm_st.DONE', t.done, 'green')}${tile('pm_st.LATE', t.late, 'amber')}${tile('pm_st.MISSED', t.missed, 'red')}${tile('pm_st.OVERDUE', t.overdue, 'red')}${tile('pm_st.DUE', t.due)}${tile('pm_st.PLANNED', t.planned)}${t.cancelled ? tile('pm_st.CANCELLED', t.cancelled) : ''}${tile('pmr.pct', pct === null ? '—' : pct + ' %')}</div>
+    <p class="small pm-legend">${legend}</p>
     ${rows.length ? rows.map(machine).join('') : `<div class="card empty-state"><p class="muted">${bi('pmr.none')}</p></div>`}
     <p class="muted small">${bi('pmr.generated', { D: fmtDateTime(d.generated_at) })}</p>
   </div>`;
@@ -111,12 +185,22 @@ function pageHtml(d, rows) {
 
 function wire(view, shell, ctx) {
   const go = () => renderPmReport(view, { shell, query: {} });
-  const y = $('#pr-y', view), a = $('#pr-a', view), t = $('#pr-t', view);
+  const y = $('#pr-y', view), a = $('#pr-a', view), t = $('#pr-t', view), s = $('#pr-s', view);
   if (y) y.addEventListener('change', () => { F.y = y.value; go(); });
   if (a) a.addEventListener('change', () => { F.a = a.value; go(); });
   if (t) t.addEventListener('change', () => { F.t = t.value; go(); });
+  if (s) s.addEventListener('change', () => { F.s = s.value; go(); });
   const pr = $('#pr-print', view), xb = $('#pr-xlsx', view);
   if (!ctx) { if (pr) pr.disabled = true; if (xb) xb.disabled = true; return; }
+  const rf = $('#pr-me-refresh', view);
+  if (rf) {
+    rf.addEventListener('click', async () => {
+      busy(rf, true);
+      const r = await api('pm.me', { year: Number(F.y), area_id: F.a || undefined, refresh: true }, { retry: true }).catch(() => null);
+      if (cache) cache.me = r && r.ok ? r.data : { linked: true, ok: false, code: (r && r.code) || 'NETWORK', plans: [] };
+      go();
+    });
+  }
   pr.addEventListener('click', () => window.print());
   xb.addEventListener('click', async () => {
     busy(xb, true);
@@ -128,30 +212,34 @@ function wire(view, shell, ctx) {
   });
 }
 
-/** Excel: sheet "Theo tháng" (như trang) + sheet "Chi tiết" (mỗi đợt kế hoạch một dòng) */
+/** Excel: sheet "Theo tháng" (như trang) + sheet "Chi tiết" (mỗi đợt kế hoạch một dòng) — có cột Làm ở (Checksheet / M&E) */
 async function buildExcel(d, rows) {
   const X = await loadXlsx();
   const wb = X.utils.book_new();
   const t = totalsOf(rows);
   const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+  const srcText = (it) => (it.src === 'ME' ? 'M&E' : 'Checksheet');
+  const cyc = (it) => (it.cycle ? biText('cycle.' + it.cycle) : biText('pmr.cycle_plan'));
   const a1 = [[biText('pmr.title', { Y: d.year })], [biText('pmr.generated', { D: fmtDateTime(d.generated_at) })],
-    [`${biText('pmr.t_plan')}: ${t.plan}`, `${biText('pm_st.DONE')}: ${t.done}`, `${biText('pm_st.LATE')}: ${t.late}`, `${biText('pm_st.MISSED')}: ${t.missed}`, `${biText('pm_st.OVERDUE')}: ${t.overdue}`],
-    [ST.map((s) => `dd${SYM[s]} = ${biText('pm_st.' + s)}`).join('  ·  ')], [],
-    [biText('rpt.machine'), biText('rpt.col_item'), biText('ie.cycle'), ...months.map((m) => biText('pmr.month_short', { M: Number(m) })), biText('pmr.on_time')]];
-  const a2 = [[biText('rpt.machine'), biText('rpt.area'), biText('pmr.form'), biText('rpt.col_item'), biText('ie.cycle'), biText('pmr.plan_date'), biText('pmr.status'), biText('pmr.done_date'), biText('pmr.late_days'), biText('pmr.by'), biText('pmr.sym')]];
+    [`${biText('pmr.t_plan')}: ${t.plan}`, `${biText('pm_st.DONE')}: ${t.done}`, `${biText('pm_st.LATE')}: ${t.late}`, `${biText('pm_st.MISSED')}: ${t.missed}`, `${biText('pm_st.OVERDUE')}: ${t.overdue}`, ...(t.cancelled ? [`${biText('pm_st.CANCELLED')}: ${t.cancelled}`] : [])],
+    [ST.concat(['CANCELLED']).map((s) => `dd${SYM[s]} = ${biText('pm_st.' + s)}`).join('  ·  ') + `  ·  dd+ = ${biText('pmr.extra_legend')}`], [],
+    [biText('rpt.machine'), biText('pmr.src'), biText('rpt.col_item'), biText('ie.cycle'), ...months.map((m) => biText('pmr.month_short', { M: Number(m) })), biText('pmr.on_time')]];
+  const a2 = [[biText('rpt.machine'), biText('rpt.area'), biText('pmr.form'), biText('pmr.src'), biText('rpt.col_item'), biText('ie.cycle'), biText('pmr.plan_date'), biText('pmr.status'), biText('pmr.done_date'), biText('pmr.late_days'), biText('pmr.by'), biText('pmr.sym'), biText('pmr.me_wo')]];
   rows.forEach((r) => {
     const mac = `${r.machine_code} · ${nameText({ name_vi: r.machine_name_vi, name_zh: r.machine_name_zh })}`;
     r.items.forEach((it) => {
-      a1.push([mac, nameText(it), biText('cycle.' + it.cycle), ...months.map((m) => it.occ.filter((o) => o.plan.slice(5, 7) === m).map((o) => o.plan.slice(8, 10) + SYM[o.status]).join(' ')),
-        `${it.occ.filter((o) => o.status === 'DONE').length}/${it.occ.length}`]);
-      it.occ.forEach((o) => a2.push([mac, r.area, r.form_code || r.template_code, nameText(it), biText('cycle.' + it.cycle), fmtDate(o.plan), biText('pm_st.' + o.status), o.done ? fmtDate(o.done) : '', o.late || '', o.by || '', o.sym || '']));
+      const plan = it.occ.filter((o) => !o.extra);
+      a1.push([mac, srcText(it), nameText(it), cyc(it), ...months.map((m) => it.occ.filter((o) => o.plan.slice(5, 7) === m).map((o) => o.plan.slice(8, 10) + symOf(o)).join(' ')),
+        `${plan.filter((o) => o.status === 'DONE').length}/${plan.length}`]);
+      it.occ.forEach((o) => a2.push([mac, r.area, it.src === 'ME' ? it.plan_code : r.form_code || r.template_code, srcText(it), nameText(it), cyc(it), fmtDate(o.plan),
+        biText('pm_st.' + o.status) + (o.extra ? ' (' + biText('pmr.extra') + ')' : ''), o.done ? fmtDate(o.done) : '', o.late || '', o.by || '', o.sym || '', o.wo || '']));
     });
   });
   const s1 = X.utils.aoa_to_sheet(a1);
-  s1['!cols'] = [{ wch: 30 }, { wch: 40 }, { wch: 10 }, ...months.map(() => ({ wch: 14 })), { wch: 9 }];
+  s1['!cols'] = [{ wch: 30 }, { wch: 11 }, { wch: 40 }, { wch: 10 }, ...months.map(() => ({ wch: 14 })), { wch: 9 }];
   X.utils.book_append_sheet(wb, s1, 'Theo thang');
   const s2 = X.utils.aoa_to_sheet(a2);
-  s2['!cols'] = [{ wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 40 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 6 }];
+  s2['!cols'] = [{ wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 11 }, { wch: 40 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 6 }, { wch: 14 }];
   X.utils.book_append_sheet(wb, s2, 'Chi tiet');
   return workbookFile(X, wb, `ke-hoach-thuc-hien-bao-duong_${d.year}.xlsx`);
 }

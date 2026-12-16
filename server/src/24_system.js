@@ -238,6 +238,13 @@ function healthRows_() {
   // Cửa đọc cho app ISO (d1.30): bật khi đã tạo mã kết nối (adminCreateFeedKeyIso)
   var isoOn = isoFeedOn_();
   add('iso_feed', true, isoOn ? 'ON' : 'OFF', isoOn ? 'Mã biểu điện nước: ' + (trimStr_(setting_('utility_form_code')) || '—') : 'Chưa nối app ISO (chạy adminCreateFeedKeyIso khi cần)');
+  // Lịch bảo dưỡng M&E (d1.32): lần đọc feed.maintenance gần nhất (chưa đọc lần nào thì đọc thử năm nay)
+  if (me.linked) {
+    var mp = mePmLast_();
+    if (!mp) { mePmFeed_(todayVN_().slice(0, 4), false); mp = mePmLast_(); }
+    add('me_pm', !!(mp && mp.ok), mp ? (mp.ok ? 'OK' : mp.code) + ' · ' + String(mp.at || '').slice(0, 16).replace('T', ' ') + ' · ' + mp.n + ' kế hoạch năm ' + mp.year : '—',
+      mp && !mp.ok ? (mp.code === 'FORBIDDEN' ? 'M&E chưa có cửa đọc lịch bảo dưỡng — cần M&E d4.54 (dán Code.gs + Phiên bản mới, HUONG_DAN M&E Phần AT)' : 'Không đọc được lịch bảo dưỡng M&E') : '');
+  }
   var macs = readRows_('Machines');
   add('machines', macs.some(function (m) { return m.active; }), macs.filter(function (m) { return m.active; }).length + ' / ' + macs.length);
   var lb = stateGet_(st, 'last_backup_at', ''), lbs = stateGet_(st, 'last_backup_status', '');
