@@ -1,5 +1,5 @@
 // Tem QR đồng hồ điện nước (d1.8): A4, nhỏ 70 × 37 mm (24 tem) hoặc lớn 105 × 74 mm (8 tem) — cùng khổ tem thiết bị của M&E.
-// Nội dung: QR (link trang Checksheet …/CS/#/r/<mã tem>), mã đồng hồ, loại, tên Việt, tên Trung, khu vực. Không logo.
+// Nội dung (d1.34: chữ nằm dưới mã QR, tên đồng hồ in đậm): QR (link …/CS/#/r/<mã tem>), mã đồng hồ, loại, tên Việt, tên Trung, khu vực. Không logo.
 import qrcode from '../vendor/qrcode-generator-2.0.4.mjs';
 import { APP_BASE_URL, esc } from './core.js';
 
@@ -10,7 +10,7 @@ export function qrSvg(text) {
   const qr = qrcode(0, 'M');
   qr.addData(text);
   qr.make();
-  return qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); // vùng trắng 4 module
+  return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); // vùng trắng 2 module (lề tem đã trắng)
 }
 
 /** items: [{code, qr_key, type_vi, type_zh, name_vi, name_zh, area}]; size: SMALL | LARGE */

@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.33 (tổng hợp 17/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.34 (tổng hợp 17/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
@@ -1106,3 +1106,15 @@ vẫn chạy bình thường, chỉ báo "máy chủ M&E chưa có cửa đọc 
   luôn theo bản chụp.
 - Trường hợp rất hiếm bản chụp quá lớn (rất nhiều tiêu chuẩn riêng từng máy): bỏ phần tiêu chuẩn riêng khỏi bản chụp; lớn hơn nữa thì tháng
   đó chốt như trước (không chụp).
+
+## Phần AP — Bản 1.0.0-d1.34: Tem QR đồng hồ — chữ dưới mã, tên in đậm
+
+**Đổi:** tem QR đồng hồ điện nước (Điện nước → In tem QR) nay xếp **mã QR ở trên, chữ ở dưới** (căn giữa): mã đồng hồ, loại,
+**tên Việt và tên Trung in đậm**, khu vực. Tên quá dài thì cắt bằng "…" trên một dòng để không tràn khung tem.
+Tem nhỏ (70 × 37 mm, 24 tem/A4): mã QR 19 mm; tem lớn (105 × 74 mm, 8 tem/A4): mã QR 40 mm. Vùng trắng quanh mã QR thu còn
+2 ô (lề tem đã trắng) để mã QR không nhỏ đi nhiều. Khổ giấy tem, vị trí tem trên trang không đổi — giấy tem đang dùng vẫn hợp.
+
+### Cài bản d1.34
+Chỉ đổi app: **không bắt buộc dán Code.gs** (máy chủ chỉ đổi số phiên bản), không migrate. Nhắn **"phát hành Checksheet"** → trang
+app lên d1.34. Máy tính: Ctrl+Shift+R; iPhone: đóng hẳn app rồi mở lại. Tài khoản → Thông tin ghi `1.0.0-d1.34`. In thử một trang
+tem, quét thử bằng Camera iPhone trước khi in nhiều.
