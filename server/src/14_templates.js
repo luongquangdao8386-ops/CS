@@ -91,6 +91,8 @@ function templateEdit_(ctx) {
     planIn = normPlanJson_(p.plan_json, pmKeys, errs);
   }
   if (errs.length) throw validationError_(errs);
+  // Ngày lịch bảo dưỡng thuộc tháng đã chốt (khu vực có máy gán mẫu) không đổi được nữa (d1.33)
+  if (planIn && cur) assertPlanOpen_(cur, planIn);
   var trT = applyTranslations_('Templates', ['name', 'note'], p, cur);
   var items = norm ? norm.map(function (n, i) {
     var tr = applyTranslations_('TemplateItems', TPL_ITEM_I18N_, n.x, n.old);

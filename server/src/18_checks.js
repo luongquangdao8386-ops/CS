@@ -279,7 +279,8 @@ function monthData_(machineId, ym) {
   runs.forEach(function (r) { tplIds[r.template_id] = true; });
   var templates = readRows_('Templates').filter(function (t) { return tplIds[t.template_id]; });
   var area = mac.area_id ? findOne_('Areas', 'area_id', mac.area_id) : null;
-  return { machine: mac, area: area, ym: ym, runs: runs, abnormals: abn, missed: missed, confirms: confirms, assignments: asg, templates: templates };
+  // Tháng đang chốt có ảnh chụp lúc chốt (d1.33): mẫu, gán, lịch nghỉ như bản đã ký
+  return frozenMonth_({ machine: mac, area: area, ym: ym, runs: runs, abnormals: abn, missed: missed, confirms: confirms, assignments: asg, templates: templates });
 }
 
 /** check.month {machine_id, ym} — lượt kiểm, bất thường, lý do bỏ sót, xác nhận ngày của một máy trong một tháng */
@@ -288,8 +289,17 @@ function checkMonth_(ctx) {
   var md = monthData_(p.machine_id, trimStr_(p.ym));
   assertMachineAreaRead_(ctx, md.machine);
   var pr = function (list) { return list.map(function (r) { return projectRow_(ctx, r); }); };
-  return {
+  var out = {
     machine: projectRow_(ctx, md.machine), area: md.area ? projectRow_(ctx, md.area) : null, ym: md.ym, runs: pr(md.runs), abnormals: pr(md.abnormals),
     missed: pr(md.missed), confirms: pr(md.confirms), assignments: pr(md.assignments), templates: pr(md.templates)
   };
+  // Tháng đã chốt (d1.33): lịch nghỉ lúc chốt + hạng mục của phiên bản mẫu lúc chốt (app chỉ giữ phiên bản hiện tại)
+  if (md.frz) {
+    out.frz = { cal: md.frz.cal, at: md.frz.at };
+    out.items = [];
+    md.templates.forEach(function (t) {
+      if (md.frz.changed.indexOf(t.template_id) >= 0) out.items = out.items.concat(pr(templateItems_(t.template_id, t.revision)));
+    });
+  }
+  return out;
 }

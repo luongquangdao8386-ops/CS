@@ -3,7 +3,7 @@
 import { bi, biText, esc, fmtDate, session, nameText } from '../core.js';
 import { brandHtml, ICON } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, dueList, roleLevel, today, weekday, openAbnormals, missedPeriods, unconfirmedDays, users, userName, weekSummary, pendingCount } from '../data.js';
+import { recs, dueList, roleLevel, today, weekday, openAbnormals, missedPeriods, unconfirmedDays, users, userName, weekSummary, pendingCount, yearPrepGaps } from '../data.js';
 import { queueItems } from '../sync.js';
 import { addDaysIso } from '../judge.js';
 import { navigate } from '../router.js';
@@ -18,10 +18,12 @@ const TODO = ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'];
 async function pendingHtml() {
   if (roleLevel() < 3) return '';
   const [abn, missed, days, evs, loss] = [(await openAbnormals()).length, (await missedPeriods()).length, (await unconfirmedDays()).length, (await pendingMeterEvents()).length, (await lossPending()).length];
-  if (!abn && !missed && !days && !evs && !loss) return '';
+  const yp = await yearPrepGaps(); // chuẩn bị năm mới (d1.33)
+  if (!abn && !missed && !days && !evs && !loss && !yp.length) return '';
+  const ypY = [...new Set(yp.map((x) => x.year))].join(', ');
   return `<a class="card pend-card" href="#/pending">
     <div class="pend-title">${ICON.alert}<strong>${bi('home.pending_me')}</strong>${ICON.chevron}</div>
-    <div class="pend-rows">${abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: abn })}</span>` : ''}${missed ? `<span>${bi('pend.n_missed', { N: missed })}</span>` : ''}${days ? `<span>${bi('pend.n_days', { N: days })}</span>` : ''}${evs ? `<span class="t-amber-text">${bi('pend.n_events', { N: evs })}</span>` : ''}${loss ? `<span class="t-red-text">${bi('pend.n_loss', { N: loss })}</span>` : ''}</div></a>`;
+    <div class="pend-rows">${abn ? `<span class="t-red-text">${bi('pend.n_abn', { N: abn })}</span>` : ''}${missed ? `<span>${bi('pend.n_missed', { N: missed })}</span>` : ''}${days ? `<span>${bi('pend.n_days', { N: days })}</span>` : ''}${evs ? `<span class="t-amber-text">${bi('pend.n_events', { N: evs })}</span>` : ''}${loss ? `<span class="t-red-text">${bi('pend.n_loss', { N: loss })}</span>` : ''}${yp.length ? `<span class="t-amber-text">${bi('pend.n_year', { Y: ypY, N: yp.length })}</span>` : ''}</div></a>`;
 }
 
 /** Lịch tuần: mỗi ngày số phiếu Đạt / Cần chú ý / Không đạt / bỏ sót; ngày tới: số phiếu phải kiểm */

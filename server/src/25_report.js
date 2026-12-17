@@ -529,7 +529,7 @@ function monthGrid_(md, tpl, shift, people) {
     var started = sp.start <= nowMs, ended = sp.end <= nowMs;
     var inScope = !asg || !asg.start_date || per.last >= asg.start_date;
     // Ngày nghỉ theo lịch (d1.11): không phải kiểm, không bỏ sót, ô xám
-    var off = !!tplOffDay_(tpl, per.date);
+    var off = !!tplOffDay_(tpl, per.date, md.frz ? md.frz.cal : null); // tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
     // Bỏ sót chỉ khi gán mẫu, mẫu và máy đều còn dùng (như Chờ xử lý và Bảng tháng trên app)
     var due = ended && inScope && !off && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
     if (run) { counts.due++; counts.done++; counts.fail += run.fail_count || 0; counts.warn += run.warn_count || 0; } else if (due) counts.due++;

@@ -3,7 +3,7 @@
 import { bi, biText, esc, uuid, nameText, biName, api, resMsg, badge, fmtDate, fmtDateTime, fmtNumber } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, mapOf, roleLevel, shifts, templateItems, inMyAreas, today } from '../data.js';
+import { recs, byId, mapOf, roleLevel, shifts, templateItems, inMyAreas, today, lockChecker } from '../data.js';
 import { bilingualInputs, wireForm, showErrors, writeOnline, writeWithPin, writeFail, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { navigate } from '../router.js';
@@ -291,6 +291,11 @@ export async function renderTemplateForm(view, { shell, params }) {
 /** Sửa lịch một việc bảo dưỡng: lịch 12 tháng của một năm, chạm ngày để bật/tắt; lưu bằng template.edit plan_json (không lên phiên bản) */
 async function planDialog(tpl, it, plan) {
   const cur = new Set(plan[it.item_key] || []);
+  // Tháng đã chốt của khu vực có máy gán mẫu (d1.33): ngày kế hoạch trong tháng đó không đổi được (máy chủ chặn MONTH_LOCKED)
+  const locked = await lockChecker();
+  const macs = await mapOf('MACHINE');
+  const areas = [...new Set((await recs('ASSIGNMENT')).filter((a) => a.template_id === tpl.template_id).map((a) => String((macs.get(a.machine_id) || {}).area_id || '')))];
+  const ymLocked = (ym) => areas.some((ar) => !!locked(ym, ar));
   const years = [...new Set([...cur].map((d) => d.slice(0, 4)))].sort();
   let year = years.length ? years[years.length - 1] : today().slice(0, 4);
   const nYear = () => [...cur].filter((d) => d.startsWith(year)).length;
@@ -298,9 +303,10 @@ async function planDialog(tpl, it, plan) {
     const ym = `${year}-${String(m + 1).padStart(2, '0')}`;
     const n = new Date(Date.UTC(Number(year), m + 1, 0)).getUTCDate();
     const lead = (new Date(Date.UTC(Number(year), m, 1)).getUTCDay() + 6) % 7;
+    const lk = ymLocked(ym);
     const cells = Array.from({ length: lead }, () => '<span class="pc-d blank"></span>').join('')
-      + Array.from({ length: n }, (_, k) => { const d = `${ym}-${String(k + 1).padStart(2, '0')}`; return `<button type="button" class="pc-d${cur.has(d) ? ' on' : ''}" data-d="${d}">${k + 1}</button>`; }).join('');
-    return `<div class="pc-m"><h4>${bi('period.month', { M: String(m + 1).padStart(2, '0') + '/' + year })}</h4><div class="pc-g">${cells}</div></div>`;
+      + Array.from({ length: n }, (_, k) => { const d = `${ym}-${String(k + 1).padStart(2, '0')}`; return `<button type="button" class="pc-d${cur.has(d) ? ' on' : ''}" data-d="${d}"${lk ? ' disabled' : ''}>${k + 1}</button>`; }).join('');
+    return `<div class="pc-m${lk ? ' oc-locked' : ''}"><h4>${bi('period.month', { M: String(m + 1).padStart(2, '0') + '/' + year })}${lk ? ` <span class="badge t-navy lock-badge">${ICON.lock}${bi('lock.month_locked_short')}</span>` : ''}</h4><div class="pc-g">${cells}</div></div>`;
   }).join('');
   const out = await dialog({
     title: bi('tpl.plan_edit'),

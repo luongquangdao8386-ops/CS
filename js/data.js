@@ -473,11 +473,54 @@ export async function dayLocked(workDate, areaId) {
   return (await recs('DAY_CONFIRM')).some((c) => c.work_date === workDate && (c.area_id === '*' || c.area_id === areaId));
 }
 
+/* ---------------- Chuẩn bị năm mới (d1.33) — như yearPrep_ của máy chủ (46_year_prep.js) ---------------- */
+
+export const YEAR_PREP_FROM_MONTH = 11;
+
+/**
+ * Năm cần chuẩn bị — năm nay (tháng 1–10), năm sau (từ tháng 11): [{year, off (số ngày lễ/Tết), tet, pm_total (biểu có bảo dưỡng đang dùng, đang gán máy trong khu
+ * vực của tôi), pm_missing ([mã biểu chưa có ngày kế hoạch nào trong năm])}]
+ */
+export async function yearPrep() {
+  const t = today();
+  const y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7));
+  const years = m >= YEAR_PREP_FROM_MONTH ? [y + 1] : [y];
+  const st = session.settings || {};
+  const off = Array.isArray(st.off_dates_json) ? st.off_dates_json : [];
+  const used = new Set((await recs('ASSIGNMENT')).filter((a) => a.active).map((a) => a.template_id));
+  const tpls = (await recs('TEMPLATE')).filter((x) => x.active && used.has(x.template_id));
+  const rev = new Map(tpls.map((x) => [x.template_id, Number(x.revision)]));
+  const hasPm = new Set((await recs('TEMPLATE_ITEM')).filter((it) => rev.get(it.template_id) === Number(it.revision) && isPmItem(it)).map((it) => it.template_id));
+  const pmTpls = tpls.filter((x) => hasPm.has(x.template_id))
+    .sort((a, b) => String(a.form_code || a.template_code).localeCompare(String(b.form_code || b.template_code)));
+  return years.map((yy) => {
+    const ys = String(yy);
+    const mine = off.filter((o) => o && String(o.d).slice(0, 4) === ys);
+    return {
+      year: yy, off: mine.length, tet: mine.some((o) => o.t === 'TET'), pm_total: pmTpls.length,
+      pm_missing: pmTpls.filter((x) => { const p = pmPlan(x); return !Object.keys(p).some((k) => p[k].some((d) => d.slice(0, 4) === ys)); })
+        .map((x) => String(x.form_code || x.template_code || x.name_vi || ''))
+    };
+  });
+}
+
+/** Việc còn thiếu để chuẩn bị năm: [{year, kind: 'OFF' | 'TET' | 'PM', codes}] — Trưởng bộ phận trở lên (Chờ xử lý) */
+export async function yearPrepGaps() {
+  if (roleLevel() < 3) return [];
+  const out = [];
+  for (const x of await yearPrep()) {
+    if (!x.off) out.push({ year: x.year, kind: 'OFF', codes: [] });
+    else if (!x.tet) out.push({ year: x.year, kind: 'TET', codes: [] });
+    if (x.pm_missing.length) out.push({ year: x.year, kind: 'PM', codes: x.pm_missing });
+  }
+  return out;
+}
+
 /** Số việc chờ của Trưởng bộ phận (nút Chờ xử lý) */
 export async function pendingCount() {
   if (roleLevel() < 3) return 0;
   const [a, m, d] = [await openAbnormals(), await missedPeriods(), await unconfirmedDays()];
   const { pendingMeterEvents } = await import('./meters.js');
   const { lossPending } = await import('./meter-balance.js');
-  return a.length + m.length + d.length + (await pendingMeterEvents()).length + (await lossPending()).length;
+  return a.length + m.length + d.length + (await pendingMeterEvents()).length + (await lossPending()).length + (await yearPrepGaps()).length;
 }

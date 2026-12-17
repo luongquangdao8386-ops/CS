@@ -4,7 +4,7 @@ import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } f
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
 import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock } from '../data.js';
-import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan } from '../judge.js';
+import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay } from '../judge.js';
 import { stateBadge } from './today.js';
 
 const state = { m: '', ym: '', t: '', shift: '', item: '', day: '' };
@@ -33,15 +33,23 @@ export async function monthData(machineId, ym) {
   const first = ym + '-01';
   // Tháng có ngày cũ hơn số ngày lượt kiểm giữ trên máy (runs_sync_days < 31): hỏi máy chủ, kẻo ngày đầu tháng thành "bỏ sót";
   // mất mạng thì tháng đang chạy vẫn xem phần còn trên máy
-  const local = first >= localFrom() || (ym === ymOf(today()) && !navigator.onLine);
+  let local = first >= localFrom() || (ym === ymOf(today()) && !navigator.onLine);
+  // Tháng đã chốt có ảnh chụp lúc chốt (d1.33): hỏi máy chủ khi có mạng — mẫu, gán, lịch nghỉ như bản đã ký
+  if (local && navigator.onLine) {
+    const m0 = await byId('MACHINE', machineId);
+    const lk = m0 ? await monthLock(ym, m0.area_id) : null;
+    if (lk && lk.summary_json && lk.summary_json.fz) local = false;
+  }
   if (!local) {
     if (!navigator.onLine) return { ok: false, code: 'NETWORK_ERROR' };
     const r = await api('check.month', { machine_id: machineId, ym }, { retry: true });
     if (!r.ok) return r;
     const d = r.data;
     const items = new Map();
-    for (const ti of await recs('TEMPLATE_ITEM')) (items.get(ti.template_id) || items.set(ti.template_id, []).get(ti.template_id)).push(ti);
-    return { ok: true, source: 'server', machine: d.machine, area: d.area, runs: d.runs, abnormals: d.abnormals, missed: d.missed, confirms: d.confirms, assignments: d.assignments, templates: d.templates, items };
+    const add = (ti) => (items.get(ti.template_id) || items.set(ti.template_id, []).get(ti.template_id)).push(ti);
+    for (const ti of await recs('TEMPLATE_ITEM')) add(ti);
+    for (const ti of d.items || []) add(ti); // hạng mục phiên bản mẫu lúc chốt (máy chỉ giữ phiên bản hiện tại)
+    return { ok: true, source: 'server', machine: d.machine, area: d.area, runs: d.runs, abnormals: d.abnormals, missed: d.missed, confirms: d.confirms, assignments: d.assignments, templates: d.templates, items, frz: d.frz || null };
   }
   const mac = await byId('MACHINE', machineId);
   if (!mac) return { ok: false, code: 'NOT_FOUND' };
@@ -95,7 +103,8 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
         const run = runByKey.get(p.key) || null;
         const missed = missByKey.get(p.key) || null;
         const span = periodSpan(tpl.frequency, p, s, sh);
-        const off = offDay(tpl, p.date); // 'WEEKLY' | 'HOLIDAY' | 'TET' | ''
+        // 'WEEKLY' | 'HOLIDAY' | 'TET' | '' — tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
+        const off = d.frz ? tplOffDay(tpl, p.date, d.frz.cal) : offDay(tpl, p.date);
         return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off) };
       });
       // Dòng: hạng mục phiên bản hiện tại, thêm hạng mục chỉ có trong lượt cũ
@@ -292,7 +301,8 @@ export async function renderMonth(view, { shell, query }) {
   markBy(d, um);
   const model = monthModel(d, ym);
   const t = today();
-  const srcNote = d.source === 'server' ? `<p class="muted small">${bi('month.from_server')}</p>` : '';
+  const srcNote = (d.source === 'server' ? `<p class="muted small">${bi('month.from_server')}</p>` : '') +
+    (d.frz ? `<p class="muted small frz-note">${ICON.lock}${bi('lock.frozen_note', { D: fmtDate(d.frz.at) })}</p>` : '');
   if (!model.length) {
     view.innerHTML = head + `<div class="card empty-state"><p class="muted">${bi('month.no_data')}</p><a class="btn small" href="#/m/${encodeURIComponent(state.m)}">${bi('check.machine')}</a></div>`;
     wireHead();

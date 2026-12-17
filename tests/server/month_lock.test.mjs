@@ -55,7 +55,7 @@ test('month.lock: chỉ tháng đã hết, có PIN, cấp 3+; ghi vào tháng đ
   assert.equal(lk[0].area_id, '*', 'người không gán khu vực chốt cả nhà máy');
   assert.equal(lk[0].status, 'LOCKED');
   assert.equal(lk[0].dossier_code, 'BC-2611-001');
-  assert.deepEqual(lk[0].summary_json, { runs: 2, open_fail: 1 });
+  assert.deepEqual(lk[0].summary_json, { runs: 2, open_fail: 1, fz: 1 }, 'ảnh chụp lúc chốt (d1.33) ở lại máy chủ, app chỉ thấy dấu fz');
   assert.equal(errCode(owner.write('month.lock', { ym: '2026-10' })), 'ALREADY_LOCKED');
   // Sửa lượt kiểm cũ, lượt mới (ghi bù trong 7 ngày), bản offline gửi muộn (sync.push) đều bị từ chối, lời báo có tháng
   const run = env.rows('Runs').find((r) => r.run_id === runA);
@@ -103,7 +103,7 @@ test('month.lock: khu vực phụ trách — Trưởng BP khu vực A chỉ ch�
   assert.equal(c3a.write('month.lock', { ym: '2026-10', area_ids: ['*'] }).code, 'FORBIDDEN');
   const lk = ok(c3a.write('month.lock', { ym: '2026-10' })).data.locks;
   assert.deepEqual(lk.map((l) => l.area_id), ['loc-a']);
-  assert.deepEqual(lk[0].summary_json, { runs: 1, open_fail: 1 });
+  assert.deepEqual(lk[0].summary_json, { runs: 1, open_fail: 1, fz: 1 });
   const owner = ownerAgain(env);
   // Máy khu vực A khóa, khu vực B vẫn ghi được
   assert.equal(errCode(owner.write('check.submit', { run_id: uuid(), assignment_id: asg['TB-0007'], template_revision: 1, work_date: '2026-10-31', results: res(50) })), 'MONTH_LOCKED');

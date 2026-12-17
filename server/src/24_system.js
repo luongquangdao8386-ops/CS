@@ -176,6 +176,8 @@ function settingsEdit_(ctx) {
     if (longT < shortT) errs.push(fieldError_('client_long_timeout_seconds', 'INVALID_VALUE'));
   }
   if (errs.length) throw validationError_(errs);
+  // Ngày lễ/Tết thuộc tháng đã chốt không đổi được nữa (d1.33); đổi ngày nghỉ hằng tuần thì tháng đã chốt giữ lịch lúc chốt
+  if (parsed.off_dates_json !== undefined) assertOffDatesOpen_(setting_('off_dates_json'), parsed.off_dates_json);
   var before = {};
   Object.keys(parsed).forEach(function (k) { before[k] = setting_(k); });
   withWriteLock_(function () {
@@ -245,6 +247,9 @@ function healthRows_() {
     add('me_pm', !!(mp && mp.ok), mp ? (mp.ok ? 'OK' : mp.code) + ' · ' + String(mp.at || '').slice(0, 16).replace('T', ' ') + ' · ' + mp.n + ' kế hoạch năm ' + mp.year : '—',
       mp && !mp.ok ? (mp.code === 'FORBIDDEN' ? 'M&E chưa có cửa đọc lịch bảo dưỡng — cần M&E d4.54 (dán Code.gs + Phiên bản mới, HUONG_DAN M&E Phần AT)' : 'Không đọc được lịch bảo dưỡng M&E') : '');
   }
+  // Chuẩn bị năm (d1.33): ngày lễ/Tết và lịch bảo dưỡng của năm nay, từ tháng 11 cả năm sau
+  var yp = yearPrepHealth_(todayVN_());
+  add('year_prep', yp.ok, yp.value, yp.note);
   var macs = readRows_('Machines');
   add('machines', macs.some(function (m) { return m.active; }), macs.filter(function (m) { return m.active; }).length + ' / ' + macs.length);
   var lb = stateGet_(st, 'last_backup_at', ''), lbs = stateGet_(st, 'last_backup_status', '');

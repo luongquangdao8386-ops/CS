@@ -2,7 +2,7 @@
 // thất thoát điện nước tháng vừa xong (d1.27: vượt ngưỡng / nhánh lớn hơn tổng → ghi cách xử lý) — cần mạng để ghi
 import { bi, esc, fmtDate, fmtDateTime, nameText, uuid } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
-import { openAbnormals, missedPeriods, unconfirmedDays, dueList, mapOf, recs, roleLevel, myAreas, inMyAreas, monthLock, today, users, userName, weekday, backdateDays } from '../data.js';
+import { openAbnormals, missedPeriods, unconfirmedDays, dueList, mapOf, recs, roleLevel, myAreas, inMyAreas, monthLock, today, users, userName, weekday, backdateDays, yearPrepGaps, can } from '../data.js';
 import { addDaysIso } from '../judge.js';
 import { writeOnline, writeWithPin, writeFail, oneLang, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
@@ -24,6 +24,24 @@ async function askText(titleHtml, labelKey, hintHtml = '') {
   if (v === null || v === undefined) return null;
   if (!v) { toast(bi('field.required'), 'err'); return null; }
   return v;
+}
+
+/** Thẻ "Chuẩn bị năm …" (d1.33): năm nay / năm sau (từ tháng 11) chưa có ngày lễ/Tết hoặc biểu có bảo dưỡng chưa có lịch */
+function yearPrepHtml(gaps, { canOff, canTpl }) {
+  if (!gaps.length) return '';
+  const years = [...new Set(gaps.map((x) => x.year))];
+  const line = (x) => {
+    if (x.kind === 'PM') {
+      return `<li><strong>${bi('yp.pm_missing', { Y: x.year, N: x.codes.length, L: x.codes.join(', ') })}</strong>
+        <div class="muted small">${bi('yp.pm_missing_why', { Y: x.year })}</div>
+        ${canTpl ? `<a class="btn small" href="#/templates">${ICON.checklist}<span>${bi('yp.go_tpl')}</span></a>` : ''}</li>`;
+    }
+    return `<li><strong>${bi(x.kind === 'OFF' ? 'yp.off_missing' : 'yp.tet_missing', { Y: x.year })}</strong>
+      <div class="muted small">${bi('yp.off_missing_why')}${canOff ? '' : ' ' + bi('yp.ask_admin')}</div>
+      ${canOff ? `<a class="btn small" href="#/admin/offdays">${ICON.calendar}<span>${bi('yp.go_off')}</span></a>` : ''}</li>`;
+  };
+  return `<section class="card yp-card" id="yp-card"><h2>${ICON.alert}<span>${bi('yp.title', { Y: years.join(', ') })}</span></h2>
+    <p class="muted small">${bi('yp.hint')}</p><ul class="yp-list">${gaps.map(line).join('')}</ul></section>`;
 }
 
 export async function renderPending(view, { shell }) {
@@ -101,7 +119,8 @@ export async function renderPending(view, { shell }) {
       </div>`;
     }).join('') || `<div class="card empty-state"><p class="muted">${bi('pend.none_days')}</p></div>`;
   }
-  view.innerHTML = `<p class="muted small">${bi('pend.areas')}: ${mine.length ? mine.map((a) => esc(nameText(areas.get(a)) || a)).join(', ') : bi('pend.all_areas')}</p>
+  const yp = yearPrepHtml(await yearPrepGaps(), { canOff: await can('settings.edit'), canTpl: await can('template.edit') });
+  view.innerHTML = `${yp}<p class="muted small">${bi('pend.areas')}: ${mine.length ? mine.map((a) => esc(nameText(areas.get(a)) || a)).join(', ') : bi('pend.all_areas')}</p>
     <div class="chips" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" class="chip${tab === k ? ' on' : ''}" data-tab="${k}">${bi(l)} <b>${n}</b></button>`).join('')}</div>
     ${online ? '' : `<p class="banner warn">${bi('sync.need_network')}</p>`}
     ${tab === 'days' ? `<p class="muted small">${bi('pend.confirm_hint')}</p>` : ''}${tab === 'loss' ? `<p class="muted small">${bi('pend.loss_hint')}</p>` : ''}

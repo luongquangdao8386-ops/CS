@@ -3,7 +3,7 @@
 import { api, bi, biText, esc, badge, fmtDateTime, fmtNumber, session, uuid, resMsg, nameText, APP_BASE_URL, isValidExecUrl, execUrl } from '../core.js';
 import { $, $$, h, ICON, dialog, toast } from '../ui.js';
 import { isWide } from '../shell.js';
-import { roleLevel, isOwner, recs, boot } from '../data.js';
+import { roleLevel, isOwner, recs, boot, activeLocks } from '../data.js';
 import { textInput, selectInput, dateInput, wireForm, readField, showErrors, writeWithPin, writeFail, busy } from '../form.js';
 import { rememberReportLogo } from '../report-logo.js';
 import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
@@ -243,17 +243,21 @@ export async function renderOffDays(view, { shell, entered = true }) {
   const E = odEdit;
   const { wd, dates, orig } = E;
   let year = E.year, mode = E.mode;
+  // Tháng đã chốt (d1.33): ngày lễ/Tết của tháng đó không đổi được (máy chủ chặn MONTH_LOCKED) — khóa ô, ghi "Đã chốt"
+  const lockedYm = new Set((await activeLocks()).map((l) => String(l.ym)));
+  const isLocked = (iso) => lockedYm.has(iso.slice(0, 7));
   const monthHtml = (m) => {
     const first = `${year}-${p2(m)}-01`;
     const n = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    const lk = lockedYm.has(`${year}-${p2(m)}`);
     const cells = [];
     for (let i = 1; i < wdOf(first); i++) cells.push('<span class="oc-d blank"></span>');
     for (let d = 1; d <= n; d++) {
       const iso = `${year}-${p2(m)}-${p2(d)}`;
       const k = dates.get(iso) || (wd.has(wdOf(iso)) ? 'WEEKLY' : '');
-      cells.push(`<button type="button" class="oc-d${k ? ' k-' + k.toLowerCase() : ''}" data-d="${iso}" title="${esc(fmtDateVi(iso))}${k ? ' · ' + esc(biText('off.' + k)) : ''}">${d}</button>`);
+      cells.push(`<button type="button" class="oc-d${k ? ' k-' + k.toLowerCase() : ''}" data-d="${iso}" title="${esc(fmtDateVi(iso))}${k ? ' · ' + esc(biText('off.' + k)) : ''}"${lk ? ' disabled' : ''}>${d}</button>`);
     }
-    return `<div class="oc-m"><div class="oc-mt">${bi('od.month_n', { M: m })}</div>
+    return `<div class="oc-m${lk ? ' oc-locked' : ''}"><div class="oc-mt">${bi('od.month_n', { M: m })}${lk ? ` <span class="badge t-navy lock-badge">${ICON.lock}${bi('lock.month_locked_short')}</span>` : ''}</div>
       <div class="oc-g oc-h">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<span>${esc(biText('wd_short.' + w).split(' · ')[0])}</span>`).join('')}</div>
       <div class="oc-g">${cells.join('')}</div></div>`;
   };
@@ -273,7 +277,7 @@ export async function renderOffDays(view, { shell, entered = true }) {
     view.innerHTML = `${oldServer ? `<p class="banner warn">${bi('od.old_server')}</p>` : ''}
     <section class="card"><h2>${bi('od.weekly')}</h2>
       <div class="row od-wd">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<label class="check"><input type="checkbox" data-wd="${w}"${wd.has(w) ? ' checked' : ''}><span>${bi('weekday.' + w)}</span></label>`).join('')}</div>
-      <p class="muted small">${bi('od.hint')}</p></section>
+      <p class="muted small">${bi('od.hint')}</p>${lockedYm.size ? `<p class="muted small">${ICON.lock}${bi('lock.frozen_hint')}</p>` : ''}</section>
     <section class="card"><div class="row between"><h2>${bi('od.dates')}</h2>
         <div class="row"><button type="button" class="icon-btn" id="od-prev" aria-label="${esc(biText('od.prev_year'))}">‹</button><strong class="od-year">${year}</strong><button type="button" class="icon-btn" id="od-next" aria-label="${esc(biText('od.next_year'))}">›</button></div></div>
       <div class="row od-mode"><span class="small">${bi('od.mode')}</span>${['HOLIDAY', 'TET', ''].map((k) => `<button type="button" class="chip${mode === k ? ' on' : ''}" data-mode="${k}">${bi(k ? 'off.' + k : 'od.mode_clear')}</button>`).join('')}</div>
@@ -298,6 +302,7 @@ export async function renderOffDays(view, { shell, entered = true }) {
     $('#od-range', view).addEventListener('click', () => {
       const a = $('#od-from', view).value, z = $('#od-to', view).value || a;
       if (!a || z < a || isoAdd(a, 60) < z) { toast(bi('od.range_bad'), 'err'); return; }
+      for (let d = a; d <= z; d = isoAdd(d, 1)) if (isLocked(d)) { toast(bi('od.range_locked'), 'err'); return; }
       for (let d = a; d <= z; d = isoAdd(d, 1)) { if (mode) dates.set(d, mode); else dates.delete(d); }
       draw();
     });

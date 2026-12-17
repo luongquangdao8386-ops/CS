@@ -1,11 +1,11 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.32 (tổng hợp 16/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.33 (tổng hợp 17/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
 
-> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E.
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký.
 
-## Tổng hợp — đọc trước (cập nhật d1.30)
+## Tổng hợp — đọc trước (cập nhật d1.33)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -22,7 +22,8 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
 | Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI |
 | Báo cáo một máy (PDF/Excel một trang) | Bảng tháng / Báo cáo | T–Z |
-| Hồ sơ tháng (in cả tập, lưu Drive), Chốt tháng | Báo cáo → Hồ sơ tháng | AB, AD |
+| Hồ sơ tháng (in cả tập, lưu Drive), Chốt tháng (tháng đã chốt giữ nguyên bản đã ký) | Báo cáo → Hồ sơ tháng | AB, AD, AO |
+| Nhắc chuẩn bị năm mới (ngày lễ/Tết, lịch bảo dưỡng năm sau) | Chờ xử lý; Trang chủ; Trạng thái hệ thống | AO |
 | Ảnh nền đăng nhập/trang chủ | Quản trị → Ảnh nền | AE |
 | Lưu trữ năm (từ 01/01/2028 cho năm 2026) | Quản trị → Lưu trữ năm | AK |
 | App ISO đọc ngày có hồ sơ (cả điện nước BM-CĐ-08-01) | — (máy chủ ISO tự hỏi mỗi giờ) | AL |
@@ -41,6 +42,7 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 - **Hằng ngày:** Người kiểm quét QR, kiểm theo phiếu (có bảo dưỡng thì làm cùng phiếu); đọc đồng hồ. Trưởng bộ phận xem **Chờ xử lý**.
 - **Đầu tháng:** Báo cáo → **Hồ sơ tháng** tháng vừa xong → in, ký, cất bìa → **Chốt tháng**. Chờ xử lý → **Thất thoát**: ghi cách xử lý đồng hồ tổng vượt ngưỡng.
 - **Hằng tuần (tự động):** sao lưu Chủ nhật 1 giờ, giữ 8 bản trong `CS_Backups`. Trạng thái hệ thống cảnh báo khi quá 8 ngày chưa sao lưu được.
+- **Tháng 11–12:** Chờ xử lý nhắc **Chuẩn bị năm sau** → Lịch ngày nghỉ (lễ/Tết năm sau), Mẫu (lịch bảo dưỡng năm sau) (Phần AO).
 - **Đầu năm:** Lưu trữ năm Y−2 (lần đầu: năm 2026, từ 01/01/2028) — in đủ Hồ sơ tháng trước. Năm 2028: sửa lịch bảo dưỡng ở Mẫu hoặc gửi Word KH 2028.
 - **ISO đánh giá:** đưa bìa Hồ sơ tháng đã ký; app ISO có ô ✓ cho các biểu in từ Checksheet (Phần AL).
 
@@ -53,6 +55,8 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 | Không ghi/sửa được, báo tháng đã chốt | Tháng đã Chốt tháng | Trưởng bộ phận mở khóa có lý do (Phần AD) |
 | App ISO thẻ Checksheet báo "App kia từ chối" | Máy chủ Checksheet chưa có d1.30, hoặc mã kết nối khác | Phần AL |
 | Kế hoạch – Thực hiện báo *máy chủ M&E chưa có cửa đọc lịch* | M&E chưa dán Code.gs d4.54 / chưa Phiên bản mới | Phần AN |
+| Lịch ngày nghỉ / lịch bảo dưỡng không bấm được ngày một tháng, nhãn *Đã chốt* | Tháng đó đã Chốt tháng | Mở khóa, sửa, in lại, chốt lại (Phần AD, AO) |
+| In lại tháng đã chốt khác tờ đã ký | Tháng chốt trước d1.33 (chưa có bản chụp) | Phần AO — Lưu ý |
 
 ## Hai môi trường
 
@@ -1052,3 +1056,53 @@ vẫn chạy bình thường, chỉ báo "máy chủ M&E chưa có cửa đọc 
   để Checksheet lấy ngay.
 - Lịch M&E sửa ở **app M&E** (Bảo trì → Kế hoạch). Lịch việc Checksheet sửa ở **Mẫu** (Phần AG). Hai bên không chép lịch cho nhau.
 - Hồ sơ tháng của Checksheet **không** in phiếu M&E — phiếu M&E in ở **Hồ sơ tháng của M&E** (M&E d4.52).
+
+## Phần AO — Bản 1.0.0-d1.33: Nhắc chuẩn bị năm mới + tháng đã chốt giữ nguyên bản đã ký
+
+**Để làm gì:**
+1. **Nhắc chuẩn bị năm mới.** Ngày lễ/Tết (Quản trị → Lịch ngày nghỉ) và lịch bảo dưỡng trong biểu (Mẫu → Lịch của từng việc) nhập
+   **cho từng năm**. Quên nhập thì: ngày lễ/Tết chưa có thành **bỏ sót** ở các biểu "Nghỉ theo lịch công ty"; biểu chưa có lịch năm đó thì
+   phiếu **không hiện việc bảo dưỡng**. Từ bản này app tự nhắc.
+2. **Tháng đã chốt giữ nguyên.** Trước đây chốt tháng chỉ khóa *ghi* lượt kiểm; sửa ngày nghỉ, gán máy, mẫu sau đó vẫn làm **bản in lại**
+   của tháng đã chốt khác tờ giấy đã ký. Từ bản này lúc **Chốt tháng** máy chủ chụp lại mẫu, gán máy, ngày nghỉ của tháng đó; in lại
+   (PDF một máy, Hồ sơ tháng) và Bảng tháng của tháng đã chốt luôn theo bản chụp.
+
+**Anh sẽ thấy — nhắc năm mới:**
+- Quy tắc: tháng 1–10 xét **năm nay**; từ **tháng 11** xét **năm sau** (bây giờ, 12/2026: xét năm 2027). Thiếu một trong:
+  - năm đó chưa có ngày lễ/Tết nào → *Chưa có ngày lễ/Tết năm Y*;
+  - có ngày lễ nhưng chưa đánh dấu Tết → *Năm Y chưa đánh dấu nghỉ Tết*;
+  - biểu đang dùng, đang gán máy, có phần bảo dưỡng mà chưa có ngày kế hoạch nào trong năm → *N biểu có bảo dưỡng chưa có lịch năm Y: KB-…*.
+- **Quản trị → Trạng thái hệ thống:** dòng mới **Chuẩn bị năm (ngày lễ/Tết, lịch bảo dưỡng)** — đủ thì xanh, ví dụ
+  `2027: 21 ngày lễ/Tết · lịch bảo dưỡng 11/11 biểu`; thiếu thì vàng, ghi việc thiếu.
+- **Chờ xử lý** (Trưởng bộ phận, Quản trị): thẻ vàng **Chuẩn bị năm Y** ở đầu màn, mỗi việc một dòng + nút **Mở Lịch ngày nghỉ** (Quản trị)
+  / **Mở Mẫu checksheet**. Trưởng bộ phận không sửa được ngày nghỉ thấy dòng "Quản trị nhập ngày nghỉ…".
+- **Trang chủ:** ô Chờ bạn xử lý thêm dòng **Chuẩn bị năm Y: N việc**. Đủ rồi thì không hiện gì. Người kiểm (cấp 2) và Tra cứu không thấy.
+
+**Anh sẽ thấy — tháng đã chốt:**
+- **Bảng tháng** của tháng đã chốt (sau khi cài bản này) có dòng 🔒 *Bản chốt: mẫu, gán máy, ngày nghỉ như lúc chốt (dd/mm/yyyy) — sửa sau
+  đó không đổi tháng này*. Hạng mục, tiêu chuẩn, ô xám ngày nghỉ, việc bảo dưỡng theo lúc chốt; tháng chưa chốt theo dữ liệu mới.
+- **Lịch ngày nghỉ:** tháng đã chốt (ở bất kỳ khu vực nào) có nhãn 🔒 **Đã chốt**, ô ngày không bấm được; **Đánh cả khoảng** chạm tháng
+  đã chốt thì báo đỏ, không đánh. Đổi **Nghỉ hằng tuần** vẫn được (dòng nhắc: chỉ áp cho tháng chưa chốt).
+- **Mẫu → Lịch của từng việc bảo dưỡng:** tháng đã chốt (của khu vực máy đang gán biểu) có nhãn **Đã chốt**, ngày không bấm được.
+- Máy chủ cũng chặn (kể cả app cũ chưa tải lại): thêm/bỏ/đổi loại ngày lễ/Tết hoặc ngày kế hoạch bảo dưỡng trong tháng đã chốt → báo
+  *tháng … đã chốt*. Muốn sửa: Trưởng bộ phận **mở khóa** tháng (Hồ sơ tháng, có lý do — Phần AD), sửa, in lại, **chốt lại**.
+- Sửa mẫu (thêm/bớt hạng mục, đổi tiêu chuẩn, ngừng mẫu), ngừng gán máy, máy ngừng bên M&E, đổi nghỉ hằng tuần: **vẫn làm được**, chỉ
+  áp cho tháng chưa chốt. Ngày bắt đầu gán máy luôn là hôm nay (người dùng không chọn), nên gán mới không lọt vào tháng đã chốt.
+
+### Cài bản d1.33
+1. Checksheet → Tài khoản → Quản trị → **Sao lưu → Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → **Code.gs** → xóa hết → dán mã ở link raw Claude gửi → **Lưu**. **Không cần `migrateSchema`.**
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.33`; có dòng **Chuẩn bị năm (ngày lễ/Tết, lịch bảo dưỡng)**. Vàng thì làm
+   theo dòng đó (thường: Lịch ngày nghỉ → năm 2027 soát lễ/Tết; Mẫu → biểu KB còn thiếu lịch 2027).
+5. Nhắn **"phát hành Checksheet"** → trang app lên d1.33. iPhone: đóng hẳn app rồi mở lại; máy tính: Ctrl+Shift+R.
+
+**Lưu ý:**
+- **Tháng đã chốt TRƯỚC bản này chưa có bản chụp** — in lại vẫn theo dữ liệu hiện tại (như trước). Ngày lễ/Tết và lịch bảo dưỡng của các
+  tháng đó vẫn được máy chủ chặn sửa. Muốn có bản chụp: Hồ sơ tháng → chọn tháng → **Mở khóa** (lý do "chụp lại bản chốt") → **Chốt tháng**
+  lại. Bản chụp lấy theo dữ liệu *lúc chốt lại* — chỉ nên làm nếu từ lúc in tới giờ chưa sửa mẫu/gán máy/ngày nghỉ (không chắc thì in lại
+  Hồ sơ tháng đó trước, so với tờ đã ký).
+- Bảng tháng của tháng đã chốt lấy bản chụp từ máy chủ — mất mạng thì hiện theo dữ liệu trên điện thoại (có thể khác). PDF và Hồ sơ tháng
+  luôn theo bản chụp.
+- Trường hợp rất hiếm bản chụp quá lớn (rất nhiều tiêu chuẩn riêng từng máy): bỏ phần tiêu chuẩn riêng khỏi bản chụp; lớn hơn nữa thì tháng
+  đó chốt như trước (không chụp).

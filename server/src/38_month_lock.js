@@ -6,7 +6,8 @@
  * bản in lại ghi "Đã chốt ngày … · mở khóa ngày …". Cần schema 1.4.0 (sheet MonthLocks, chạy migrateSchema); chưa migrate thì không
  * khóa gì, chốt báo MIGRATE_REQUIRED.
  * Điện nước: chỉ số tính kỳ theo cả các số sau nó (tiêu thụ ngày D = số đầu ngày D+1 − số đầu ngày D, NEEDS_REVIEW, mốc gốc) nên
- * chỉ số ở thời điểm t bị khóa khi có tháng đã chốt từ tháng của t trở về sau (cùng khu vực đồng hồ). */
+ * chỉ số ở thời điểm t bị khóa khi có tháng đã chốt từ tháng của t trở về sau (cùng khu vực đồng hồ).
+ * Giữ nguyên tháng đã chốt (d1.33): xem "Ảnh chụp lúc chốt" bên dưới. */
 
 var MONTH_LOCK_SCHEMA_ = '1.4.0';
 
@@ -135,6 +136,187 @@ function lockLine_(hist, dir) {
   return { locked: false, full: lab_('lock.line_reopened', u), short: lab_('lock.short_reopened', { U: u.U }) };
 }
 
+/* ---------------- Ảnh chụp lúc chốt (d1.33) ----------------
+ * Bản in của một tháng còn phụ thuộc những thứ sửa ở nơi khác: lịch ngày nghỉ, gán mẫu (đang tính kỳ hay đã ngừng, ngày bắt đầu — app tự
+ * đặt lại khi gán lại / dùng lại mẫu, tiêu chuẩn riêng), mẫu (phiên bản hạng mục, tên, tần suất, ca, nghỉ theo lịch, mã biểu, đang dùng,
+ * lịch bảo dưỡng). Lúc chốt, dòng chốt ghi lại những thứ đó cho tháng (summary_json.frz); bản in lại của tháng đang chốt (PDF một máy,
+ * hồ sơ tháng, Bảng tháng qua check.month) dùng ảnh chụp → sửa mẫu, đổi ngày nghỉ hằng tuần, ngừng / gán lại máy sau khi chốt không làm
+ * bản in khác bản đã ký, mà vẫn áp cho các tháng sau. Ngày lễ/Tết và ngày lịch bảo dưỡng nằm trong tháng đã chốt thì chặn hẳn
+ * (MONTH_LOCKED): muốn sửa thì mở khóa tháng, sửa, in lại, chốt lại (ảnh chụp mới). Dòng chốt trước d1.33 không có ảnh chụp: như cũ.
+ * Ảnh chụp không gửi xuống app khi đồng bộ (lockSlim_ — app chỉ biết có ảnh chụp: summary_json.fz) để bootstrap không nặng thêm.
+ */
+var LOCK_FRZ_MAX_ = 45000;
+
+/**
+ * Ảnh chụp của dòng chốt khu vực areaId ('*' = cả nhà máy) tháng ym: {v, cal, tpl, asg[, nov]}; null khi quá LOCK_FRZ_MAX_ ký tự.
+ *  cal: {off_weekdays, off_dates_json (chỉ ngày trong tháng)}
+ *  tpl: {template_id: {r revision, f frequency, s shifts, o off_days, a active, c form_code, n [name_vi, name_zh], p {item_key: [ngày KH trong tháng]}}}
+ *  asg: {assignment_id: [start_date, on (gán + máy còn dùng lúc chốt: 1|0), overrides_json?]} — gán của máy thuộc khu vực
+ */
+function lockFreeze_(ym, areaId, areasBy, macs, asgs, tpls, runs) {
+  var macIn = {};
+  macs.forEach(function (m) { if (areaId === '*' || areaChain_(m.area_id, areasBy).indexOf(areaId) >= 0) macIn[m.machine_id] = m; });
+  var tplBy = {};
+  tpls.forEach(function (t) { tplBy[t.template_id] = t; });
+  var use = {}, asg = {};
+  asgs.forEach(function (a) {
+    var m = macIn[a.machine_id];
+    if (!m || a.archived_at || !tplBy[a.template_id]) return;
+    var on = a.active && m.active ? 1 : 0;
+    asg[a.assignment_id] = a.overrides_json ? [String(a.start_date || ''), on, a.overrides_json] : [String(a.start_date || ''), on];
+    use[a.template_id] = true;
+  });
+  runs.forEach(function (r) { if (macIn[r.machine_id]) use[r.template_id] = true; });
+  var tpl = {};
+  Object.keys(use).forEach(function (id) {
+    var t = tplBy[id];
+    if (!t) return;
+    var plan = pmPlan_(t), p = {};
+    Object.keys(plan).forEach(function (k) {
+      var ds = plan[k].filter(function (d) { return d.slice(0, 7) === ym; });
+      if (ds.length) p[k] = ds;
+    });
+    tpl[id] = { r: Number(t.revision) || 1, f: t.frequency, s: String(t.shifts || ''), o: t.off_days === true, a: !!t.active, c: String(t.form_code || ''),
+      n: [String(t.name_vi || ''), String(t.name_zh || '')], p: p };
+  });
+  var wd = setting_('off_weekdays'), od = setting_('off_dates_json');
+  var cal = {
+    off_weekdays: wd === null || wd === undefined ? '' : String(wd),
+    off_dates_json: (Array.isArray(od) ? od : []).filter(function (o) { return o && String(o.d).slice(0, 7) === ym; })
+  };
+  var frz = { v: 1, cal: cal, tpl: tpl, asg: asg };
+  if (JSON.stringify(frz).length <= LOCK_FRZ_MAX_) return frz;
+  // Quá lớn: bỏ tiêu chuẩn riêng (bản in lại dùng tiêu chuẩn riêng hiện tại), vẫn quá thì không chụp (như trước d1.33)
+  Object.keys(asg).forEach(function (k) { asg[k] = asg[k].slice(0, 2); });
+  frz.nov = 1;
+  return JSON.stringify(frz).length <= LOCK_FRZ_MAX_ ? frz : null;
+}
+
+/** Dòng chốt gửi xuống app: bỏ ảnh chụp (nặng), chỉ để dấu fz: 1 */
+function lockSlim_(o) {
+  if (!o || !o.summary_json || typeof o.summary_json !== 'object' || !o.summary_json.frz) return o;
+  var sj = {};
+  Object.keys(o.summary_json).forEach(function (k) { if (k !== 'frz') sj[k] = o.summary_json[k]; });
+  sj.fz = 1;
+  return Object.assign({}, o, { summary_json: sj });
+}
+
+/**
+ * Dòng chốt có ảnh chụp dùng cho tháng ym của khu vực areaId: trong các dòng đang chốt phủ khu vực, dòng chốt sớm nhất (lần chốt đầu
+ * = bản đã ký); null khi không có (tháng chưa chốt, đã mở khóa, chốt trước d1.33).
+ */
+function lockFrozenFor_(ym, areaId, locks, areasBy) {
+  var ls = (locks || activeLocks_()).filter(function (l) { return l.ym === ym && l.summary_json && l.summary_json.frz; });
+  if (!ls.length) return null;
+  var chain = null;
+  return ls.filter(function (l) {
+    if (l.area_id === '*') return true;
+    if (!chain) chain = areaChain_(areaId, areasBy || areasById_());
+    return chain.indexOf(String(l.area_id)) >= 0;
+  }).sort(function (a, b) { return String(a.locked_at).localeCompare(String(b.locked_at)); })[0] || null;
+}
+
+/**
+ * Dữ liệu tháng của một máy (monthData_) theo ảnh chụp lúc chốt khi tháng đang chốt: mẫu, gán thay bằng bản lúc chốt; md.frz =
+ * {cal (lịch nghỉ lúc chốt), lock_id, at, changed (mẫu đã đổi phiên bản sau khi chốt)}. Máy coi như còn dùng (cờ on của gán đã gồm máy
+ * còn dùng lúc chốt). Gán tạo sau khi chốt: không tính tháng đó. Không có ảnh chụp: trả nguyên md.
+ */
+function frozenMonth_(md, locks, areasBy) {
+  var l = lockFrozenFor_(md.ym, md.machine.area_id || '', locks, areasBy);
+  if (!l) return md;
+  var fz = l.summary_json.frz;
+  var changed = [];
+  var templates = md.templates.map(function (t) {
+    var x = fz.tpl[t.template_id];
+    if (!x) return t;
+    if (Number(x.r) !== Number(t.revision)) changed.push(t.template_id);
+    // Lịch bảo dưỡng: tháng đã chốt theo ảnh chụp, các tháng khác theo lịch hiện tại (thống kê đợt nối sang tháng sau)
+    var plan = pmPlan_(t), items = {};
+    Object.keys(plan).forEach(function (k) {
+      var o = plan[k].filter(function (d) { return d.slice(0, 7) !== md.ym; });
+      if (o.length) items[k] = o;
+    });
+    Object.keys(x.p || {}).forEach(function (k) { items[k] = (items[k] || []).concat(x.p[k]).sort(); });
+    var n = Array.isArray(x.n) ? x.n : [];
+    return Object.assign({}, t, { revision: x.r, frequency: x.f, shifts: x.s, off_days: x.o === true, active: !!x.a, form_code: x.c,
+      name_vi: n[0] !== undefined ? n[0] : t.name_vi, name_zh: n[1] !== undefined ? n[1] : t.name_zh, plan_json: { v: 1, items: items } });
+  });
+  var assignments = md.assignments.map(function (a) {
+    var x = fz.asg[a.assignment_id];
+    if (!x) return Object.assign({}, a, { active: false });
+    var o = Object.assign({}, a, { start_date: x[0], active: x[1] === 1 });
+    if (!fz.nov) o.overrides_json = x[2] || null;
+    return o;
+  });
+  return Object.assign({}, md, {
+    machine: Object.assign({}, md.machine, { active: true }), templates: templates, assignments: assignments,
+    frz: { cal: fz.cal, lock_id: l.lock_id, at: l.locked_at, changed: changed }
+  });
+}
+
+/* ---------------- Chặn sửa ngày của tháng đã chốt (d1.33) ---------------- */
+
+/** Ngày đổi giữa hai danh sách (thêm, bỏ, đổi loại) — a, b: {ngày: giá trị} */
+function changedDates_(a, b) {
+  var out = [];
+  Object.keys(a).concat(Object.keys(b)).forEach(function (d) {
+    if (out.indexOf(d) < 0 && JSON.stringify(a[d]) !== JSON.stringify(b[d])) out.push(d);
+  });
+  return out.sort();
+}
+
+/** Tháng đã chốt (sớm nhất, chưa lưu trữ) trong các ngày `dates`; areas: khu vực cần xét (null = bất kỳ khu vực — lịch nghỉ chung) */
+function lockedYmIn_(dates, areas) {
+  var yms = [];
+  dates.forEach(function (d) { var ym = String(d).slice(0, 7); if (yms.indexOf(ym) < 0 && !arcIsArchived_(ym)) yms.push(ym); });
+  if (!yms.length) return '';
+  var locks = activeLocks_().filter(function (l) { return yms.indexOf(l.ym) >= 0; });
+  if (!locks.length) return '';
+  var areasBy = areas ? areasById_() : null;
+  yms.sort();
+  for (var i = 0; i < yms.length; i++) {
+    var ls = locks.filter(function (l) { return l.ym === yms[i]; });
+    if (!ls.length) continue;
+    if (!areas) return yms[i];
+    if (areas.some(function (ar) { return !!lockCovering_(ls, ar, areasBy); })) return yms[i];
+  }
+  return '';
+}
+
+/** Lịch ngày nghỉ: thêm / bỏ / đổi loại một ngày lễ, Tết thuộc tháng đã chốt → ném MONTH_LOCKED (lịch nghỉ dùng chung mọi khu vực) */
+function assertOffDatesOpen_(oldList, newList) {
+  var m = function (list) {
+    var o = {};
+    (Array.isArray(list) ? list : []).forEach(function (x) { if (x && x.d) o[String(x.d)] = String(x.t || ''); });
+    return o;
+  };
+  var ym = lockedYmIn_(changedDates_(m(oldList), m(newList)), null);
+  if (ym) throw validationError_([monthLockedErr_('off_dates_json', ym)]);
+}
+
+/** Lịch bảo dưỡng của mẫu: ngày kế hoạch thêm / bỏ trong tháng đã chốt của khu vực có máy gán mẫu → ném MONTH_LOCKED */
+function assertPlanOpen_(tpl, newPlan) {
+  var a = pmPlan_(tpl), b = pmPlan_({ plan_json: newPlan });
+  var dates = [];
+  Object.keys(a).concat(Object.keys(b)).forEach(function (k) {
+    var sa = a[k] || [], sb = b[k] || [];
+    sa.forEach(function (d) { if (sb.indexOf(d) < 0) dates.push(d); });
+    sb.forEach(function (d) { if (sa.indexOf(d) < 0) dates.push(d); });
+  });
+  if (!dates.length) return;
+  var macArea = {};
+  readRows_('Machines').forEach(function (m) { macArea[m.machine_id] = String(m.area_id || ''); });
+  var areas = [];
+  readRows_('Assignments').forEach(function (x) {
+    if (x.template_id !== tpl.template_id || x.archived_at) return;
+    var ar = macArea[x.machine_id] || '';
+    if (areas.indexOf(ar) < 0) areas.push(ar);
+  });
+  if (!areas.length) return;
+  var ym = lockedYmIn_(dates, areas);
+  if (ym) throw validationError_([monthLockedErr_('plan_json', ym)]);
+}
+
 /* ---------------- Actions ---------------- */
 
 function monthLockYm_(p) {
@@ -170,7 +352,9 @@ function monthLock_(ctx) {
       var todo = want.filter(function (a) { return a === '*' ? !have.some(function (l) { return l.area_id === '*'; }) : !lockCovering_(have, a, areasBy); });
       if (!todo.length) throw validationError_([fieldError_('ym', 'ALREADY_LOCKED')]);
       var macArea = {};
-      readRows_('Machines').forEach(function (m) { macArea[m.machine_id] = m.area_id; });
+      var macs = readRows_('Machines');
+      macs.forEach(function (m) { macArea[m.machine_id] = m.area_id; });
+      var asgs = readRows_('Assignments'), tpls = readRows_('Templates');
       var inMonth = function (r) { return String(r.work_date || '').slice(0, 7) === ym && !r.archived_at; };
       var runs = readRowsWhere_('Runs', ['work_date'], inMonth).filter(inMonth);
       var abn = readRowsWhere_('Abnormals', ['work_date', 'status'], function (a) { return a.status === 'OPEN' && String(a.work_date || '').slice(0, 7) === ym; }).filter(inMonth);
@@ -181,6 +365,9 @@ function monthLock_(ctx) {
           runs: runs.filter(function (r) { return under(r.machine_id); }).length,
           open_fail: abn.filter(function (x) { return under(x.machine_id); }).length
         };
+        // Ảnh chụp lúc chốt (d1.33): bản in lại của tháng giữ nguyên lịch nghỉ, gán máy, mẫu như bản đã ký
+        var frz = lockFreeze_(ym, a, areasBy, macs, asgs, tpls, runs);
+        if (frz) summary.frz = frz; else summary.frz_skip = 'TOO_BIG';
         // Khu vực con đang có dòng chốt riêng: giữ nguyên (dòng mới phủ thêm), mở khóa khu vực cha không mở khu vực con đã chốt riêng
         return { sheet: 'MonthLocks', mode: 'insert', row: cNew_(ctx, {
           lock_id: uuid_(), ym: ym, area_id: a, status: 'LOCKED', locked_by: ctx.user.user_id, locked_at: nowIso, dossier_code: code,
@@ -189,8 +376,8 @@ function monthLock_(ctx) {
       });
       return {
         writes: writes,
-        result: { locks: writes.map(function (w) { return projectRow_(ctx, w.row); }) },
-        audit: { entity_type: 'MONTH', entity_id: ym, before_json: null, after_json: { areas: todo, dossier_code: code, summary: writes.map(function (w) { return w.row.summary_json; }) } }
+        result: { locks: writes.map(function (w) { return lockSlim_(projectRow_(ctx, w.row)); }) },
+        audit: { entity_type: 'MONTH', entity_id: ym, before_json: null, after_json: { areas: todo, dossier_code: code, summary: writes.map(function (w) { return { runs: w.row.summary_json.runs, open_fail: w.row.summary_json.open_fail, frz: !!w.row.summary_json.frz }; }) } }
       };
     }
   });
@@ -227,7 +414,7 @@ function monthUnlock_(ctx) {
       });
       return {
         writes: writes,
-        result: { locks: writes.map(function (w) { return projectRow_(ctx, w.row); }) },
+        result: { locks: writes.map(function (w) { return lockSlim_(projectRow_(ctx, w.row)); }) },
         audit: { entity_type: 'MONTH', entity_id: ym, before_json: { areas: rows.map(function (l) { return l.area_id; }) }, after_json: { areas: [], reason: reason }, reason: reason }
       };
     }

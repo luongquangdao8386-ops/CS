@@ -195,6 +195,7 @@ function syncProject_(ctx, ent, row, aux) {
   if (!syncInScope_(ent, row, aux)) return null;
   if (ent.type === 'DOCUMENT') return projectDoc_(ctx, row);
   var o = projectRow_(ctx, row);
+  if (ent.type === 'MONTH_LOCK') return lockSlim_(o); // ảnh chụp lúc chốt ở lại máy chủ (d1.33)
   if (ent.type === 'RUN' && aux.dict) aux.dictBytes = (aux.dictBytes || 0) + syncPackRun_(o, aux);
   return o;
 }

@@ -142,9 +142,18 @@ function dossierPlan_(ctx, p) {
     if (r.archived_at) return;
     (runsBy[r.machine_id] = runsBy[r.machine_id] || {})[r.template_id] = true;
   });
+  var locks = activeLocks_();
   var macs = readRows_('Machines').filter(function (m) {
     if (!dossierAreaOk_(ctx, inArea, m.area_id)) return false;
-    return dossierTplsOf_(m, asgBy[m.machine_id] || [], tplById, runsBy[m.machine_id] || {}, ym, templateId).length > 0;
+    var asgs = asgBy[m.machine_id] || [], rt = runsBy[m.machine_id] || {};
+    // Tháng đang chốt (d1.33): máy vào tập theo gán, mẫu lúc chốt (như lúc dựng phiếu qua monthData_)
+    var ids = {};
+    asgs.forEach(function (a) { ids[a.template_id] = true; });
+    Object.keys(rt).forEach(function (tid) { ids[tid] = true; });
+    var md = frozenMonth_({ ym: ym, machine: m, assignments: asgs, templates: Object.keys(ids).map(function (id) { return tplById[id]; }).filter(Boolean) }, locks, areas);
+    var tb = {};
+    md.templates.forEach(function (t) { tb[t.template_id] = t; });
+    return dossierTplsOf_(md.machine, md.assignments, tb, rt, ym, templateId).length > 0;
   });
   var acode = function (m) { var a = areas[m.area_id]; return a ? String(a.area_code || a.name_vi || '') : '￿'; };
   macs.sort(function (a, b) { return acode(a).localeCompare(acode(b)) || String(a.machine_code).localeCompare(String(b.machine_code)); });
