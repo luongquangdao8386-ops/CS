@@ -3,7 +3,7 @@
 import { bi, biText, esc, uuid, nameText, fmtDateTime } from '../core.js';
 import { ICON, dialog, toast, h, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, mapOf, roleLevel, boot, dueList, inMyAreas, templateItems } from '../data.js';
+import { recs, byId, mapOf, roleLevel, boot, dueList, inMyAreas, templateItems, macCmp } from '../data.js';
 import { writeOnline, writeFail, showErrors, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { overrideEditorHtml, wireOverrides, readOverride, hasOverride } from '../std-edit.js';
@@ -52,7 +52,7 @@ export async function renderMachines(view, { shell }) {
     if (filt.only !== 'inactive' && !m.active) return false;
     if (q && !(m.machine_code + ' ' + nameText(m) + ' ' + (m.model || '') + ' ' + (m.category_vi || '')).toLowerCase().includes(q)) return false;
     return true;
-  }).sort((a, b) => String(a.machine_code).localeCompare(String(b.machine_code)));
+  }).sort(macCmp);
   const usedAreas = [...new Set(all.map((m) => m.area_id).filter(Boolean))].map((id) => areas.get(id)).filter(Boolean)
     .sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
   const c3 = roleLevel() >= 3;

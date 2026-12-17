@@ -215,6 +215,6 @@ function pmReport_(ctx) {
       template_name_zh: t.name_zh, form_code: t.form_code || '', active: !!a.active && !!m.active && t.active !== false, items: out
     };
   }).filter(function (r) { return r.items.length; });
-  rows.sort(function (x, y) { return String(x.machine_code).localeCompare(String(y.machine_code)) || String(x.template_code).localeCompare(String(y.template_code)); });
+  rows.sort(function (x, y) { return macCmp_(macs[x.machine_id], macs[y.machine_id]) || String(x.template_code).localeCompare(String(y.template_code)); });
   return { year: year, today: today, rows: rows, totals: totals, generated_at: isoVN_(now_()) };
 }

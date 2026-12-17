@@ -2,7 +2,7 @@
 // tải Excel (dựng trên máy, dùng được cả khi mất mạng với tháng còn trên máy)
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes, session } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, today, weekday, inMyAreas, users, userName, can } from '../data.js';
+import { recs, today, weekday, inMyAreas, users, userName, can, macCmp } from '../data.js';
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
@@ -41,7 +41,7 @@ export async function renderReports(view, { shell, query }) {
   const asgAll = await recs('ASSIGNMENT');
   const withAsg = new Set(asgAll.map((a) => a.machine_id));
   const macs = (await recs('MACHINE')).filter((m) => withAsg.has(m.machine_id) && inMyAreas(m.area_id))
-    .sort((a, b) => String(a.machine_code).localeCompare(String(b.machine_code)));
+    .sort(macCmp);
   if (!f.m || !macs.some((m) => m.machine_id === f.m)) f.m = macs.length ? macs[0].machine_id : '';
   if (!f.m) { view.innerHTML = `${tabs}<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const again = () => renderReports(view, { shell, query: {} });

@@ -3,7 +3,7 @@
 import { bi, biText, esc, fmtDate, session, nameText } from '../core.js';
 import { brandHtml, ICON } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, dueList, roleLevel, today, weekday, openAbnormals, missedPeriods, unconfirmedDays, users, userName, weekSummary, pendingCount, yearPrepGaps } from '../data.js';
+import { recs, dueList, roleLevel, today, weekday, openAbnormals, missedPeriods, unconfirmedDays, users, userName, weekSummary, pendingCount, yearPrepGaps, macCmp } from '../data.js';
 import { queueItems } from '../sync.js';
 import { addDaysIso } from '../judge.js';
 import { navigate } from '../router.js';
@@ -87,7 +87,7 @@ async function gridHtml(due) {
 async function todayTableHtml(due) {
   const um = await users();
   const rank = { FAIL: 0, SENDFAIL: 1, TODO: 1, PARTIAL: 2, LOCAL: 3, WARN: 4, DONE: 5, OFFDAY: 6 };
-  const rows = due.filter((d) => d.period).sort((a, b) => (rank[a.state.key] - rank[b.state.key]) || String(a.mac.machine_code).localeCompare(String(b.mac.machine_code)));
+  const rows = due.filter((d) => d.period).sort((a, b) => (rank[a.state.key] - rank[b.state.key]) || macCmp(a.mac, b.mac));
   return `<section class="card home-today"><div class="card-head"><h2>${bi('home.today_table')}</h2><a class="btn tiny" href="#/today">${ICON.checklist}<span>${bi('tile.today')}</span></a></div>
     ${rows.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr>
       <th>${bi('mac.code')}</th><th>${bi('mac.name')}</th><th>${bi('rpt.area')}</th><th>${bi('check.template')}</th><th>${bi('home.col_period')}</th><th>${bi('col.status')}</th><th>${bi('rpt.row_checker')}</th></tr></thead>

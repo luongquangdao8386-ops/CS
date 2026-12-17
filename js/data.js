@@ -87,6 +87,20 @@ export function myAreas() {
   if (Array.isArray(a)) return a.filter(Boolean);
   return String(a || '').split(',').map((x) => x.trim()).filter(Boolean);
 }
+/**
+ * Thứ tự thiết bị theo từng hệ (d1.35): Loại (category từ M&E; trống xếp cuối) → tên (số tự nhiên: #2 trước #10) → mã máy.
+ * Máy cùng loại khai báo ở M&E vào lúc khác nhau (mã không liền) vẫn đứng liền nhau.
+ */
+const natColl = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+export function macCmp(a, b) {
+  a = a || {}; b = b || {};
+  const ca = String(a.category_vi || a.category_zh || '').trim(), cb = String(b.category_vi || b.category_zh || '').trim();
+  if (!ca !== !cb) return ca ? -1 : 1;
+  return natColl.compare(ca, cb)
+    || natColl.compare(String(a.name_vi || a.name_zh || ''), String(b.name_vi || b.name_zh || ''))
+    || natColl.compare(String(a.machine_code || ''), String(b.machine_code || ''));
+}
+
 export function inMyAreas(areaId) {
   const mine = myAreas();
   return !mine.length || mine.includes(areaId);
@@ -301,7 +315,7 @@ export async function dueList({ all = false } = {}) {
       state: runState(run, q, off), last: last && (!run || last.run_id !== run.run_id) ? last : null
     });
   }
-  out.sort((x, y) => String(x.mac.machine_code).localeCompare(String(y.mac.machine_code)) || String(x.tpl.template_code).localeCompare(String(y.tpl.template_code)));
+  out.sort((x, y) => macCmp(x.mac, y.mac) || String(x.tpl.template_code).localeCompare(String(y.tpl.template_code)));
   return out;
 }
 
@@ -439,7 +453,7 @@ export async function missedPeriods() {
       out.push({ asg: a, tpl, mac, ...p });
     }
   }
-  out.sort((x, y) => y.end - x.end || String(x.mac.machine_code).localeCompare(String(y.mac.machine_code)));
+  out.sort((x, y) => y.end - x.end || macCmp(x.mac, y.mac));
   return out;
 }
 

@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.34 (tổng hợp 17/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.35 (tổng hợp 17/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
@@ -1118,3 +1118,28 @@ Tem nhỏ (70 × 37 mm, 24 tem/A4): mã QR 19 mm; tem lớn (105 × 74 mm, 8 tem
 Chỉ đổi app: **không bắt buộc dán Code.gs** (máy chủ chỉ đổi số phiên bản), không migrate. Nhắn **"phát hành Checksheet"** → trang
 app lên d1.34. Máy tính: Ctrl+Shift+R; iPhone: đóng hẳn app rồi mở lại. Tài khoản → Thông tin ghi `1.0.0-d1.34`. In thử một trang
 tem, quét thử bằng Camera iPhone trước khi in nhiều.
+
+## Phần AQ — Bản 1.0.0-d1.35: Thiết bị xếp theo từng hệ
+
+**Đổi:** trước đây mọi danh sách xếp theo **mã máy** (TB-0013, TB-0014, TB-0015…), nên máy cùng loại khai báo ở M&E vào lúc khác nhau
+(vd 4 bình tích khí TB-0013, TB-0015, TB-0020, TB-0030) bị tách mỗi chỗ một máy. Nay xếp theo **từng hệ**:
+1. **Loại** của máy (ô *Loại* lấy từ M&E, vd "Bình tích khí", "Máy nén khí"); máy chưa có Loại xếp cuối;
+2. rồi **tên máy**, số đọc theo giá trị (#1, #2, … #10 — không còn #10 đứng trước #2);
+3. cùng tên thì theo mã máy.
+
+Áp dụng ở: Kiểm tra hôm nay (vẫn chia theo khu vực, trong mỗi khu vực xếp theo hệ), Thiết bị, Trang chủ (bảng phiếu kỳ này), Bảng tháng
+và Báo cáo (ô chọn máy), Gán mẫu cho máy, việc bỏ sót, **Hồ sơ tháng** (thứ tự các phiếu trong PDF), Kế hoạch – Thực hiện, tệp Lưu trữ năm.
+
+**Muốn đổi thứ tự:** sửa ở **M&E** (Checksheet chỉ đọc thiết bị từ M&E): đặt cùng một *Loại* cho các máy cùng hệ và đánh số tên
+cho đều (vd "Bình tích khí #1" … "#4"). Checksheet tự cập nhật mỗi giờ, hoặc Thiết bị → **Cập nhật từ M&E**.
+
+### Cài bản d1.35
+1. Quản trị → **Sao lưu ngay**.
+2. Dự án `CS_MayChu_THAT` → `Code.gs` → xóa hết, dán nội dung
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/wonderful-carson-pxy2v2/apps-script/Code.gs` (Ctrl+A, Ctrl+C) → Lưu. **Không migrate.**
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. Nhắn **"phát hành Checksheet"** → trang app lên d1.35. Máy tính: Ctrl+Shift+R; iPhone: đóng hẳn app rồi mở lại.
+   Tài khoản → Thông tin ghi `1.0.0-d1.35`.
+
+Chưa dán Code.gs thì app vẫn xếp theo hệ ở mọi màn; chỉ **Hồ sơ tháng** (PDF dựng ở máy chủ) và tệp Lưu trữ năm còn theo mã máy.
+Tháng đã in/ký trước đây không bị ảnh hưởng (chỉ thứ tự trang khi in lại).

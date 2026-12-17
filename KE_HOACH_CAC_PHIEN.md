@@ -60,6 +60,7 @@ Ghi chú:
   - **d1.32 Đọc lịch bảo dưỡng M&E** (máy chủ `pm.me` đọc `feed.maintenance` của M&E d4.54, không migrate): **đã phát hành THẬT 17/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.33 Nhắc năm mới + giữ nguyên tháng đã chốt** (máy chủ, không migrate; ảnh chụp lúc chốt trong `MonthLocks.summary_json.frz`): **đã phát hành THẬT 17/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.34** (tem QR đồng hồ: chữ dưới mã QR, tên in đậm, chỉ app): **đã phát hành THẬT 17/12/2026** (chỉ app, không dán Code.gs).
+  - **d1.35** (thiết bị xếp theo từng hệ: Loại → tên → mã, máy chủ + app, không migrate): **CHƯA phát hành** — dán Code.gs + Phiên bản mới rồi nói "phát hành Checksheet" (HUONG_DAN Phần AQ).
   - **d1.30 Điện nước Phiên 6** (cửa đọc `feed.isoEvidence` cho app ISO + rà soát, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 10144d7 (d4.54, 16/12/2026: lịch bảo trì theo ngày KH năm + cửa đọc `feed.maintenance` cho Checksheet) — trước đó đã xong cả 3 phiên M&E (Đơn giản duyệt, In hồ sơ tháng, Nhập bảo dưỡng).

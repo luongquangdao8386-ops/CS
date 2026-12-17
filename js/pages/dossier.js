@@ -6,7 +6,7 @@
 // Chốt tháng (d1.22): in, ký xong thì bấm Chốt tháng (PIN) — không ai ghi, sửa dữ liệu tháng đó nữa; mở khóa có lý do + PIN, giữ lịch sử.
 import { bi, biText, esc, api, resMsg, fmtDateTime, nameText, b64ToBytes } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, mapOf, inMyAreas, myAreas, today, can, users, userName, areaChain, lockChecker } from '../data.js';
+import { recs, mapOf, inMyAreas, myAreas, today, can, users, userName, areaChain, lockChecker, macCmp } from '../data.js';
 import { busy, writeWithPin, writeFail } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
@@ -54,7 +54,7 @@ async function previewOf(areas) {
   }
   const acode = (m) => { const a = areas.get(m.area_id); return a ? String(a.area_code || a.name_vi || '') : '￿'; };
   return macs.filter((m) => m.active !== false && byMac.has(m.machine_id))
-    .sort((x, y) => acode(x).localeCompare(acode(y)) || String(x.machine_code).localeCompare(String(y.machine_code)))
+    .sort((x, y) => acode(x).localeCompare(acode(y)) || macCmp(x, y))
     .map((m) => ({ m, tpls: byMac.get(m.machine_id) }));
 }
 

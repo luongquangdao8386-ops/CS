@@ -3,7 +3,7 @@
 import { bi, biText, esc, uuid, nameText, biName, api, resMsg, badge, fmtDate, fmtDateTime, fmtNumber } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, mapOf, roleLevel, shifts, templateItems, inMyAreas, today, lockChecker } from '../data.js';
+import { recs, byId, mapOf, roleLevel, shifts, templateItems, inMyAreas, today, lockChecker, macCmp } from '../data.js';
 import { bilingualInputs, wireForm, showErrors, writeOnline, writeWithPin, writeFail, busy } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { navigate } from '../router.js';
@@ -455,7 +455,7 @@ async function assignDialog(tpl, asg) {
   const have = new Set(asg.map((a) => a.machine_id));
   const areas = await mapOf('AREA');
   const list = (await recs('MACHINE')).filter((m) => m.active && !have.has(m.machine_id) && inMyAreas(m.area_id))
-    .sort((a, b) => String(a.machine_code).localeCompare(String(b.machine_code)));
+    .sort(macCmp);
   if (!list.length) { toast(bi('tpl.assign_none_left')); return false; }
   const ids = await dialog({
     title: `${bi('tpl.assign')} · ${esc(nameText(tpl))}`,

@@ -37,6 +37,28 @@ function meFetchWith_(url, key, sinceRev) {
 
 function meLinked_() { return !!(prop_('ME_EXEC_URL') && prop_('ME_FEED_KEY')); }
 
+/** So chuỗi tự nhiên: không phân biệt hoa thường, số so theo giá trị ("#2" trước "#10") — như Intl.Collator numeric ở app. */
+function natCmp_(a, b) {
+  var x = String(a || '').toLowerCase().match(/\d+|\D+/g) || [], y = String(b || '').toLowerCase().match(/\d+|\D+/g) || [];
+  for (var i = 0; i < Math.min(x.length, y.length); i++) {
+    var dx = /^\d/.test(x[i]), dy = /^\d/.test(y[i]);
+    var c = dx && dy ? (Number(x[i]) - Number(y[i]) || x[i].length - y[i].length) : x[i].localeCompare(y[i]);
+    if (c) return c < 0 ? -1 : 1;
+  }
+  return x.length - y.length;
+}
+
+/**
+ * Thứ tự thiết bị theo từng hệ (d1.35) = js/data.js macCmp: Loại (category từ M&E; trống xếp cuối) → tên (số tự nhiên) → mã máy.
+ * Máy cùng loại khai báo ở M&E vào lúc khác nhau (mã không liền) vẫn đứng liền nhau.
+ */
+function macCmp_(a, b) {
+  a = a || {}; b = b || {};
+  var ca = String(a.category_vi || a.category_zh || '').trim(), cb = String(b.category_vi || b.category_zh || '').trim();
+  if (!ca !== !cb) return ca ? -1 : 1;
+  return natCmp_(ca, cb) || natCmp_(a.name_vi || a.name_zh, b.name_vi || b.name_zh) || natCmp_(a.machine_code, b.machine_code);
+}
+
 function areaRowFrom_(loc, nowIso) {
   return {
     area_id: String(loc.location_id), area_code: trimStr_(loc.location_code), name_vi: trimStr_(loc.name_vi), name_zh: trimStr_(loc.name_zh),

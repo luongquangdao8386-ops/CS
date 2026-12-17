@@ -156,7 +156,7 @@ function dossierPlan_(ctx, p) {
     return dossierTplsOf_(md.machine, md.assignments, tb, rt, ym, templateId).length > 0;
   });
   var acode = function (m) { var a = areas[m.area_id]; return a ? String(a.area_code || a.name_vi || '') : '￿'; };
-  macs.sort(function (a, b) { return acode(a).localeCompare(acode(b)) || String(a.machine_code).localeCompare(String(b.machine_code)); });
+  macs.sort(function (a, b) { return acode(a).localeCompare(acode(b)) || macCmp_(a, b); });
   var sections = macs.map(function (m) { return { k: 'M', id: m.machine_id }; });
   if (p.utilities === true && !templateId && meterReady_()) {
     var anyMeter = readRows_('Meters').some(function (m) { return !m.archived_at && dossierAreaOk_(ctx, inArea, m.area_id); });

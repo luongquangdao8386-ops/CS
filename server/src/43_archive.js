@@ -378,7 +378,7 @@ function arcSummary_(run, ss) {
     var nm = function (o) { return o ? [o.name_vi, o.name_zh].filter(Boolean).join(' · ') : ''; };
     var list = Object.keys(agg).map(function (k) { return agg[k]; }).sort(function (a, b) {
       var ma = macs[a.m] || {}, mb = macs[b.m] || {};
-      return String(ma.machine_code || '').localeCompare(String(mb.machine_code || '')) || String((tpls[a.t] || {}).template_code || '').localeCompare(String((tpls[b.t] || {}).template_code || ''));
+      return macCmp_(ma, mb) || String((tpls[a.t] || {}).template_code || '').localeCompare(String((tpls[b.t] || {}).template_code || ''));
     });
     var rows1 = [[arcLb_('arc.col.machine_code'), arcLb_('arc.col.machine'), arcLb_('arc.col.area'), arcLb_('arc.col.form'), arcLb_('arc.col.template')]
       .concat(mh).concat([arcLb_('arc.col.year_total'), arcLb_('arc.col.runs_fail')])];

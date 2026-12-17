@@ -179,8 +179,8 @@ test('web: menu trái, Chờ xử lý — xử lý Không đạt, xác nhận ng
     assert.equal(await page.locator('tr[data-href]').count(), 1);
     await page.click('tr[data-href]');
     await page.waitForSelector('.ci');
-    // Bảng tháng web: bảng hạng mục × ngày có giá trị, biểu đồ xu hướng
-    await go(page, '#/month');
+    // Bảng tháng web: bảng hạng mục × ngày có giá trị, biểu đồ xu hướng (d1.35: máy xếp theo hệ, Chiller đứng đầu → chọn rõ máy nén khí)
+    await go(page, '#/month?m=' + env.rows('Machines').find((m) => m.machine_code === 'TB-0007').machine_id);
     await page.waitForSelector('.mgrid');
     assert.ok((await page.textContent('.mgrid')).includes('5,4'));
     assert.equal(await page.locator('.trend-svg').count(), 1);

@@ -6,7 +6,7 @@
 // trì M&E một dòng (nhãn M&E, các bước checklist), ghép vào đúng máy; phiếu ngoài lịch hiện dấu +, không tính vào số đợt kế hoạch.
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
-import { mapOf, inMyAreas, today, can } from '../data.js';
+import { mapOf, inMyAreas, today, can, macCmp } from '../data.js';
 import { busy } from '../form.js';
 import { app } from '../app.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
@@ -45,7 +45,7 @@ function meItem(p) {
  * Ghép phần M&E vào các máy của báo cáo: máy đã có dòng (biểu KB có lịch) thì thêm việc M&E vào cuối; máy chưa có thì thêm mục máy mới
  * (chỉ việc M&E). Trả bản mới (không sửa dữ liệu đệm).
  */
-export function mergeMe(rows, me) {
+export function mergeMe(rows, me, macs) {
   const out = rows.map((r) => ({ ...r, items: r.items.map((it) => ({ ...it, src: 'CS' })) }));
   if (!me || !Array.isArray(me.plans)) return out;
   const byMac = new Map();
@@ -62,7 +62,9 @@ export function mergeMe(rows, me) {
     }
     r.items.push(meItem(p));
   });
-  out.sort((x, y) => String(x.machine_code).localeCompare(String(y.machine_code)) || String(x.template_code).localeCompare(String(y.template_code)));
+  // Theo từng hệ (d1.35): loại → tên → mã, máy chưa có ở Checksheet lấy tên/mã từ dòng báo cáo
+  const key = (r) => (macs && macs.get(r.machine_id)) || { name_vi: r.machine_name_vi, name_zh: r.machine_name_zh, machine_code: r.machine_code };
+  out.sort((x, y) => macCmp(key(x), key(y)) || String(x.template_code).localeCompare(String(y.template_code)));
   return out;
 }
 
@@ -102,7 +104,7 @@ export async function renderPmReport(view, { shell, query }) {
     c = cache = { key, at: Date.now(), data: r.data, me: !withMe ? null : rm && rm.ok ? rm.data : { linked: true, ok: false, code: (rm && rm.code) || 'NETWORK', plans: [] } };
   }
   const d = c.data;
-  const all = mergeMe(d.rows, c.me);
+  const all = mergeMe(d.rows, c.me, await mapOf('MACHINE'));
   const hasMe = all.some((r) => r.items.some((it) => it.src === 'ME'));
   // Lọc biểu (KB-xx) và nơi làm trên máy
   const tpls = [...new Map(all.filter((r) => r.template_id).map((r) => [r.template_id, r])).values()].sort((a, b) => String(a.template_code).localeCompare(String(b.template_code)));

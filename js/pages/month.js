@@ -3,7 +3,7 @@
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } from '../core.js';
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock } from '../data.js';
+import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, macCmp } from '../data.js';
 import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay } from '../judge.js';
 import { stateBadge } from './today.js';
 
@@ -258,7 +258,7 @@ async function machineChoices() {
   const asg = await recs('ASSIGNMENT');
   const withAsg = new Set(asg.filter((a) => a.active).map((a) => a.machine_id));
   return (await recs('MACHINE')).filter((m) => (withAsg.has(m.machine_id) || m.active) && inMyAreas(m.area_id))
-    .sort((a, b) => (withAsg.has(b.machine_id) - withAsg.has(a.machine_id)) || String(a.machine_code).localeCompare(String(b.machine_code)))
+    .sort((a, b) => (withAsg.has(b.machine_id) - withAsg.has(a.machine_id)) || macCmp(a, b))
     .map((m) => ({ m, assigned: withAsg.has(m.machine_id) }));
 }
 
