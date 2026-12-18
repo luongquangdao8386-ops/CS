@@ -1621,3 +1621,9 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .yp-list li { padding: 8px 0; border-top: 1px solid var(--line); }
 .yp-list li:first-child { border-top: 0; }
 .yp-list .btn { margin-top: 6px; }
+
+/* d1.36 Số ước lượng (ngày nghỉ không đọc đồng hồ) */
+.ut-est .check { font-weight: 600; }
+.ut-est-sug { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--graphite); }
+.est-badge { white-space: nowrap; }
+.est-v { color: var(--amber); }

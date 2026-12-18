@@ -56,8 +56,9 @@ function isoEvidenceItems_(since, today) {
   });
   var uCode = trimStr_(setting_('utility_form_code'));
   if (uCode && meterReady_()) {
-    readCols_('MeterReadings', ['measured_at', 'status', 'archived_at']).forEach(function (r) {
-      if (r.archived_at || r.status === 'VOID') return;
+    // Số ước lượng (d1.36) không phải lần đọc đồng hồ thật → không tính là bằng chứng đã đọc
+    readCols_('MeterReadings', ['measured_at', 'status', 'archived_at', 'estimated']).forEach(function (r) {
+      if (r.archived_at || r.status === 'VOID' || isEstReading_(r)) return;
       var t = tms_(r.measured_at);
       if (t === null) return;
       bump(uCode, dateVN_(new Date(t)));

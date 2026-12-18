@@ -66,6 +66,7 @@ function meterImportPlan_(ctx, p, opts) {
   var counts = { meters_add: 0, meters_update: 0, meters_same: 0, readings_add: 0, readings_same: 0, readings_review: 0, baseline_moved: 0, flipped: 0, errors: 0 };
   var trNeeds = [];
   var tolReady = balReady_();
+  var estReadyImp = estReady_();
 
   /* ---- Sheet meters ---- */
   var mres = [];
@@ -360,6 +361,11 @@ function meterImportPlan_(ctx, p, opts) {
     if (nv.length > 200) err('note_vi', 'INVALID_VALUE');
     if (nz.length > 200) err('note_zh', 'INVALID_VALUE');
     res.note_vi = nv; res.note_zh = nz;
+    // Cột "Ước lượng" (d1.36): Có = số ước lượng cho ngày nghỉ không đọc đồng hồ (app đổi Có/Không thành true/false)
+    var ev = rr.estimated;
+    if (ev === true || ev === false || impBlank_(ev)) res.estimated = ev === true;
+    else err('estimated', 'INVALID_VALUE');
+    if (res.estimated && !estReadyImp) err('estimated', 'MIGRATE_REQUIRED');
     if (res.errors.length) { res.action = 'ERROR'; return; }
     (groups[f.meter_id] = groups[f.meter_id] || []).push(res);
   });
@@ -389,7 +395,7 @@ function meterImportPlan_(ctx, p, opts) {
       if (res.note_vi && res.note_zh) meta.note = { src: 'vi', state: 'HUMAN', at: nowIso };
       else if (res.note_vi || res.note_zh) meta.note = { src: res.note_vi ? 'vi' : 'zh', state: 'PENDING', at: nowIso };
       try {
-        var pl = planReading_(ctx, m, mem, { reading_id: uuid_(), at: res.measured_at, val: res.value, note_vi: res.note_vi, note_zh: res.note_zh, i18n_meta: meta });
+        var pl = planReading_(ctx, m, mem, { reading_id: uuid_(), at: res.measured_at, val: res.value, est: res.estimated, note_vi: res.note_vi, note_zh: res.note_zh, i18n_meta: meta });
         res.rowRef = pl.row;
         res.kind = pl.kind;
         if (pl.baseline_moved) { res.baseline_moved = true; counts.baseline_moved++; }
@@ -420,7 +426,7 @@ function meterImportPlan_(ctx, p, opts) {
       return { row: r.row, action: r.action, meter_id: r.action === 'ADD' || r.action === 'UPDATE' || r.action === 'SAME' ? r.meter_id : '', meter_code: r.meter_code, name: r.name, changes: r.changes };
     }),
     readings: rres.map(function (r) {
-      return { row: r.row, action: r.action, meter_code: r.meter_code, measured_at: r.measured_at, value: r.value, status: r.status || '', kind: r.kind || '', baseline_moved: !!r.baseline_moved };
+      return { row: r.row, action: r.action, meter_code: r.meter_code, measured_at: r.measured_at, value: r.value, status: r.status || '', kind: r.kind || '', baseline_moved: !!r.baseline_moved, estimated: !!r.estimated };
     })
   };
 }

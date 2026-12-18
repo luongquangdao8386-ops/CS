@@ -3,7 +3,9 @@
  * mặc định 24); một lần đọc vừa đóng kỳ trước vừa mở kỳ sau. Không có số trong W giờ → Thiếu số đo (đầu kỳ / cuối kỳ / cả hai):
  * không nội suy, không chia đều, không ghi 0. Lần đọc đầu tiên của đồng hồ = mốc gốc. Kỳ chưa hết = Kỳ chưa kết thúc; còn trong W giờ
  * đầu kỳ mà chưa đọc thì chưa báo thiếu. Tiêu thụ ngày D = lần đọc đầu tiên ngày D+1 − lần đọc đầu tiên ngày D.
- * Kết quả kỳ là dữ liệu tính, không lưu thành bảng. */
+ * Kết quả kỳ là dữ liệu tính, không lưu thành bảng.
+ * Số ước lượng (d1.36, MeterReadings.estimated): người dùng tự nhập cho ngày nghỉ không đọc đồng hồ; dùng làm số chốt như số đọc, nhưng
+ * trong cùng cửa sổ có số đọc thật thì lấy số thật; kỳ có số mở hoặc số chốt ước lượng mang `estimated: true` (báo cáo đánh dấu). */
 
 var METER_DAILY_MAX_DAYS_ = 62;    // tổng hợp theo ngày (báo cáo tháng, khoảng ≤ 2 tháng)
 var METER_SUMMARY_MAX_DAYS_ = 400;
@@ -95,14 +97,17 @@ function meterDataRange_(meters, fromMs, toMs) {
   return meterDataOf_(meters, readRows_('MeterSegments'), readRowsByNums_('MeterReadings', nums), firstMs);
 }
 
-/** Lần đọc hợp lệ đầu tiên trong [from, to) của danh sách đã sắp */
+/** Lần đọc hợp lệ đầu tiên trong [from, to) của danh sách đã sắp; có số đọc thật thì bỏ qua số ước lượng (d1.36) */
 function firstReadingIn_(list, from, to) {
+  var est = null;
   for (var i = 0; i < list.length; i++) {
     var t = tms_(list[i].measured_at);
-    if (t >= to) return null;
-    if (t >= from) return list[i];
+    if (t >= to) break;
+    if (t < from) continue;
+    if (!isEstReading_(list[i])) return list[i];
+    if (!est) est = list[i];
   }
-  return null;
+  return est;
 }
 
 /**
@@ -116,13 +121,14 @@ function meterPeriod_(d, m, a, b, W, nowMs) {
   var out = {
     meter_id: m.meter_id, period_start: a, period_end: b, opening_reading_id: null, opening_value: null, opening_at: null,
     closing_reading_id: null, closing_value: null, closing_at: null, consumption: null, unit: m.unit || UTILITY_UNIT_[m.utility_type],
-    status: 'OK', missing_side: null, multiplier: null
+    status: 'OK', missing_side: null, multiplier: null, estimated: false
   };
   var first = d.firstMs[m.meter_id];
   if (first === undefined || first >= be + w) { out.status = 'NO_READING'; return out; }
   var o = firstReadingIn_(list, bs, bs + w), c = firstReadingIn_(list, be, be + w);
-  if (o) { out.opening_reading_id = o.reading_id; out.opening_value = o.cumulative_value; out.opening_at = o.measured_at; }
-  if (c) { out.closing_reading_id = c.reading_id; out.closing_value = c.cumulative_value; out.closing_at = c.measured_at; }
+  if (o) { out.opening_reading_id = o.reading_id; out.opening_value = o.cumulative_value; out.opening_at = o.measured_at; if (isEstReading_(o)) out.opening_est = true; }
+  if (c) { out.closing_reading_id = c.reading_id; out.closing_value = c.cumulative_value; out.closing_at = c.measured_at; if (isEstReading_(c)) out.closing_est = true; }
+  out.estimated = !!(out.opening_est || out.closing_est);
   var started = first >= bs;
   if (!o && started) { out.status = 'BASELINE'; return out; }
   // Còn trong W giờ đầu kỳ mà chưa đọc → chưa phải thiếu số; kỳ đang mở, chờ số đầu kỳ (hạn opening_due_at)
@@ -152,7 +158,8 @@ function meterPeriod_(d, m, a, b, W, nowMs) {
 /**
  * Tiêu thụ từng ngày trong [a, b]: mỗi ngày là một kỳ [d, d] theo đúng B1. Ngày sau hôm nay: FUTURE (để trống, không vẽ).
  * Trả {days, meters: [{meter_id, meter_code, name_vi/zh, utility_type, unit, in_total, v: [tiêu thụ | null], s: [trạng thái],
- * o: [số đầu ngày | null], t: ['HH:MM' giờ đọc số đầu ngày | '']}], totals: {loại: {unit, v: [tổng | null], st: ['ok'|'partial'|'open'|'none'|'future']}}}.
+ * o: [số đầu ngày | null], t: ['HH:MM' giờ đọc số đầu ngày | ''], e: [ước lượng (d1.36): 1 nếu số đầu/cuối ngày là số ước lượng | 0],
+ * oe: [1 nếu số đầu ngày là số ước lượng | 0]}], totals: {loại: {unit, v: [tổng | null], st: ['ok'|'partial'|'open'|'none'|'future'], e: [0|1]}}}.
  * Tổng chỉ cộng đồng hồ không có đồng hồ tổng trong tập đang xem (không cộng tổng với nhánh).
  */
 function meterDaily_(d, meters, top, a, b, W, nowMs) {
@@ -161,14 +168,16 @@ function meterDaily_(d, meters, top, a, b, W, nowMs) {
   var today = todayVN_();
   var list = meters.map(function (m) {
     var o = { meter_id: m.meter_id, meter_code: m.meter_code, name_vi: m.name_vi, name_zh: m.name_zh, utility_type: m.utility_type,
-      unit: m.unit || UTILITY_UNIT_[m.utility_type], in_total: top(m), v: [], s: [], o: [], t: [] };
+      unit: m.unit || UTILITY_UNIT_[m.utility_type], in_total: top(m), v: [], s: [], o: [], t: [], e: [], oe: [] };
     days.forEach(function (day) {
-      if (day > today) { o.v.push(null); o.s.push('FUTURE'); o.o.push(null); o.t.push(''); return; }
+      if (day > today) { o.v.push(null); o.s.push('FUTURE'); o.o.push(null); o.t.push(''); o.e.push(0); o.oe.push(0); return; }
       var r = meterPeriod_(d, m, day, day, W, nowMs);
       o.v.push(r.status === 'OK' ? r.consumption : null);
       o.s.push(r.status);
       o.o.push(r.opening_value === null || r.opening_value === undefined || r.opening_value === '' ? null : Number(r.opening_value));
       o.t.push(r.opening_at ? String(r.opening_at).slice(11, 16) : '');
+      o.e.push(r.status === 'OK' && r.estimated ? 1 : 0);
+      o.oe.push(r.opening_est ? 1 : 0);
     });
     return o;
   }).filter(function (o) { return o.s.some(function (st) { return st !== 'NO_READING' && st !== 'FUTURE'; }); });
@@ -176,16 +185,17 @@ function meterDaily_(d, meters, top, a, b, W, nowMs) {
   UTILITY_TYPES_.forEach(function (ut) {
     var ms = list.filter(function (o) { return o.utility_type === ut && o.in_total; });
     if (!ms.length) return;
-    var t = { unit: UTILITY_UNIT_[ut], v: [], st: [] };
+    var t = { unit: UTILITY_UNIT_[ut], v: [], st: [], e: [] };
     days.forEach(function (day, i) {
-      var sum = 0, ok = 0, miss = 0, open = 0;
+      var sum = 0, ok = 0, miss = 0, open = 0, est = 0;
       ms.forEach(function (o) {
         var st = o.s[i];
-        if (st === 'OK') { sum += o.v[i]; ok++; }
+        if (st === 'OK') { sum += o.v[i]; ok++; if (o.e[i]) est = 1; }
         else if (st === 'OPEN_PERIOD') open++;
         else if (st !== 'NO_READING' && st !== 'FUTURE') miss++;
       });
       t.v.push(ok ? Math.round(sum * 1000) / 1000 : null);
+      t.e.push(est);
       t.st.push(day > today ? 'future' : (!ok ? (open ? 'open' : 'none') : (miss ? 'partial' : (open ? 'open' : 'ok'))));
     });
     totals[ut] = t;
@@ -289,13 +299,13 @@ function meterSummary_(ctx) {
   UTILITY_TYPES_.forEach(function (ut) {
     var list = rows.filter(function (r) { return r.utility_type === ut && r.in_total; });
     if (!list.length) return;
-    var sum = 0, missing = 0, open = 0, ok = 0;
+    var sum = 0, missing = 0, open = 0, ok = 0, est = 0;
     list.forEach(function (r) {
-      if (r.status === 'OK') { sum += r.consumption; ok++; }
+      if (r.status === 'OK') { sum += r.consumption; ok++; if (r.estimated) est++; }
       else if (r.status === 'OPEN_PERIOD') open++;
       else if (r.status !== 'NO_READING') missing++;
     });
-    totals[ut] = { consumption: Math.round(sum * 1000) / 1000, unit: UTILITY_UNIT_[ut], meters: list.length, ok: ok, missing: missing, open: open, partial: missing > 0 };
+    totals[ut] = { consumption: Math.round(sum * 1000) / 1000, unit: UTILITY_UNIT_[ut], meters: list.length, ok: ok, missing: missing, open: open, partial: missing > 0, est: est };
   });
   var out = { period_start: a, period_end: b, window_hours: W, today: todayVN_(), rows: rows, totals: totals };
   var nDays = dayNum_(b) - dayNum_(a) + 1;

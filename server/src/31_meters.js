@@ -401,6 +401,24 @@ function memRecheck_(ctx, mem, segIds, fresh) {
   return flipped;
 }
 
+/** Máy chủ đã chạy migrateSchema 1.7.0: cột MeterReadings.estimated (số ước lượng, d1.36) */
+function estReady_(st) {
+  try {
+    var v = st ? stateGet_(st, 'schema_version', '') : sysStateCached_().schema_version;
+    return cmpVersion_(v || '0', METER_EST_SCHEMA_) >= 0;
+  } catch (e) { return false; }
+}
+
+/** Kiểm trường estimated của reading.create / reading.edit: phải true/false; true mà chưa migrate 1.7.0 → MIGRATE_REQUIRED */
+function estFieldCheck_(p, errs) {
+  if (p.estimated === undefined || p.estimated === null) return;
+  if (typeof p.estimated !== 'boolean') { errs.push(fieldError_('estimated', 'INVALID_VALUE')); return; }
+  if (p.estimated && !estReady_()) errs.push(fieldError_('estimated', 'MIGRATE_REQUIRED'));
+}
+
+/** Số ước lượng (d1.36) — ô BOOL hoặc chữ "true" */
+function isEstReading_(r) { return !!r && (r.estimated === true || r.estimated === 'TRUE' || r.estimated === 'true'); }
+
 /** Mốc gốc hiện tại: số mở của giai đoạn đầu (không do sự kiện) */
 function baselineReading_(all, firstSeg) {
   if (!firstSeg) return null;
@@ -434,6 +452,8 @@ function planReading_(ctx, m, mem, q) {
     }
   }
   if (!seg) throw validationError_([fieldError_('measured_at', 'READING_BEFORE_START')]);
+  // Số ước lượng (d1.36) không làm mốc gốc: mốc gốc phải là số đọc thật
+  if (q.est && mode) throw validationError_([fieldError_('estimated', 'READING_EST_BASELINE')]);
   if (readingDuplicate_(all, seg.segment_id, ms, null)) throw validationError_([fieldError_('measured_at', 'READING_DUPLICATE')]);
   var prev = mode ? null : prevValidReading_(all, seg.segment_id, ms, null);
   // Đủ điều kiện: đổi bản trong bộ nhớ
@@ -447,7 +467,7 @@ function planReading_(ctx, m, mem, q) {
     reading_id: q.reading_id, meter_id: m.meter_id, meter_segment_id: seg.segment_id, measured_at: q.at, cumulative_value: q.val,
     multiplier_at_reading: seg.multiplier, reading_user_id: ctx.user.user_id, status: 'VALID',
     note_vi: q.note_vi || '', note_zh: q.note_zh || '', i18n_meta: q.i18n_meta || {},
-    reading_kind: kind, event_id: '', edit_reason: '', void_reason: ''
+    reading_kind: kind, event_id: '', edit_reason: '', void_reason: '', estimated: !!q.est
   });
   all.push(row);
   memTouch_(ctx, mem, 'MeterReadings', row, 'insert');
@@ -463,6 +483,8 @@ function planReading_(ctx, m, mem, q) {
  * Lần đọc đầu tiên của đồng hồ chưa có số mở là mốc gốc (SEGMENT_OPENING). Chỉ số nhỏ hơn lần trước → NEEDS_REVIEW (lưu, không chặn).
  * Lúc đọc sớm hơn mốc gốc (giai đoạn đầu): thành mốc gốc mới (d1.9, nhập bù sổ giấy cũ).
  * Ghi đúng lúc đọc thực tế (chép sổ giấy: số đọc sáng ngày X+1 thì ghi ngày X+1 — bài học M&E d4.39).
+ * estimated: true (d1.36, cần schema 1.7.0) = số ước lượng tự nhập cho ngày nghỉ không đọc đồng hồ (ghi lúc của ngày nghỉ đó); không
+ * làm mốc gốc (READING_EST_BASELINE); tính kỳ như số đọc nhưng số đọc thật cùng cửa sổ được ưu tiên; báo cáo đánh dấu ≈.
  */
 function readingCreate_(ctx) {
   assertMeterReady_();
@@ -475,6 +497,7 @@ function readingCreate_(ctx) {
   if (!p.measured_at) errs.push(fieldError_('measured_at', 'REQUIRED')); else checkTimeField_(p, 'measured_at', errs);
   ['note_vi', 'note_zh'].forEach(function (f) { if (p[f] !== undefined && String(p[f] || '').length > 200) errs.push(fieldError_(f, 'INVALID_VALUE')); });
   if (Number(ctx.req.expected_version || 0) !== 0) errs.push(fieldError_('expected_version', 'INVALID_VALUE'));
+  estFieldCheck_(p, errs);
   if (errs.length) throw validationError_(errs);
   var m0 = meterOrThrow_(p.meter_id);
   assertMeterArea_(ctx, m0);
@@ -489,7 +512,7 @@ function readingCreate_(ctx) {
       assertMeterOpen_(at, m.area_id, 'measured_at');
       var mem = meterMem_(meterSegments_(m.meter_id), findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; }));
       var pl = planReading_(ctx, m, mem, {
-        reading_id: p.reading_id, at: at, val: val,
+        reading_id: p.reading_id, at: at, val: val, est: p.estimated === true,
         note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '', i18n_meta: tr ? tr.meta : {}
       });
       var row = pl.row, prev = pl.prev;
@@ -502,14 +525,14 @@ function readingCreate_(ctx) {
           flipped: pl.flipped, baseline_moved: pl.baseline_moved
         },
         record_version: 1,
-        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { reading_id: row.reading_id, cumulative_value: val, measured_at: at, status: row.status, reading_kind: pl.kind } }
+        audit: { entity_type: 'METER', entity_id: m.meter_id, before_json: null, after_json: { reading_id: row.reading_id, cumulative_value: val, measured_at: at, status: row.status, reading_kind: pl.kind, estimated: row.estimated === true } }
       };
     }
   });
 }
 
 /**
- * reading.edit: {reading_id, cumulative_value?, measured_at?, note_vi/zh?, status?: VOID | VALID, reason (bắt buộc)}.
+ * reading.edit: {reading_id, cumulative_value?, measured_at?, note_vi/zh?, status?: VOID | VALID, estimated? (d1.36), reason (bắt buộc)}.
  * Người đọc (cấp 2) sửa/hủy chỉ số của mình trong reading_self_edit_hours (mặc định 24 giờ) kể từ lúc ghi; cấp 3/4 sửa/hủy chỉ số
  * của mình bất cứ lúc nào và của người khác thuộc khu vực mình. Chỉ số đã hủy giữ nguyên (gạch), đặt lại VALID khi status = VALID.
  * Số mở/chốt của giai đoạn chỉ sửa giá trị, không hủy; riêng mốc gốc (giai đoạn 1, không do sự kiện) dời được lúc đọc sớm hơn mọi chỉ số khác.
@@ -525,6 +548,7 @@ function readingEdit_(ctx) {
   checkTimeField_(p, 'measured_at', errs);
   if (p.status !== undefined && ['VOID', 'VALID'].indexOf(p.status) < 0) errs.push(fieldError_('status', 'INVALID_VALUE'));
   ['note_vi', 'note_zh'].forEach(function (f) { if (p[f] !== undefined && String(p[f] || '').length > 200) errs.push(fieldError_(f, 'INVALID_VALUE')); });
+  estFieldCheck_(p, errs);
   if (errs.length) throw validationError_(errs);
   var r0 = readingOrThrow_(p.reading_id);
   var tr = (p.note_vi !== undefined || p.note_zh !== undefined) ? applyTranslations_('MeterReadings', ['note'], p, r0) : null;
@@ -547,7 +571,7 @@ function readingEdit_(ctx) {
       assertVersion_(ctx, r, 'METER_READING', 'MeterReadings');
       var segs = meterSegments_(m.meter_id);
       var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (x) { return !x.archived_at; });
-      var before = { cumulative_value: r.cumulative_value, measured_at: r.measured_at, status: r.status, note_vi: r.note_vi, note_zh: r.note_zh };
+      var before = { cumulative_value: r.cumulative_value, measured_at: r.measured_at, status: r.status, note_vi: r.note_vi, note_zh: r.note_zh, estimated: r.estimated === true };
       var row = clone_(r); delete row.__row;
       var bound = isBoundKind_(r.reading_kind);
       var curSeg = segs.filter(function (s) { return s.segment_id === r.meter_segment_id; })[0] || null;
@@ -564,6 +588,11 @@ function readingEdit_(ctx) {
         if (!baseline || others.some(function (x) { return tms_(x.measured_at) <= tms_(newAt); })) throw validationError_([fieldError_('measured_at', 'SEGMENT_BOUND_FIXED')]);
       }
       if (p.cumulative_value !== undefined) row.cumulative_value = meterNum_(p.cumulative_value);
+      // Số ước lượng (d1.36): mốc gốc, số mở/chốt do sự kiện luôn là số đọc thật
+      if (typeof p.estimated === 'boolean') {
+        if (p.estimated && bound) throw validationError_([fieldError_('estimated', 'READING_EST_BASELINE')]);
+        row.estimated = p.estimated;
+      }
       if (tr) { row.note_vi = tr.values.note_vi; row.note_zh = tr.values.note_zh; row.i18n_meta = Object.assign({}, row.i18n_meta || {}, tr.meta); }
       var oldSeg = r.meter_segment_id;
       var writes = [];
@@ -606,7 +635,7 @@ function readingEdit_(ctx) {
         record_version: row.record_version,
         audit: {
           entity_type: 'METER', entity_id: m.meter_id, before_json: before,
-          after_json: { reading_id: row.reading_id, cumulative_value: row.cumulative_value, measured_at: row.measured_at, status: row.status, note_vi: row.note_vi },
+          after_json: { reading_id: row.reading_id, cumulative_value: row.cumulative_value, measured_at: row.measured_at, status: row.status, note_vi: row.note_vi, estimated: row.estimated === true },
           reason: trimStr_(p.reason).slice(0, 300)
         }
       };

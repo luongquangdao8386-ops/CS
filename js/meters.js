@@ -88,6 +88,8 @@ export function curMultiplier(m, segs) {
 
 /** Lần đọc dùng được để tính: hợp lệ trên máy chủ, hoặc đang chờ gửi của tôi */
 export const usable = (r) => r.status === 'VALID' || r._local;
+/** Số ước lượng cho ngày nghỉ không đọc đồng hồ (d1.36) */
+export const isEst = (r) => !!r && (r.estimated === true || r.estimated === 'TRUE' || r.estimated === 'true');
 
 /**
  * Lần đọc dùng được gần nhất trước (hoặc đúng) thời điểm t, cùng giai đoạn với t (đồng hồ thay/đặt lại giữa chừng không trừ chéo).
@@ -130,12 +132,14 @@ export function firstValidAfter(reads, segs, t, except = '') {
  */
 export function readingDue(m, reads, now = nowMs()) {
   const ok = reads.filter(usable);
+  // Số ước lượng (d1.36) không phải lần đọc đồng hồ → không tính là đã đọc trong cửa sổ
+  const real = ok.filter((r) => !isEst(r));
   if (m.read_freq === 'SHIFT') {
     const sh = shifts();
     const at = shiftAt(new Date(now), sh);
     if (!at.shift) return { state: ok.length ? 'IDLE' : 'FIRST' };
     const span = periodSpan('SHIFT', { date: at.work_date }, at.shift, sh);
-    const hit = ok.some((r) => { const t = ms(r.measured_at); return t !== null && t >= span.start && t < span.end; });
+    const hit = real.some((r) => { const t = ms(r.measured_at); return t !== null && t >= span.start && t < span.end; });
     return { state: hit ? 'DONE' : (ok.length ? 'DUE' : 'FIRST'), from: span.start, to: span.end, shift: at.shift, work_date: at.work_date };
   }
   const type = periodType(m);
@@ -143,7 +147,7 @@ export function readingDue(m, reads, now = nowMs()) {
   const from = boundaryMs(a), to = from + windowHours() * 3600000;
   const next = addDaysIso(b, 1);
   if (!ok.length) return { state: 'FIRST', from, to, next };
-  const hit = ok.some((r) => { const t = ms(r.measured_at); return t !== null && t >= from && t < to; });
+  const hit = real.some((r) => { const t = ms(r.measured_at); return t !== null && t >= from && t < to; });
   if (hit) return { state: 'DONE', from, to, next };
   return { state: now < to ? 'DUE' : 'MISSED', from, to, next };
 }

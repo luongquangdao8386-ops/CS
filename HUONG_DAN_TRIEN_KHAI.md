@@ -1143,3 +1143,40 @@ cho đều (vd "Bình tích khí #1" … "#4"). Checksheet tự cập nhật m�
 
 Chưa dán Code.gs thì app vẫn xếp theo hệ ở mọi màn; chỉ **Hồ sơ tháng** (PDF dựng ở máy chủ) và tệp Lưu trữ năm còn theo mã máy.
 Tháng đã in/ký trước đây không bị ảnh hưởng (chỉ thứ tự trang khi in lại).
+
+## Phần AR — Bản 1.0.0-d1.36: Số ước lượng cho ngày nghỉ (điện nước)
+
+**Vì sao:** Chủ nhật / ngày lễ không ai đọc đồng hồ. App chốt số theo *lần đọc đầu tiên của mỗi ngày*, nên trước đây cả **Thứ Bảy**
+và **Chủ nhật** đều báo *Thiếu số đo*. Nếu ngày đầu tháng rơi vào ngày nghỉ (vd **01/08/2027 là Chủ nhật**) thì cả tháng trước và tháng
+đó đều thiếu số. Bên anh vẫn làm như sổ giấy: sáng Thứ Hai đọc, rồi tự ước lượng số cho ngày nghỉ và ghi bù. Nay app làm được đúng như vậy.
+
+**Cách nhập (iPhone hoặc máy tính):**
+1. Sáng Thứ Hai đọc đồng hồ như mọi ngày (số thật).
+2. Mở lại đồng hồ đó → **Ghi chỉ số** → tick **Số ước lượng (ngày nghỉ không đọc đồng hồ)**.
+3. Ô **Lúc đọc**: chọn **ngày nghỉ**, vd Chủ nhật 07:00 (bắt buộc; không chọn thì app nhắc).
+4. App hiện **Gợi ý chia đều theo giờ** (giữa số Thứ Bảy và số Thứ Hai). Bấm **Dùng số này**, hoặc tự gõ số anh ước lượng
+   (vd Chủ nhật xưởng nghỉ thì dùng ít hơn).
+5. **Lưu chỉ số**. Mất mạng vẫn lưu được, có mạng thì tự gửi.
+
+**App xử lý số ước lượng thế nào:**
+- Số ước lượng được dùng để tính như số đọc, nên Thứ Bảy và Chủ nhật đều có số tiêu thụ, tháng có ngày đầu tháng là ngày nghỉ vẫn chốt được.
+- Hôm nghỉ mà có người **đọc thật** (vd bảo vệ đọc lúc 15:00) thì app **lấy số thật**, bỏ qua số ước lượng.
+- **Lịch sử đồng hồ** có nhãn vàng **≈ Ước lượng**. Muốn đổi thì bấm **Sửa** (phải ghi lý do): bỏ tick là thành số đọc thật, tick là thành số ước lượng.
+- **Báo cáo tháng (app, PDF, Excel):** số có dấu **≈** (vd `≈80`), có ô **Ngày có số ước lượng** và dòng chú thích
+  *≈ = có số ước lượng*. Ô *Ngày cao nhất* chỉ xét ngày có số đọc thật.
+- **Excel nhập chỉ số:** sheet `readings` có thêm cột **Ước lượng (Có/Không)**. Tệp mẫu cũ không có cột này vẫn nhập được (coi là số thật).
+- **Không** gửi sang app ISO như ngày có hồ sơ đọc đồng hồ (ISO chỉ nhận ngày có người đọc thật).
+- Số ước lượng **không** làm được mốc gốc (lần đọc đầu tiên của đồng hồ phải là số thật).
+- Số ước lượng **không** tính là "đã đọc hôm nay": ô *Cần đọc* ở Trang chủ không bị tắt vì số ước lượng.
+
+### Cài bản d1.36 — CẦN `migrateSchema` (schema 1.7.0)
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay** (đợi *Đã kiểm chứng*).
+2. Trình soạn Apps Script của `CS_MayChu_THAT` → tệp **Code.gs** → xóa hết, dán mã ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/festive-hamilton-lgmbjb/apps-script/Code.gs` (Ctrl+A, Ctrl+C) → Lưu.
+3. Chọn hàm **`migrateSchema`** → **Chạy**. Nhật ký phải có `Thêm: MeterReadings(estimated). schema_version=1.7.0`.
+4. **Triển khai → Quản lý các bản triển khai** → bút chì → **Phiên bản mới** → **Triển khai** (link /exec giữ nguyên).
+5. App → Quản trị → **Trạng thái hệ thống**: máy chủ `1.0.0-d1.36`, schema `1.7.0`, **Đạt**.
+6. Nhắn **"phát hành Checksheet"** (Claude đẩy app d1.36 lên `/CS/`). Máy tính: Ctrl+Shift+R; iPhone: đóng hẳn app rồi mở lại.
+   Tài khoản → Thông tin ghi `1.0.0-d1.36`.
+7. Thử trên một đồng hồ có ngày Chủ nhật chưa đọc: nhập số ước lượng như trên → Báo cáo → Điện nước có số `≈`.
+   Lưu mà máy chủ báo *chưa chạy migrateSchema* → làm lại bước 3–4.

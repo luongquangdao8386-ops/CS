@@ -105,6 +105,7 @@ var SUB_MSG = {
   EDIT_WINDOW_PASSED: ['Đã quá thời gian tự sửa chỉ số, nhờ trưởng bộ phận sửa', '已超过本人修改读数时限，请由部门主管修改'],
   SEGMENT_BOUND_FIXED: ['Số mở/chốt của giai đoạn chỉ sửa được giá trị, không hủy, không đổi lúc đọc', '分段起止读数只能修改数值，不能作废或更改时间'],
   // Phiên 3 (d1.9): sự kiện đồng hồ, sửa nhiều chỉ số, nhập Excel
+  READING_EST_BASELINE: ['Số ước lượng không làm mốc gốc / số mở, số chốt được — mốc gốc phải là số đọc thật trên đồng hồ', '估算读数不能作为基准读数或阶段起止读数——基准读数必须是表上实际读数'],
   READING_ABOVE_BASELINE: ['Lúc đọc sớm hơn mốc gốc nhưng chỉ số lớn hơn mốc gốc — kiểm tra lại số hoặc ngày giờ đọc', '读表时间早于基准读数，但读数大于基准读数——请核对读数或读表时间'],
   READING_VOID: ['Chỉ số đã hủy — bỏ chọn, hoặc bấm Dùng lại trước', '读数已作废——请取消选择，或先点击“恢复使用”'],
   READING_SAME_DAY: ['Sau khi dời, trùng ngày với một chỉ số khác của đồng hồ — chọn cả chỉ số đó hoặc dời ít ngày hơn', '调整后与该表另一读数同一天——请一并选择该读数或减少调整天数'],

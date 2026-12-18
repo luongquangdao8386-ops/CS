@@ -17,8 +17,8 @@ const online = () => navigator.onLine && !app.offline;
 export const METER_FIELDS = ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'utility_type', 'area_code', 'parent_meter_code', 'read_freq',
   'multiplier', 'serial', 'position_vi', 'position_zh', 'note', 'opening_value', 'opening_at', 'active', 'loss_tol_pct', 'record_version'];
 const METER_TYPES = ['code', 'code', 'text', 'text', 'code', 'code', 'code', 'code', 'num', 'code', 'text', 'text', 'text', 'num', 'text', 'bool', 'num', 'num'];
-export const READING_FIELDS = ['meter_code', 'measured_at', 'cumulative_value', 'note_vi', 'note_zh'];
-const READING_TYPES = ['code', 'text', 'num', 'text', 'text'];
+export const READING_FIELDS = ['meter_code', 'measured_at', 'cumulative_value', 'note_vi', 'note_zh', 'estimated'];
+const READING_TYPES = ['code', 'text', 'num', 'text', 'text', 'bool'];
 const MAX_SHOW = 200;
 const pair = (k) => L[k] || [k, k];
 
@@ -111,7 +111,9 @@ export function toPayload(file, rows, hm) {
     } else if (r.sheet === 'readings') {
       readings.push({
         row: r.row_number, meter_code: String(v.meter_code ?? '').trim(), measured_at: timeCell(v.measured_at, hm), cumulative_value: numCell(v.cumulative_value),
-        note_vi: String(v.note_vi ?? '').trim(), note_zh: String(v.note_zh ?? '').trim()
+        note_vi: String(v.note_vi ?? '').trim(), note_zh: String(v.note_zh ?? '').trim(),
+        // d1.36: cột Ước lượng (Có = số ước lượng cho ngày nghỉ không đọc đồng hồ); tệp cũ không có cột = số đọc thật
+        ...('estimated' in v ? { estimated: boolCell(v.estimated) } : {})
       });
     }
   }
@@ -128,7 +130,7 @@ async function buildTemplate(withMeters) {
   const areaMap = await mapOf('AREA');
   const mine = withMeters ? d.meters.filter((m) => inMyAreas(m.area_id)) : [];
   const wb = X.utils.book_new();
-  const guide = ['ut.x.g1', 'ut.x.g2', 'ut.x.g3', 'ut.x.g4', 'ut.x.g5', 'ut.x.g6', 'ut.x.g7', 'ut.x.g8'].map((k) => [pair(k)[0], pair(k)[1]]);
+  const guide = ['ut.x.g1', 'ut.x.g2', 'ut.x.g3', 'ut.x.g4', 'ut.x.g5', 'ut.x.g6', 'ut.x.g7', 'ut.x.g9', 'ut.x.g8'].map((k) => [pair(k)[0], pair(k)[1]]);
   X.utils.book_append_sheet(wb, aoaSheet(X, [[pair('ut.x.title')[0], pair('ut.x.title')[1]], [], ...guide]), 'huong_dan');
   const mrows = mine.map((m) => {
     const p = m.parent_meter_id ? d.byId.get(m.parent_meter_id) : null;
@@ -183,7 +185,7 @@ function previewHtml(c) {
     ${rShown.length ? `<h3>${bi('ut.x.sheet_readings')}</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>${bi('ut.x.row')}</th><th>${bi('ut.col.code')}</th><th>${bi('ut.measured_at')}</th><th class="num">${bi('ut.bulk.value')}</th><th></th></tr></thead>
       <tbody>${rShown.slice(0, MAX_SHOW).map((x) => `<tr><td class="num">${x.row}</td><td class="code">${esc(x.meter_code || '')}</td><td>${x.measured_at ? esc(fmtDateTime(x.measured_at)) : '—'}</td>
         <td class="num">${x.value === null || x.value === undefined ? '—' : fmtNumber(x.value)}</td>
-        <td>${badge('ut.x.act_' + x.action)}${x.status === 'NEEDS_REVIEW' ? ' ' + badge('reading_status.NEEDS_REVIEW') : ''}${x.baseline_moved ? ` <span class="badge t-grey">${bi('ut.x.new_baseline')}</span>` : (x.kind === 'SEGMENT_OPENING' ? ` <span class="badge t-grey">${bi('reading_kind.SEGMENT_OPENING')}</span>` : '')}</td></tr>`).join('')}</tbody></table></div>
+        <td>${badge('ut.x.act_' + x.action)}${x.status === 'NEEDS_REVIEW' ? ' ' + badge('reading_status.NEEDS_REVIEW') : ''}${x.baseline_moved ? ` <span class="badge t-grey">${bi('ut.x.new_baseline')}</span>` : (x.kind === 'SEGMENT_OPENING' ? ` <span class="badge t-grey">${bi('reading_kind.SEGMENT_OPENING')}</span>` : '')}${x.estimated ? ` <span class="badge t-amber">≈ ${bi('ut.est_badge')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
       ${rShown.length > MAX_SHOW ? `<p class="muted small">${bi('ut.x.more_rows', { N: rShown.length - MAX_SHOW })}</p>` : ''}` : ''}
     ${!k.errors && !ok ? `<p class="banner info">${bi('ut.x.nothing')}</p>` : ''}
     <div class="row form-actions"><button type="button" class="btn primary" id="x-commit"${ok && online() ? '' : ' disabled'}>${bi('ut.x.commit')}</button>

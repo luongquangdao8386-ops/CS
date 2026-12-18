@@ -17,7 +17,7 @@ import { processPhoto, photoUrls } from '../media.js';
 import { mergeEvents, approveRole, pendingEventHtml, wireEventButtons, segmentsHtml, bulkPickable, bulkDialog } from './meter-events.js';
 import {
   UTILITY_TYPES, UNIT, READ_FREQS, MAX_READ_PHOTOS, meterData, readingDue, needsRead, lastValidBefore, firstValidAfter, curMultiplier, useOf,
-  segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs, baselineOf
+  segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs, baselineOf, isEst
 } from '../meters.js';
 import { tolOf, tolCommon, fetchBalanceAlerts } from '../meter-balance.js';
 
@@ -227,7 +227,8 @@ function readingsHtml(reads, m, docsOf, canEdit, more, pick = null) {
     const bound = r.reading_kind && r.reading_kind !== 'REGULAR';
     const tags = [
       r._local ? `<span class="badge t-navy">${bi('ut.local')}</span>` : (r.status !== 'VALID' ? badge('reading_status.' + r.status) : ''),
-      bound ? `<span class="badge t-grey">${bi(r.event_id && r.reading_kind === 'SEGMENT_OPENING' ? 'reading_kind.EVENT_OPENING' : 'reading_kind.' + r.reading_kind)}</span>` : ''
+      bound ? `<span class="badge t-grey">${bi(r.event_id && r.reading_kind === 'SEGMENT_OPENING' ? 'reading_kind.EVENT_OPENING' : 'reading_kind.' + r.reading_kind)}</span>` : '',
+      isEst(r) ? `<span class="badge t-amber est-badge">≈ ${bi('ut.est_badge')}</span>` : ''
     ].join('');
     const sub = [r.reading_user_name ? esc(r.reading_user_name) : '', r.note_vi || r.note_zh ? biName(r, 'note') : '',
       r.void_reason ? `${bi('ut.reason')}: ${esc(r.void_reason)}` : (r.edit_reason ? `${bi('ut.reason')}: ${esc(r.edit_reason)}` : '')].filter(Boolean).join(' · ');
@@ -411,7 +412,8 @@ export async function renderMeter(view, ctx) {
 async function readingEditDialog(rd, m, mode) {
   const bound = rd.reading_kind && rd.reading_kind !== 'REGULAR';
   const body = `${mode === 'EDIT' ? `<div class="fld"><label for="re-v">${bi('ut.new_reading')} (${esc(unitOf(m))})</label><input id="re-v" class="inp num big" type="text" inputmode="decimal" autocomplete="off" value="${esc(fmtNumber(rd.cumulative_value))}"></div>
-      <div class="fld"><label for="re-t">${bi('ut.measured_at')}</label><input id="re-t" class="inp" type="datetime-local" value="${esc(vnLocal(timeMs(rd.measured_at)))}"${bound && rd.reading_kind !== 'SEGMENT_OPENING' ? ' disabled' : ''}></div>` : ''}
+      <div class="fld"><label for="re-t">${bi('ut.measured_at')}</label><input id="re-t" class="inp" type="datetime-local" value="${esc(vnLocal(timeMs(rd.measured_at)))}"${bound && rd.reading_kind !== 'SEGMENT_OPENING' ? ' disabled' : ''}></div>
+      ${bound ? '' : `<label class="check"><input type="checkbox" id="re-est"${isEst(rd) ? ' checked' : ''}><span>${bi('ut.est_label')}</span></label>`}` : ''}
     ${mode === 'VOID' ? `<p>${bi('ut.void_q', { V: fmtNumber(rd.cumulative_value), T: fmtDateTime(rd.measured_at) })}</p>` : ''}
     ${mode === 'VALID' ? `<p>${bi('ut.unvoid_q', { V: fmtNumber(rd.cumulative_value), T: fmtDateTime(rd.measured_at) })}</p>` : ''}
     <div class="fld"><label for="re-r">${bi('ut.reason')} <span class="req">*</span></label><textarea id="re-r" class="inp" rows="2" maxlength="300"></textarea></div>
@@ -435,7 +437,9 @@ async function readingEditDialog(rd, m, mode) {
         const t = $('#re-t', w);
         const at = fromVnLocal(t.value);
         if (!t.disabled && at && at.slice(0, 16) !== vnLocal(timeMs(rd.measured_at))) payload.measured_at = at;
-        if (payload.cumulative_value === undefined && payload.measured_at === undefined) { err.innerHTML = bi('ut.nothing_changed'); return false; }
+        const es = $('#re-est', w);
+        if (es && es.checked !== isEst(rd)) payload.estimated = es.checked;
+        if (payload.cumulative_value === undefined && payload.measured_at === undefined && payload.estimated === undefined) { err.innerHTML = bi('ut.nothing_changed'); return false; }
       }
       const r = await writeOnline('reading.edit', payload, { expected_version: rd.record_version });
       if (r.ok) { saved = r; return true; }
@@ -636,7 +640,7 @@ export async function renderReading(view, ctx) {
   const draftKey = 'read:' + m.meter_id;
   const dr = await loadFormDraft(draftKey);
   const draft = dr && dr.saved && Date.now() - dr.saved < DRAFT_HOURS * 3600000 ? dr : null;
-  const v = { at: draft && draft.at_touched ? draft.at : vnLocal(nowMs()), at_touched: !!(draft && draft.at_touched), value: draft ? draft.value || '' : '', note: draft ? draft.note || '' : '', photos: draft ? draft.photos || [] : [] };
+  const v = { at: draft && draft.at_touched ? draft.at : vnLocal(nowMs()), at_touched: !!(draft && draft.at_touched), value: draft ? draft.value || '' : '', note: draft ? draft.note || '' : '', photos: draft ? draft.photos || [] : [], est: !!(draft && draft.est) };
   view.innerHTML = `<div class="ut-read-root"><form class="ut-read" novalidate>
     <section class="card ut-head"><div class="mc-main">${icoOf(m.utility_type)}<div class="mc-text">
       <div class="mc-top"><span class="code big">${esc(m.meter_code)}</span>${dueBadge(m, due)}</div>
@@ -653,6 +657,9 @@ export async function renderReading(view, ctx) {
       <p class="banner info" id="ut-base" hidden>${bi('ut.new_baseline_note')}</p>
       <div class="fld" data-field="measured_at"><label for="f-at">${bi('ut.measured_at')} <span class="req">*</span></label>
         <input class="inp" type="datetime-local" id="f-at" value="${esc(v.at)}" max="${esc(vnLocal(nowMs() + 5 * 60000))}"><div class="hint">${bi('ut.at_hint')}</div><div class="ferr" role="alert"></div></div>
+      <div class="fld ut-est" data-field="estimated"><label class="check"><input type="checkbox" id="f-est"${v.est ? ' checked' : ''}><span>${bi('ut.est_label')}</span></label>
+        <div class="hint" id="ut-est-hint"${v.est ? '' : ' hidden'}>${bi('ut.est_hint')}</div>
+        <div class="ut-est-sug" id="ut-est-sug" hidden></div><div class="ferr" role="alert"></div></div>
       <section class="ut-photos"><div class="photos" id="ut-photos"></div>
         <label class="btn small file" id="ut-photo-btn">${ICON.camera}<span>${bi('ut.take_photo')}</span><input type="file" accept="image/*" capture="environment" id="ut-photo" hidden></label>
         <span class="muted small">${bi('ut.photo_optional')}</span></section>
@@ -673,6 +680,15 @@ export async function renderReading(view, ctx) {
     const t = atMs() ?? nowMs();
     const prev = lastValidBefore(reads, segs, t);
     const next = firstValidAfter(reads, segs, t);
+    // Số ước lượng (d1.36): gợi ý chia đều theo giờ giữa số trước và số sau (người dùng tự quyết số cuối cùng)
+    const sug = $('#ut-est-sug', form);
+    $('#ut-est-hint', form).hidden = !v.est;
+    const pt = prev ? timeMs(prev.measured_at) : null, nt = next ? timeMs(next.measured_at) : null;
+    if (v.est && v.at_touched && prev && next && nt > pt) {
+      const g = Math.round(Number(prev.cumulative_value) + (Number(next.cumulative_value) - Number(prev.cumulative_value)) * (t - pt) / (nt - pt));
+      sug.hidden = false;
+      sug.innerHTML = `<span>${bi('ut.est_suggest', { V: esc(fmtNumber(g) + ' ' + unit) })}</span> <button type="button" class="btn tiny" id="ut-est-use" data-v="${g}">${bi('ut.est_use')}</button>`;
+    } else { sug.hidden = true; sug.innerHTML = ''; }
     $('#ut-base', form).hidden = !(segs.length && t < timeMs(segs[0].start_at) && baselineOf(reads, segs));
     $('#ut-prev-v', form).innerHTML = prev ? `${qty(prev.cumulative_value, unit)} <span class="muted small">${esc(fmtDateTime(prev.measured_at))}</span>${prev._local ? ` <span class="badge t-navy">${bi('ut.local')}</span>` : ''}` : `<span class="muted">${bi('ut.first_note')}</span>`;
     const n = parseNumberInput(v.value);
@@ -694,8 +710,22 @@ export async function renderReading(view, ctx) {
   paint(); paintPhotos();
   // iPhone bàn phím số không có nút Xong: tính tiêu thụ ngay khi gõ
   $('#f-value', form).addEventListener('input', (e) => { v.value = e.target.value; paint(); saveDraft(); });
-  $('#f-at', form).addEventListener('change', (e) => { v.at = e.target.value; v.at_touched = true; paint(); saveDraft(); });
+  $('#f-at', form).addEventListener('change', (e) => {
+    v.at = e.target.value; v.at_touched = true;
+    // Đã chọn ngày giờ: bỏ lời nhắc cũ của ô (vd "Số ước lượng: chọn ngày giờ…")
+    const fl = $('[data-field="measured_at"]', form);
+    fl.classList.remove('bad'); $('.ferr', fl).textContent = '';
+    paint(); saveDraft();
+  });
   $('#f-note', form).addEventListener('input', (e) => { v.note = e.target.value; saveDraft(); });
+  $('#f-est', form).addEventListener('change', (e) => { v.est = e.target.checked; paint(); saveDraft(); });
+  $('#ut-est-sug', form).addEventListener('click', (e) => {
+    const b = e.target.closest('#ut-est-use');
+    if (!b) return;
+    $('#f-value', form).value = String(b.dataset.v);
+    v.value = String(b.dataset.v);
+    paint(); saveDraft();
+  });
   $('#ut-photos', form).addEventListener('click', (e) => {
     const b = e.target.closest('[data-rm]');
     if (!b) return;
@@ -715,9 +745,11 @@ export async function renderReading(view, ctx) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = $('#ut-save', form);
+    // Số ước lượng phải chọn ngày giờ của ngày nghỉ (không lấy lúc bấm Lưu)
+    const errs = [];
+    if (v.est && !v.at_touched) errs.push({ field: 'measured_at', key: 'ut.est_need_time' });
     // Không chỉnh giờ đọc: lấy đúng lúc bấm Lưu
     if (!v.at_touched) { v.at = vnLocal(nowMs()); $('#f-at', form).value = v.at; }
-    const errs = [];
     const n = parseNumberInput(v.value);
     const at = fromVnLocal(v.at);
     const t = timeMs(at);
@@ -744,6 +776,7 @@ export async function renderReading(view, ctx) {
     busy(btn, true);
     try {
       const p = { reading_id: uuid(), meter_id: m.meter_id, measured_at: at, cumulative_value: n.value, ...oneLang('note', v.note) };
+      if (v.est) p.estimated = true;
       const op = await enqueue('reading.create', p, { entity_type: 'METER_READING', entity_id: p.reading_id });
       for (const ph of v.photos) {
         await enqueue('doc.upload', { document_id: ph.id || uuid(), entity_type: 'READING', entity_id: p.reading_id, kind: 'PHOTO_METER', mime_type: 'image/jpeg', content_b64: ph.b64, thumb_b64: ph.thumb_b64 },
@@ -753,7 +786,7 @@ export async function renderReading(view, ctx) {
       await clearFormDraft(draftKey);
       const prev = lastValidBefore(reads, segs, t);
       const u = prev ? useOf(prev.cumulative_value, n.value, mult) : null;
-      toast(u !== null && u >= 0 ? bi('ut.saved_use', { V: fmtNumber(u) + ' ' + unit }) : bi('ut.saved'), 'ok');
+      toast(v.est ? bi('ut.est_saved') : (u !== null && u >= 0 ? bi('ut.saved_use', { V: fmtNumber(u) + ' ' + unit }) : bi('ut.saved')), 'ok');
       await updateSyncStatus();
       back('/meters/' + encodeURIComponent(m.meter_id));
       if (online()) {

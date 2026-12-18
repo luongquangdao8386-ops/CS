@@ -27,9 +27,10 @@ const pctText = (p) => (p === null || p === undefined ? '' : `${fmtNumber(p, 2)}
 const lossText = (loss, p) => (loss === null || loss === undefined ? '—' : `${fmtNumber(loss)}${p === null || p === undefined ? '' : ` (${pctText(p)})`}`);
 const areaText = (a) => (a ? [a.area_code, nameText(a)].filter(Boolean).join(' · ') : '');
 
-/** Ô số của một ngày: số (* = thiếu một phần); ngày chưa tới → trống; chưa chốt → …; thiếu số đo → — */
-function dayCell(v, st) {
-  if (v !== null && v !== undefined) return fmtNumber(v) + (st === 'partial' ? '*' : '');
+const EST = '<span class="est-v">≈</span>';
+/** Ô số của một ngày: số (≈ = có số ước lượng, d1.36; * = thiếu một phần); ngày chưa tới → trống; chưa chốt → …; thiếu số đo → — */
+function dayCell(v, st, est) {
+  if (v !== null && v !== undefined) return (est ? EST : '') + fmtNumber(v) + (st === 'partial' ? '*' : '');
   if (st === 'FUTURE' || st === 'future') return '';
   if (st === 'OPEN_PERIOD' || st === 'open') return '…';
   return '—';
@@ -39,14 +40,16 @@ function dayCell(v, st) {
 export function dailyStats(daily, t) {
   const x = daily && daily.totals && daily.totals[t];
   if (!x) return null;
-  let n = 0, sum = 0, max = null, maxDay = '';
+  let n = 0, sum = 0, max = null, maxDay = '', est = 0;
   x.v.forEach((v, i) => {
+    if (v !== null && x.e && x.e[i]) est++;
     if (v === null || x.st[i] !== 'ok') return;
     n++; sum += v;
-    if (max === null || v > max) { max = v; maxDay = daily.days[i]; }
+    // Ngày cao nhất chỉ xét ngày có số đọc thật (số ước lượng do người dùng tự chia, d1.36)
+    if (!(x.e && x.e[i]) && (max === null || v > max)) { max = v; maxDay = daily.days[i]; }
   });
   const past = x.st.filter((s) => s !== 'future').length;
-  return { ok: n, days: past, avg: n ? Math.round((sum / n) * 1000) / 1000 : null, max, maxDay };
+  return { ok: n, days: past, avg: n ? Math.round((sum / n) * 1000) / 1000 : null, max, maxDay, est };
 }
 
 const balRows = (d, t) => (d.balance || []).filter((r) => r.utility_type === t);
@@ -72,6 +75,7 @@ function tiles(d, t) {
     out.push({ label: biText('mr.daily_avg'), value: st.avg === null ? '—' : `${fmtNumber(st.avg, 1)} ${unit}` });
     out.push({ label: biText('mr.daily_max'), value: st.max === null ? '—' : `${fmtNumber(st.max)} ${unit}`, note: st.maxDay ? fmtDate(st.maxDay) : '' });
     out.push({ label: biText('mr.daily_ok'), value: `${st.ok}/${st.days}` });
+    if (st.est) out.push({ label: biText('mr.est_days'), value: String(st.est), note: biText('mr.est_days_note'), tone: 'amber' });
   }
   const pv = (d.prev_totals || {})[t];
   if (pv && pv.ok && !pv.partial && !pv.open) out.push({ label: biText('mr.prev_month'), value: `${fmtNumber(pv.consumption)} ${unit}`, note: ymLabel(d.prev_start.slice(0, 7)) });
@@ -113,13 +117,13 @@ function dailyHtml(d, t) {
   if (ms.length === 1) {
     const m = ms[0];
     head = [bi('rpt.col_date'), bi('mr.day_open'), `${bi('mr.day_use')} (${esc(unit)})`];
-    rowOf = (i) => [m.o[i] === null ? dayCell(null, m.s[i] === 'FUTURE' ? 'FUTURE' : 'x') : `${fmtNumber(m.o[i])}${m.t[i] ? ` <span class="muted small">${esc(m.t[i])}</span>` : ''}`, dayCell(m.v[i], m.s[i])];
+    rowOf = (i) => [m.o[i] === null ? dayCell(null, m.s[i] === 'FUTURE' ? 'FUTURE' : 'x') : `${m.oe && m.oe[i] ? EST : ''}${fmtNumber(m.o[i])}${m.t[i] ? ` <span class="muted small">${esc(m.t[i])}</span>` : ''}`, dayCell(m.v[i], m.s[i], m.e && m.e[i])];
   } else if (ms.length <= 4) {
     head = [bi('rpt.col_date'), ...ms.map((m) => `<span class="code">${esc(m.meter_code)}</span>${m.in_total ? '' : ' ↳'}`), `${bi('mr.day_total')} (${esc(unit)})`];
-    rowOf = (i) => [...ms.map((m) => dayCell(m.v[i], m.s[i])), dayCell(tot.v[i], tot.st[i])];
+    rowOf = (i) => [...ms.map((m) => dayCell(m.v[i], m.s[i], m.e && m.e[i])), dayCell(tot.v[i], tot.st[i], tot.e && tot.e[i])];
   } else {
     head = [bi('rpt.col_date'), `${bi('mr.day_total')} (${esc(unit)})`];
-    rowOf = (i) => [dayCell(tot.v[i], tot.st[i])];
+    rowOf = (i) => [dayCell(tot.v[i], tot.st[i], tot.e && tot.e[i])];
   }
   const n = daily.days.length;
   const split = head.length <= 4 && n > 10;
@@ -186,14 +190,14 @@ function balanceDailyHtml(bd, unit) {
 /** Chi tiết đồng hồ: mã + tên (khu vực), số đầu/cuối kỳ (giờ đọc), hệ số, tiêu thụ, trạng thái */
 function metersHtml(rows) {
   if (!rows.length) return `<p class="muted small">${bi('mr.no_meters')}</p>`;
-  const val = (v, at) => (v === null || v === undefined || v === '' ? '' : `${fmtNumber(v)}${at ? `<div class="muted small">${esc(fmtDateTime(at))}</div>` : ''}`);
+  const val = (v, at, est) => (v === null || v === undefined || v === '' ? '' : `${est ? EST : ''}${fmtNumber(v)}${at ? `<div class="muted small">${esc(fmtDateTime(at))}</div>` : ''}`);
   return `<div class="table-wrap"><table class="tbl paper-tbl mr-meters"><thead><tr><th class="num">#</th><th>${bi('ut.col.meter')}</th><th class="num">${bi('mr.col.opening')}</th>
     <th class="num">${bi('mr.col.closing')}</th><th class="num">${bi('ut.multiplier')}</th><th class="num">${bi('ut.col.use')}</th><th>${bi('col.status')}</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr><td class="num muted">${i + 1}</td>
       <td>${r.in_total ? '' : '↳ '}<a class="code" href="#/meters/${encodeURIComponent(r.meter_id)}">${esc(r.meter_code)}</a> ${esc(r.name_vi || r.name_zh || '')}
         ${r.area_vi || r.area_code ? `<div class="muted small">${esc([r.area_code, r.area_vi].filter(Boolean).join(' · '))}</div>` : ''}</td>
-      <td class="num">${val(r.opening_value, r.opening_at)}</td><td class="num">${val(r.closing_value, r.closing_at)}</td><td class="num">${fmtNumber(r.multiplier)}</td>
-      <td class="num">${r.consumption === null || r.consumption === undefined ? '—' : `<strong>${fmtNumber(r.consumption)}</strong> ${esc(r.unit || '')}`}</td>
+      <td class="num">${val(r.opening_value, r.opening_at, r.opening_est)}</td><td class="num">${val(r.closing_value, r.closing_at, r.closing_est)}</td><td class="num">${fmtNumber(r.multiplier)}</td>
+      <td class="num">${r.consumption === null || r.consumption === undefined ? '—' : `${r.estimated ? EST : ''}<strong>${fmtNumber(r.consumption)}</strong> ${esc(r.unit || '')}`}</td>
       <td>${badge('utility_status.' + r.status)}${r.missing_side ? `<div class="muted small">${bi('missing_side.' + r.missing_side)}</div>` : ''}${r.active ? '' : ` ${badge('ut.inactive')}`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -203,7 +207,8 @@ function pageHtml(d, t, logo) {
   const f = d.filters || {};
   const bal = balRows(d, t), bd = balDaily(d, t);
   const tot = d.daily && d.daily.totals && d.daily.totals[t];
-  const notes = ['mr.note.rule', 'mr.note.daily', ...(tot && tot.st.includes('partial') ? ['mr.note.partial_day'] : []), 'mr.note.total', ...(bal.length ? ['bal.note'] : [])];
+  const hasEst = (tot && tot.e && tot.e.includes(1)) || d.rows.some((r) => r.utility_type === t && r.estimated);
+  const notes = ['mr.note.rule', 'mr.note.daily', ...(tot && tot.st.includes('partial') ? ['mr.note.partial_day'] : []), ...(hasEst ? ['mr.note.est'] : []), 'mr.note.total', ...(bal.length ? ['bal.note'] : [])];
   const title = biText('mr.title').split(' · ');
   return `<article class="paper paper-a4" data-type="${t}" aria-label="${esc(biText('mr.title') + ' — ' + biText('utility_type.' + t))}">
     <div class="paper-head">${logo ? `<img class="paper-logo" src="${esc(logo.url)}" alt="">` : ''}
@@ -384,6 +389,12 @@ async function buildExcel(d, logo) {
         head.push(`${biText('mr.day_total')} — ${biText('utility_type.' + t)} (${tot.unit})`);
         types.push('num');
         get.push((i) => tot.v[i]);
+        // d1.36: ngày có số ước lượng
+        if (tot.e && tot.e.includes(1)) {
+          head.push(`${biText('ut.x.estimated')} — ${biText('utility_type.' + t)}`);
+          types.push('text');
+          get.push((i) => (tot.e[i] ? '≈' : ''));
+        }
       }
     });
     const rows = d.daily.days.map((_, i) => get.map((g) => g(i)));
@@ -391,12 +402,13 @@ async function buildExcel(d, logo) {
   }
   // Đồng hồ: số đầu/cuối kỳ, giờ đọc, hệ số, tiêu thụ, trạng thái
   const mh = [biText('ut.col.code'), biText('ut.col.meter'), biText('ut.col.type'), biText('rpt.area'), biText('ut.parent_meter'), biText('mr.col.opening'), biText('ut.opening_at'),
-    biText('mr.col.closing'), biText('ut.opening_at'), biText('ut.multiplier'), biText('ut.col.use'), 'Đơn vị · 单位', biText('col.status')];
+    biText('mr.col.closing'), biText('ut.opening_at'), biText('ut.multiplier'), biText('ut.col.use'), 'Đơn vị · 单位', biText('col.status'), biText('ut.x.estimated')];
   const mrows = d.rows.filter((r) => d.types.includes(r.utility_type)).map((r) => [r.meter_code, [r.name_vi, r.name_zh].filter(Boolean).join(' · '), biText('utility_type.' + r.utility_type),
     [r.area_code, r.area_vi].filter(Boolean).join(' · '), r.parent_code || '', r.opening_value, r.opening_at ? fmtDateTime(r.opening_at) : '', r.closing_value,
-    r.closing_at ? fmtDateTime(r.closing_at) : '', r.multiplier, r.consumption, r.unit, biText('utility_status.' + r.status) + (r.missing_side ? ' — ' + biText('missing_side.' + r.missing_side) : '')]);
-  X.utils.book_append_sheet(wb, tableSheet(X, mh, mrows, ['code', 'text', 'text', 'text', 'code', 'num', 'text', 'num', 'text', 'num', 'num', 'code', 'text'],
-    [12, 30, 12, 22, 12, 16, 18, 16, 18, 10, 14, 8, 30]), 'Đồng hồ · 计量表');
+    r.closing_at ? fmtDateTime(r.closing_at) : '', r.multiplier, r.consumption, r.unit, biText('utility_status.' + r.status) + (r.missing_side ? ' — ' + biText('missing_side.' + r.missing_side) : ''),
+    r.estimated ? '≈ ' + [r.opening_est ? biText('mr.col.opening') : '', r.closing_est ? biText('mr.col.closing') : ''].filter(Boolean).join(', ') : '']);
+  X.utils.book_append_sheet(wb, tableSheet(X, mh, mrows, ['code', 'text', 'text', 'text', 'code', 'num', 'text', 'num', 'text', 'num', 'num', 'code', 'text', 'text'],
+    [12, 30, 12, 22, 12, 16, 18, 16, 18, 10, 14, 8, 30, 24]), 'Đồng hồ · 计量表');
   const bal = (d.balance || []).filter((r) => d.types.includes(r.utility_type));
   if (bal.length) {
     const bh = [biText('bal.col.main'), biText('ut.col.meter'), biText('ut.col.type'), biText('bal.col.total'), biText('bal.n_children', { N: '' }).trim(), biText('bal.col.children'),

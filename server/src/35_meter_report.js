@@ -184,19 +184,19 @@ function meterBalanceDaily_(d, calc, m, a, b, W, nowMs, tol) {
 
 /* ---------------- Dữ liệu báo cáo tháng ---------------- */
 
-/** Tổng theo loại của các dòng kỳ (chỉ đồng hồ in_total): {consumption, unit, meters, ok, missing, open, partial} */
+/** Tổng theo loại của các dòng kỳ (chỉ đồng hồ in_total): {consumption, unit, meters, ok, missing, open, partial, est (d1.36: số đồng hồ có số ước lượng)} */
 function meterTotals_(rows) {
   var totals = {};
   UTILITY_TYPES_.forEach(function (ut) {
     var list = rows.filter(function (r) { return r.utility_type === ut && r.in_total; });
     if (!list.length) return;
-    var sum = 0, missing = 0, open = 0, ok = 0;
+    var sum = 0, missing = 0, open = 0, ok = 0, est = 0;
     list.forEach(function (r) {
-      if (r.status === 'OK') { sum += r.consumption; ok++; }
+      if (r.status === 'OK') { sum += r.consumption; ok++; if (r.estimated) est++; }
       else if (r.status === 'OPEN_PERIOD') open++;
       else if (r.status !== 'NO_READING') missing++;
     });
-    totals[ut] = { consumption: r3_(sum), unit: UTILITY_UNIT_[ut], meters: list.length, ok: ok, missing: missing, open: open, partial: missing > 0 };
+    totals[ut] = { consumption: r3_(sum), unit: UTILITY_UNIT_[ut], meters: list.length, ok: ok, missing: missing, open: open, partial: missing > 0, est: est };
   });
   return totals;
 }
@@ -320,14 +320,16 @@ function meterReport_(ctx) {
 function utilDailyStats_(daily, ut) {
   var t = daily && daily.totals && daily.totals[ut];
   if (!t) return null;
-  var n = 0, sum = 0, max = null, maxDay = '';
+  var n = 0, sum = 0, max = null, maxDay = '', est = 0;
   t.v.forEach(function (v, i) {
+    if (v !== null && t.e && t.e[i]) est++;
     if (v === null || t.st[i] !== 'ok') return;
     n++; sum += v;
-    if (max === null || v > max) { max = v; maxDay = daily.days[i]; }
+    // Ngày cao nhất chỉ xét ngày có số đọc thật (số ước lượng do người dùng tự chia, d1.36)
+    if (!(t.e && t.e[i]) && (max === null || v > max)) { max = v; maxDay = daily.days[i]; }
   });
   var past = daily.days.filter(function (x, i) { return t.st[i] !== 'future'; }).length;
-  return { ok: n, days: past, avg: n ? r3_(sum / n) : null, max: max, maxDay: maxDay };
+  return { ok: n, days: past, avg: n ? r3_(sum / n) : null, max: max, maxDay: maxDay, est: est };
 }
 
 /** Nhãn hai dòng (Việt / Trung) cho tiêu đề cột */
@@ -340,9 +342,9 @@ function utilDayLabel_(iso) {
   return iso.slice(8, 10) + '/' + iso.slice(5, 7) + ' ' + w[0] + ' 周' + w[1];
 }
 
-/** Ô số của một ngày: số (* = thiếu một phần); ngày chưa tới → trống; chưa chốt → …; thiếu số đo → — */
-function utilDayCell_(v, st) {
-  if (v !== null && v !== undefined) return fmtQty_(v) + (st === 'partial' ? '*' : '');
+/** Ô số của một ngày: số (≈ = có số ước lượng, d1.36; * = thiếu một phần); ngày chưa tới → trống; chưa chốt → …; thiếu số đo → — */
+function utilDayCell_(v, st, est) {
+  if (v !== null && v !== undefined) return (est ? '≈' : '') + fmtQty_(v) + (st === 'partial' ? '*' : '');
   if (st === 'FUTURE' || st === 'future') return '';
   if (st === 'OPEN_PERIOD' || st === 'open') return '…';
   return '—';
@@ -456,16 +458,16 @@ function utilDailyTable_(pd, daily, ut) {
     head = [pdfHl_('rpt.col_date'), pdfHl_('mr.day_open'), pdfHl_('mr.day_use') + ' (' + unit + ')'];
     types = ['text', 'num', 'num'];
     rowOf = function (i) {
-      return [utilDayLabel_(days[i]), m.o[i] === null ? utilDayCell_(null, m.s[i] === 'FUTURE' ? 'FUTURE' : 'x') : fmtQty_(m.o[i]) + (m.t[i] ? '  ' + m.t[i] : ''), utilDayCell_(m.v[i], m.s[i])];
+      return [utilDayLabel_(days[i]), m.o[i] === null ? utilDayCell_(null, m.s[i] === 'FUTURE' ? 'FUTURE' : 'x') : (m.oe && m.oe[i] ? '≈' : '') + fmtQty_(m.o[i]) + (m.t[i] ? '  ' + m.t[i] : ''), utilDayCell_(m.v[i], m.s[i], m.e && m.e[i])];
     };
   } else if (ms.length <= 4) {
     head = [pdfHl_('rpt.col_date')].concat(ms.map(function (x) { return x.meter_code + (x.in_total ? '' : ' ↳'); })).concat([pdfHl_('mr.day_total') + ' (' + unit + ')']);
     types = ['text'].concat(ms.map(function () { return 'num'; })).concat(['num']);
-    rowOf = function (i) { return [utilDayLabel_(days[i])].concat(ms.map(function (x) { return utilDayCell_(x.v[i], x.s[i]); })).concat([utilDayCell_(tot.v[i], tot.st[i])]); };
+    rowOf = function (i) { return [utilDayLabel_(days[i])].concat(ms.map(function (x) { return utilDayCell_(x.v[i], x.s[i], x.e && x.e[i]); })).concat([utilDayCell_(tot.v[i], tot.st[i], tot.e && tot.e[i])]); };
   } else {
     head = [pdfHl_('rpt.col_date'), pdfHl_('mr.day_total') + ' (' + unit + ')'];
     types = ['text', 'num'];
-    rowOf = function (i) { return [utilDayLabel_(days[i]), utilDayCell_(tot.v[i], tot.st[i])]; };
+    rowOf = function (i) { return [utilDayLabel_(days[i]), utilDayCell_(tot.v[i], tot.st[i], tot.e && tot.e[i])]; };
   }
   var st = utilDailyStats_(daily, ut);
   var nc = head.length;
@@ -542,14 +544,14 @@ function utilBalanceDaily_(pd, bd, unit) {
 /** Bảng chi tiết đồng hồ của một loại: mã, tên (khu vực), số đầu/cuối kỳ (giờ đọc), hệ số, tiêu thụ, trạng thái */
 function utilMeterTable_(pd, rows) {
   var head = [lab_('ut.col.meter'), lab_('mr.col.opening'), lab_('mr.col.closing'), lab_('ut.multiplier'), lab_('ut.col.use'), lab_('col.status')];
-  var val = function (v, at) { return v === null || v === undefined || v === '' ? '' : fmtQty_(v) + (at ? '\n' + fmtShortVN_(at) : ''); };
+  var val = function (v, at, est) { return v === null || v === undefined || v === '' ? '' : (est ? '≈' : '') + fmtQty_(v) + (at ? '\n' + fmtShortVN_(at) : ''); };
   var data = rows.map(function (r) {
     var name = (r.in_total ? '' : '↳ ') + r.meter_code + (r.name_vi || r.name_zh ? ' · ' + (r.name_vi || r.name_zh) : '') +
       (r.area_vi || r.area_code ? '\n' + (r.area_code ? r.area_code + ' ' : '') + (r.area_vi || '') : '');
     var st = lab_('utility_status.' + r.status).split(' · ')[0] + (r.missing_side ? ' (' + lab_('missing_side.' + r.missing_side).split(' · ')[0] + ')' : '') +
       (r.active ? '' : '\n' + lab_('ut.inactive').split(' · ')[0]);
-    return [name, val(r.opening_value, r.opening_at), val(r.closing_value, r.closing_at), fmtQty_(r.multiplier),
-      r.consumption === null || r.consumption === undefined ? '—' : fmtQty_(r.consumption) + ' ' + (r.unit || ''), st];
+    return [name, val(r.opening_value, r.opening_at, r.opening_est), val(r.closing_value, r.closing_at, r.closing_est), fmtQty_(r.multiplier),
+      r.consumption === null || r.consumption === undefined ? '—' : (r.estimated ? '≈' : '') + fmtQty_(r.consumption) + ' ' + (r.unit || ''), st];
   });
   return pdfTable_(pd, head, data, ['text', 'num', 'num', 'num', 'num', 'text'], {
     numbered: true, fontSize: 7, empty: lab_('mr.no_meters'),
@@ -575,6 +577,7 @@ function utilTiles_(data, ut) {
     tiles.push({ label: lab_('mr.daily_avg'), value: st.avg === null ? '—' : fmtQty_(st.avg, 1) + ' ' + unit });
     tiles.push({ label: lab_('mr.daily_max'), value: st.max === null ? '—' : fmtQty_(st.max) + ' ' + unit, note: st.maxDay ? fmtDateVN_(st.maxDay) : '' });
     tiles.push({ label: lab_('mr.daily_ok'), value: st.ok + '/' + st.days });
+    if (st.est) tiles.push({ label: lab_('mr.est_days'), value: String(st.est), note: lab_('mr.est_days_note') });
   }
   var pv = (data.prev_totals || {})[ut];
   if (pv && pv.ok && !pv.partial && !pv.open) tiles.push({ label: lab_('mr.prev_month'), value: fmtQty_(pv.consumption) + ' ' + unit, note: data.prev_start.slice(5, 7) + '/' + data.prev_start.slice(0, 4) });
@@ -635,6 +638,7 @@ function utilPage_(pd, data, ut, code, chartBlob, first) {
   var notes = ['mr.note.rule', 'mr.note.daily'];
   var tt = data.daily && data.daily.totals && data.daily.totals[ut];
   if (tt && tt.st.indexOf('partial') >= 0) notes.push('mr.note.partial_day');
+  if ((tt && tt.e && tt.e.indexOf(1) >= 0) || data.rows.some(function (r) { return r.utility_type === ut && r.estimated; })) notes.push('mr.note.est');
   if (bal.length) notes.push('bal.note');
   pdfNote_(pd, notes.map(function (n) { return lab_(n); }).join('  ·  '));
   pdfNote_(pd, lab_('ut.window_note', { W: data.window_hours }));

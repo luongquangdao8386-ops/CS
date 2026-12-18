@@ -62,9 +62,11 @@ var SHEETS = {
   MeterSegments: { book: 'B', dot: 1, key: 'segment_id', c: true,
     cols: 'segment_id meter_id serial start_at end_at opening_value closing_value multiplier event_id status seq_no' },
   // Chỉ số lũy kế theo giờ đọc thực tế. status: VALID | NEEDS_REVIEW (nhỏ hơn số trước, không dùng để tính) | VOID (đã hủy)
+  // estimated (d1.36, schema 1.7.0): số ước lượng người dùng tự nhập cho ngày nghỉ không đọc đồng hồ (tính kỳ như số đọc; số đọc thật
+  // cùng cửa sổ được ưu tiên; báo cáo đánh dấu "Ước lượng"; không tính là bằng chứng đã đọc gửi app ISO)
   MeterReadings: { book: 'B', dot: 1, key: 'reading_id', c: true, i18n: true,
     cols: 'reading_id meter_id meter_segment_id measured_at cumulative_value multiplier_at_reading reading_user_id status note_vi note_zh ' +
-      'reading_kind event_id edit_reason void_reason' },
+      'reading_kind event_id edit_reason void_reason estimated' },
   // Sự kiện đồng hồ (d1.9, schema 1.2.0): thay đồng hồ / đặt lại / đổi hệ số. Lập (cấp 2+, khu vực mình) → cấp 3/4 duyệt có PIN
   // (không tự duyệt; Quản trị tự duyệt phải ghi lý do, như M&E d4.34) → đóng giai đoạn cũ (số chốt), mở giai đoạn mới (số mở)
   MeterEvents: { book: 'B', dot: 1, key: 'event_id', c: true, i18n: true,
@@ -107,7 +109,7 @@ var TYPE_OVERRIDES_ = {
   filled_count: 'INT', total_count: 'INT', fail_count: 'INT', warn_count: 'INT',
   std_min: 'NUMBER', std_max: 'NUMBER', std_nominal: 'NUMBER', std_tol_pct: 'NUMBER', warn_lo: 'NUMBER', warn_hi: 'NUMBER',
   active: 'BOOL', owned_by_app: 'BOOL', must_change_pin: 'BOOL', is_system_owner: 'BOOL', builtin: 'BOOL', required: 'BOOL',
-  photo_on_fail: 'BOOL', off_days: 'BOOL', i18n_meta: 'JSON', schema_version: 'STRING', email: 'STRING', note: 'STRING',
+  photo_on_fail: 'BOOL', off_days: 'BOOL', estimated: 'BOOL', i18n_meta: 'JSON', schema_version: 'STRING', email: 'STRING', note: 'STRING',
   start_date: 'DATE', work_date: 'DATE',
   // Điện nước
   multiplier: 'NUMBER', opening_value: 'NUMBER', closing_value: 'NUMBER', cumulative_value: 'NUMBER', multiplier_at_reading: 'NUMBER',
