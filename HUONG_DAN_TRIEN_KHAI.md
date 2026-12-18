@@ -1180,3 +1180,43 @@ và **Chủ nhật** đều báo *Thiếu số đo*. Nếu ngày đầu tháng r
    Tài khoản → Thông tin ghi `1.0.0-d1.36`.
 7. Thử trên một đồng hồ có ngày Chủ nhật chưa đọc: nhập số ước lượng như trên → Báo cáo → Điện nước có số `≈`.
    Lưu mà máy chủ báo *chưa chạy migrateSchema* → làm lại bước 3–4.
+
+## Phần AS — Bản 1.0.0-d1.37: Nhập bảng chỉ số (điện nước)
+
+**Vì sao:** anh muốn đưa số điện nước của từng tháng năm 2026 (sổ giấy / Excel cũ) vào app mà không phải ghi từng số một.
+Nay có màn **Nhập bảng**: một bảng ngày × đồng hồ, điền xong **lưu một lần** (nhập mã PIN một lần).
+
+**Mở màn:** Điện nước → nút **Nhập bảng** (Trưởng bộ phận, Quản trị; cần mạng).
+
+**Hai kiểu bảng:**
+- **Theo ngày (1 tháng)** — chọn tháng (vd 01/2026): hàng = ngày 1 … ngày cuối tháng + **ngày 1 tháng sau**, cột = từng đồng hồ.
+  Dùng khi sổ có số đọc mỗi ngày. Số của ngày 1 tháng sau = số cuối tháng này (để app tính được ngày cuối tháng).
+- **Theo tháng (cả năm)** — chọn năm (vd 2026): hàng = ngày 1 của từng tháng (01/01 … 01/12) + 01/01 năm sau.
+  Dùng khi chỉ có **một số mỗi tháng**: điền số đọc đầu mỗi tháng → app ra tiêu thụ từng tháng (báo cáo theo ngày sẽ trống, là đúng).
+
+**Cách điền:**
+1. Chọn kiểu bảng, tháng/năm, **Giờ đọc chung** (mặc định 08:00 — lúc đọc của mọi ô = ngày của hàng + giờ này), lọc Loại / Khu vực nếu cần.
+2. Ô **xám** = số đã có trong app (không sửa ở đây; muốn sửa thì mở trang đồng hồ). Chỉ điền **ô trống**; ô bỏ trống thì không ghi.
+3. Gõ số lũy kế đọc trên đồng hồ (số lẻ dùng **dấu phẩy**, không dùng dấu chấm ngăn nghìn). Gõ **≈** hoặc **~** trước số
+   (vd `≈1250`) = **số ước lượng** (ngày nghỉ không đọc, như Phần AR).
+4. **Chép từ Excel:** bôi đen một cột (hoặc một khối nhiều cột) trong Excel → Ctrl+C → bấm vào ô đầu tiên trong bảng → Ctrl+V:
+   app tự điền xuống dưới và sang phải. Phím **Enter** / mũi tên lên xuống để sang ô khác.
+5. Dòng **Tiêu thụ (tạm)** cuối bảng = số cuối − số đầu × hệ số của từng đồng hồ. Ô viền vàng = số nhỏ hơn số trước (kiểm lại).
+6. Bấm **Lưu tất cả** → app kiểm cả bảng với máy chủ:
+   - còn ô sai → ô **tô đỏ** (rê chuột / chạm giữ để xem lý do), **chưa ghi gì**; sửa rồi bấm lại;
+   - hết lỗi → hộp tóm tắt (số chỉ số sẽ thêm, số cần xem lại) → **Ghi vào hệ thống** → nhập PIN.
+7. Đang điền dở mà thoát ra: bảng được **giữ trên máy** (theo tháng/năm), mở lại là còn. **Xóa số đang điền** để bỏ.
+
+**Lưu ý:**
+- Chỉ số ghi theo đúng quy tắc như ghi tay: lần đọc đầu tiên của đồng hồ là **mốc gốc**; số sớm hơn mốc gốc thành mốc gốc mới;
+  số nhỏ hơn số trước vẫn ghi nhưng **Cần xem lại**; tháng đã chốt / năm đã lưu trữ thì báo lỗi ô đó.
+- Một lần lưu tối đa 3 000 ô (một tháng × 30 đồng hồ ≈ 930 ô — thoải mái). Nhật ký ghi một dòng `meter.import` ("Bảng nhập 2026-01").
+- Nhập năm 2026 nên đi **từ tháng cũ tới tháng mới** (01 → 12) và soát dòng *Tiêu thụ (tạm)* trước khi lưu.
+
+### Cài bản d1.37 — chỉ app (không bắt buộc dán Code.gs, không migrate)
+Máy chủ dùng lại cửa nhập Excel đã có (`meter.importCheck` / `meter.import`), Code.gs chỉ đổi số phiên bản.
+1. Nhắn **"phát hành Checksheet"** (Claude đẩy app d1.37 lên `/CS/`).
+2. Máy tính: Ctrl+Shift+R; iPhone: đóng hẳn app rồi mở lại. Tài khoản → Thông tin ghi `1.0.0-d1.37`.
+3. (Tùy chọn, để Trạng thái hệ thống ghi đúng số bản) Sao lưu → dán Code.gs ở link
+   `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/great-noether-xnlady/apps-script/Code.gs` → Phiên bản mới.
+4. Điện nước → **Nhập bảng** → Theo ngày → tháng 01/2026 → điền → Lưu tất cả → kiểm Báo cáo → Điện nước tháng 01/2026.

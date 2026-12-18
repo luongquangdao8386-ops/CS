@@ -1627,3 +1627,37 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .ut-est-sug { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--graphite); }
 .est-badge { white-space: nowrap; }
 .est-v { color: var(--amber); }
+
+/* d1.37: Nhập bảng chỉ số (điện nước) */
+.mg-controls .segs { margin-bottom: 8px; }
+.mg-filters { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.mg-filters .fld { flex: 1 1 140px; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.8125rem; }
+.mg-filters .fld .inp { width: 100%; }
+.mg-help { margin-top: 8px; }
+.mg-help ul { margin: 6px 0 0; padding-left: 18px; }
+.mg-help li { margin: 3px 0; }
+.mg-wrap { max-height: 70vh; overflow: auto; }
+.mg-tbl { border-collapse: separate; border-spacing: 0; width: max-content !important; min-width: 0 !important; table-layout: auto; }
+.mg-tbl th, .mg-tbl td { padding: 2px 4px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.mg-tbl thead th { position: sticky; top: 0; z-index: 2; background: #fff; vertical-align: bottom; }
+.mg-tbl tfoot th, .mg-tbl tfoot td { position: sticky; bottom: 0; z-index: 2; background: #f6f8fa; font-weight: 600; }
+.mg-tbl .mg-d { position: sticky; left: 0; z-index: 1; background: #fff; text-align: left; white-space: nowrap; width: 64px; min-width: 64px; max-width: 76px; }
+.mg-tbl thead .mg-d, .mg-tbl tfoot .mg-d { z-index: 3; }
+.mg-tbl tfoot .mg-d { background: #f6f8fa; white-space: normal; font-size: 0.75rem; line-height: 1.25; }
+.mg-d strong { display: block; }
+.mg-d .small { display: block; font-weight: 400; }
+.mg-d .sun { color: var(--red); }
+.mg-d.last { background: #fffbe8; }
+.mg-h { min-width: 104px; max-width: 150px; text-align: left; font-weight: 400; }
+.mg-h > span { display: block; }
+.mg-hc { display: flex !important; align-items: center; gap: 4px; font-weight: 600; }
+.mg-hc .ut-ico { width: 18px; height: 18px; }
+.mg-hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-tbl .mg-in { width: 100%; min-width: 96px; height: 34px; min-height: 34px; padding: 4px 6px; text-align: right; border-radius: 6px; }
+.mg-tbl td.mg-c { padding: 2px; }
+.mg-tbl td.mg-c.bad .mg-in { border-color: var(--red); background: var(--fail-bg); }
+.mg-tbl td.mg-c.warn .mg-in { border-color: var(--amber); background: var(--warn-bg); }
+.mg-tbl td.mg-c.est .mg-in { color: var(--amber); }
+.mg-tbl td.mg-have { color: var(--muted); background: #f2f4f6; padding-right: 8px; }
+.mg-tbl .mg-use { padding-right: 8px; white-space: nowrap; }
+.mg-hc .ut-ico { border-radius: 5px; } .mg-hc .ut-ico svg { width: 13px; height: 13px; }

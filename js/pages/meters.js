@@ -67,6 +67,7 @@ export async function renderMeters(view, ctx) {
   const c3 = await can('meter.edit');
   const canRead = await can('reading.create');
   const canX = await can('meter.importCheck');
+  const canGrid = await can('meter.import');
   shell.setScreen({
     title: 'ut.meters', back: wide ? null : '/',
     actions: !wide && c3 ? [{ icon: 'plus', label: biText('ut.meter_new'), onClick: () => navigate('/meters/new'), disabled: !online() }] : []
@@ -110,6 +111,7 @@ export async function renderMeters(view, ctx) {
         ${c3 && wide ? `<a class="btn small primary${online() ? '' : ' dim'}" href="#/meters/new" id="ml-new">${ICON.plus}<span>${bi('ut.meter_new')}</span></a>` : ''}
         ${mine.length ? `<a class="btn small${online() ? '' : ' dim'}" href="#/reports/utilities?t=${encodeURIComponent(ML.type)}&a=${encodeURIComponent(ML.area)}&m=" id="ml-report">${ICON.reports}<span>${bi('mr.btn')}</span></a>` : ''}
         ${c3 && printIds.length ? `<a class="btn small" href="#/meters/print?ids=${printIds.join(',')}" id="ml-print">${ICON.print}<span>${bi('ut.print_n', { N: printIds.length })}</span></a>` : ''}
+        ${canGrid && mine.length ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/grid" id="ml-grid">${ICON.edit}<span>${bi('ut.g.btn')}</span></a>` : ''}
         ${canX ? `<a class="btn small${online() ? '' : ' dim'}" href="#/meters/excel" id="ml-excel">${ICON.excel}<span>${bi('ut.x.btn')}</span></a>` : ''}
       </div>` : ''}
     </div>
@@ -159,7 +161,7 @@ export async function renderMeters(view, ctx) {
   $('#ml-area', view).addEventListener('change', (e) => { ML.area = e.target.value; again(); });
   $('#ml-show', view).addEventListener('change', (e) => { ML.show = e.target.value; again(); });
   $$('tr[data-href]', view).forEach((tr) => tr.addEventListener('click', (e) => { if (!e.target.closest('a')) navigate(tr.dataset.href); }));
-  for (const id of ['#ml-new', '#ml-excel']) {
+  for (const id of ['#ml-new', '#ml-excel', '#ml-grid']) {
     const nb = $(id, view);
     if (nb) nb.addEventListener('click', (e) => { if (!online()) { e.preventDefault(); toast(bi('sync.need_network'), 'err'); } });
   }
