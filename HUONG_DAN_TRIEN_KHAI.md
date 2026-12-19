@@ -1236,6 +1236,6 @@ Máy chủ dùng lại cửa nhập Excel đã có (`meter.importCheck` / `meter
 (vd 2 338 597 đứng ở *Tháng 10/2026*). Bấm **Xóa số đang điền** rồi điền / dán lại cho đúng hàng.
 Nếu đã **lưu** rồi: báo Claude để dời các chỉ số đó sang ngày đúng.
 
-Cài: chỉ app — nhắn "phát hành Checksheet", rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại);
+Cài: chỉ app (đã phát hành 19/12/2026) — tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại);
 Tài khoản → Thông tin ghi `1.0.0-d1.38`.
 

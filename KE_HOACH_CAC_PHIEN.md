@@ -67,7 +67,7 @@ Ghi chú:
   - **d1.35** (thiết bị xếp theo từng hệ: Loại → tên → mã, máy chủ + app, không migrate): **đã phát hành THẬT 17/12/2026** (`main` CS; HUONG_DAN Phần AQ). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.36** (số ước lượng cho ngày nghỉ điện nước, schema 1.7.0 — cần `migrateSchema`): **đã phát hành THẬT 18/12/2026** (`main` CS; HUONG_DAN Phần AR). Phiên Checksheet sau làm tiếp từ `main`.
   - **d1.37** (nhập bảng chỉ số điện nước, chỉ app — không bắt buộc dán Code.gs, không migrate): **đã phát hành THẬT 19/12/2026** (`main` CS; chỉ app; HUONG_DAN Phần AS). Phiên Checksheet sau làm tiếp từ `main`.
-  - **d1.38** (bảng Theo tháng xếp như sổ giấy: Tháng N = số đọc 01 tháng N+1, chỉ app): **chưa phát hành** — nhắn "phát hành Checksheet" (HUONG_DAN Phần AT).
+  - **d1.38** (bảng Theo tháng xếp như sổ giấy: Tháng N = số đọc 01 tháng N+1, chỉ app): **đã phát hành THẬT 19/12/2026** (HUONG_DAN Phần AT).
   - **d1.30 Điện nước Phiên 6** (cửa đọc `feed.isoEvidence` cho app ISO + rà soát, không migrate): **đã phát hành THẬT 10/12/2026** (`main` CS). Phiên Checksheet sau làm tiếp từ `main`.
   - Ghi chú chi tiết ở skill `checksheet-cs`.
 - **M&E:** `main` = 10144d7 (d4.54, 16/12/2026: lịch bảo trì theo ngày KH năm + cửa đọc `feed.maintenance` cho Checksheet) — trước đó đã xong cả 3 phiên M&E (Đơn giản duyệt, In hồ sơ tháng, Nhập bảo dưỡng).
