@@ -373,14 +373,16 @@ function reportChartBlob_(b64) {
   } catch (e) { return null; }
 }
 
-/** Chèn ảnh biểu đồ vừa bề ngang trang (giữ tỷ lệ) */
-function pdfChartImage_(pd, blob) {
+/** Chèn ảnh biểu đồ vừa bề ngang trang (giữ tỷ lệ); maxPt = chiều cao tối đa (pt) — cao hơn thì thu nhỏ cả ảnh, căn giữa */
+function pdfChartImage_(pd, blob, maxPt) {
   var p = pd.body.appendParagraph('');
-  pdfPara_(p, { align: 'CENTER', before: 6, after: 2 });
+  pdfPara_(p, { align: 'CENTER', before: maxPt ? 3 : 6, after: 2 });
   var img = p.appendInlineImage(blob);
   var w0 = img.getWidth(), h0 = img.getHeight();
   var w = Math.floor(pd.width / 0.75) - 4;
   var h = w0 && h0 ? Math.max(1, Math.round(w * h0 / w0)) : Math.round(w / 3.6);
+  var maxPx = maxPt ? Math.round(maxPt / 0.75) : 0;
+  if (maxPx && h > maxPx) { w = Math.max(1, Math.round(w * maxPx / h)); h = maxPx; }
   img.setWidth(w).setHeight(h);
   return img;
 }
@@ -389,9 +391,10 @@ function pdfChartImage_(pd, blob) {
  * Lưới theo ngày dùng chung (bảng theo ngày, cân bằng theo ngày): kẻ khung mọi ô, cột Ngày nền nhạt, hàng chẵn xen kẽ, Chủ nhật chữ ngày nhạt,
  * giờ đọc sau số chữ nhạt nhỏ; bảng ≤ 4 cột chia hai nửa cạnh nhau (1–16 | 17–31). mark(i) → [[cột, màu, đậm]] tô riêng ô của ngày i.
  */
-function pdfDayGrid_(pd, days, head, types, rowOf, mark) {
+function pdfDayGrid_(pd, days, head, types, rowOf, mark, o) {
+  o = o || {};
   var nc = head.length;
-  var split = nc <= 4 && days.length > 10;
+  var split = o.split !== undefined ? !!o.split : nc <= 4 && days.length > 10;
   var half = split ? Math.ceil(days.length / 2) : days.length;
   var blank = head.map(function () { return ''; });
   var cells = [split ? head.concat(head) : head];
@@ -407,7 +410,7 @@ function pdfDayGrid_(pd, days, head, types, rowOf, mark) {
   var t = pd.body.appendTable(cells);
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
   var wHalf = split ? Math.floor(pd.width / 2) : pd.width;
-  var wDay = Math.round(wHalf * (nc <= 2 ? 0.5 : (nc >= 4 ? 0.3 : 0.36)));
+  var wDay = Math.round(wHalf * (o.wFirst || (nc <= 2 ? 0.5 : (nc >= 4 ? 0.3 : 0.36))));
   var wNum = Math.floor((wHalf - wDay) / (nc - 1));
   var widths = [wDay];
   for (var k = 1; k < nc; k++) widths.push(wNum);
@@ -500,7 +503,7 @@ function balColor_(st) {
 }
 
 /** Bảng Cân bằng tổng – nhánh của một loại (một dòng mỗi đồng hồ có nhánh, thụt theo cấp) */
-function utilBalanceTable_(pd, rows, unit) {
+function utilBalanceTable_(pd, rows, unit, o) {
   var head = [lab_('bal.col.main'), lab_('bal.col.total') + ' (' + unit + ')', lab_('bal.col.children'), lab_('bal.col.loss'), lab_('bal.col.tol'), lab_('bal.col.result')];
   var data = rows.map(function (r) {
     var name = new Array(r.level * 2 + 1).join(' ') + (r.level ? '↳ ' : '') + r.meter_code + (r.name_vi ? ' · ' + r.name_vi : '') + '\n' + lab_('bal.n_children', { N: r.children_n });
@@ -509,7 +512,7 @@ function utilBalanceTable_(pd, rows, unit) {
       balLossText_(r.loss, r.pct), fmtQty_(r.tol, 1) + ' %' + (r.tol_own ? '\n' + lab_('bal.tol_own') : ''), res];
   });
   return pdfTable_(pd, head, data, ['text', 'num', 'num', 'num', 'num', 'text'], {
-    fontSize: 7,
+    fontSize: 7, pad: !!(o && o.pad),
     cellColor: function (i, c) { return c === 5 ? balColor_(rows[i].status) : (c === 3 && (rows[i].status === 'OVER' || rows[i].status === 'UNDER') ? PDF_C_.bad : null); }
   });
 }
@@ -555,7 +558,7 @@ function utilBalanceDaily_(pd, bd, unit) {
 }
 
 /** Bảng chi tiết đồng hồ của một loại: mã, tên (khu vực), số đầu/cuối kỳ (giờ đọc), hệ số, tiêu thụ, trạng thái */
-function utilMeterTable_(pd, rows) {
+function utilMeterTable_(pd, rows, o) {
   var head = [lab_('ut.col.meter'), lab_('mr.col.opening'), lab_('mr.col.closing'), lab_('ut.multiplier'), lab_('ut.col.use'), lab_('col.status')];
   var val = function (v, at, est) { return v === null || v === undefined || v === '' ? '' : (est ? '≈' : '') + fmtQty_(v) + (at ? '\n' + fmtShortVN_(at) : ''); };
   var data = rows.map(function (r) {
@@ -567,7 +570,7 @@ function utilMeterTable_(pd, rows) {
       r.consumption === null || r.consumption === undefined ? '—' : (r.estimated ? '≈' : '') + fmtQty_(r.consumption) + ' ' + (r.unit || ''), st];
   });
   return pdfTable_(pd, head, data, ['text', 'num', 'num', 'num', 'num', 'text'], {
-    numbered: true, fontSize: 7, empty: lab_('mr.no_meters'),
+    numbered: true, fontSize: 7, empty: lab_('mr.no_meters'), pad: !!(o && o.pad),
     cellColor: function (i, c) { var s = rows[i].status; return c === 5 ? (s === 'OK' ? PDF_C_.good : (s === 'MISSING_READING' || s === 'NEEDS_REVIEW' ? PDF_C_.bad : PDF_C_.muted)) : null; }
   });
 }

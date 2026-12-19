@@ -2,7 +2,7 @@
 // tháng đang chạy / thiếu số, kỳ cả năm tới hết tháng đã xong, cân bằng cả năm và theo tháng (lọc đồng hồ tổng), PDF, quyền, lỗi.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { freshServer, ownerClient, linkMe, uuid, fakePngB64 } from '../helpers.mjs';
+import { freshServer, ownerClient, linkMe, uuid, fakePngB64, OWNER_PIN } from '../helpers.mjs';
 
 const NOW = '2026-12-19T10:00:00+07:00';
 const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r)); return r; };
@@ -96,9 +96,27 @@ test('lọc một đồng hồ tổng → cân bằng từng tháng; lỗi năm;
   assert.equal(owner.call('meter.reportYear', { year: 2026, meter_id: uuid() }).code, 'NOT_FOUND');
   assert.equal(errCode(owner.call('meter.reportYearPdf', { year: 2020 })), 'NO_DATA');
   const png = fakePngB64();
+  owner.pin(OWNER_PIN);
+  ok(owner.write('report.logo.set', { mime_type: 'image/png', content_b64: fakePngB64() }));
   const r = ok(owner.call('meter.reportYearPdf', { year: 2026, charts: { ELECTRICITY: png, WATER: 'không phải ảnh' } })).data;
   assert.match(r.file_name, /^BC-\d{4}-\d{3}_dien-nuoc_nam-2026\.pdf$/);
   assert.equal(r.mime_type, 'application/pdf');
+  // d1.40: một tờ mỗi loại — logo cạnh tiêu đề (không ở đầu trang), bảng theo tháng chia hai nửa 1–6 | 7–12, Cả năm cuối nửa phải
+  const doc = [...env.drive._docs.values()].pop();
+  assert.equal(doc.header, null);
+  assert.equal(doc.body.children.filter((x) => x.kind === 'pb').length, 1); // 2 loại → đúng 1 ngắt trang
+  const tbls = doc.body.children.filter((x) => x.kind === 'table');
+  assert.ok(tbls[0].rows[0].cells[0].children[0].images.length === 1, 'logo ở ô đầu hàng tiêu đề');
+  // Điện 3 đồng hồ (E-TONG, E-N1, E-N2): Tháng | 3 đồng hồ | Tổng = 5 cột mỗi nửa (bỏ cột năm trước để chia đôi được)
+  const grid = tbls.find((t) => t.rows[0].cells.length === 10 && /Tháng/.test(t.rows[0].cells[5].getText()));
+  assert.ok(grid, 'bảng tháng chia đôi (5 cột × 2)');
+  assert.equal(grid.rows.length, 8);
+  const cell = (r, c) => grid.rows[r].cells[c].getText();
+  assert.deepEqual([cell(1, 0), cell(1, 5), cell(6, 0), cell(6, 5), cell(1, 4), cell(1, 9)], ['01/2026', '07/2026', '06/2026', '12/2026', '3 300', '3 300']);
+  assert.match(cell(7, 5), /^Cả năm/);
+  assert.deepEqual([cell(7, 9), cell(7, 0)], ['36 300', '']);
+  // Nước một đồng hồ: Tháng | Tổng mỗi nửa
+  assert.ok(tbls.some((t) => t.rows[0].cells.length === 4 && t.rows.length === 8 && /^Cả năm/.test(t.rows[7].cells[2].getText())));
   const r2 = ok(owner.call('meter.reportYearPdf', { year: 2026, meter_id: ids['E-TONG'] })).data;
   assert.match(r2.file_name, /_E-TONG_nam-2026\.pdf$/);
   const au = env.rows('AuditLogs').filter((a) => a.action === 'meter.reportYearPdf');

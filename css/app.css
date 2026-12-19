@@ -1690,3 +1690,10 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .my-up { color: #B54708; }
 .my-down { color: #1F7A3F; }
 @media print { .mr-view { display: none !important; } }
+/* d1.40 Báo cáo năm gọn một tờ: logo to hơn, bảng theo tháng chia hai nửa 1–6 | 7–12 (màn hẹp xếp dọc) */
+.paper-a4 .my-head .paper-logo { height: 76px; max-width: 280px; }
+@media (max-width: 599px) { .paper-a4 .my-head .paper-logo { height: 60px; } }
+.my-split { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.my-split > .table-wrap { flex: 1 1 300px; min-width: 0; margin: 0; }
+.my-split .my-tbl { width: 100%; }
+@media print { .my-split { flex-wrap: nowrap; } .my-split > .table-wrap { flex: 1 1 0; } }

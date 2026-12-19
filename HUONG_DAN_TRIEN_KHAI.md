@@ -1264,3 +1264,25 @@ Thiếu số đầu/cuối tháng thì tháng đó ghi **—**, không tính, kh
 
 Nếu bấm *Theo năm* mà báo *Không có quyền* / lỗi chức năng: máy chủ chưa dán Code.gs d1.39 hoặc chưa *Phiên bản mới*.
 
+## Phần AV — Bản 1.0.0-d1.40: Báo cáo năm gọn một tờ
+
+**Vì sao:** PDF báo cáo năm ra 2 trang; anh muốn **một tờ**, logo to hơn, bảng theo tháng chia đôi 6 tháng mỗi bên.
+
+**Đã đổi (PDF và bản xem trong app):**
+- **Logo** không còn ở đầu trang mà nằm cạnh tiêu đề, to hơn (cột logo rộng theo tỷ lệ logo, logo ngang dài vẫn to). Ô phải: mã biểu mẫu, số, lập lúc; một dòng Năm · Khu vực · Người lập.
+- **Bảng theo tháng chia hai nửa cạnh nhau:** tháng 1–6 bên trái, tháng 7–12 bên phải, dòng **Cả năm** cuối nửa phải. Trên iPhone hai nửa xếp trên – dưới.
+  Khi có **3–4 đồng hồ** cùng năm trước, bảng bỏ cột *Năm trước / ± %* để vừa chia đôi (so với năm trước vẫn ở ô tóm tắt và trong Excel).
+- Ô tóm tắt một hàng (5–6 ô), biểu đồ thấp hơn, bảng cân bằng / chi tiết đồng hồ đệm nhỏ, khối ký gọn. Nhiều đồng hồ thì biểu đồ tự thấp lại để vẫn một tờ;
+  rất nhiều đồng hồ (khoảng trên 9 đồng hồ một loại) thì phần chi tiết đồng hồ có thể sang trang 2.
+- Báo cáo tháng, Excel: không đổi.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới (link raw nhánh phiên) → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.40`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Báo cáo → Điện nước → Theo năm → **Tải PDF**: mỗi loại một tờ.
+
+PDF vẫn như cũ (logo nhỏ đầu trang, 2 trang) = máy chủ chưa dán Code.gs d1.40 hoặc chưa *Phiên bản mới*.
+

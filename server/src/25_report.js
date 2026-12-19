@@ -184,10 +184,12 @@ var PDF_TITLE_LOGO_PX_H_ = 84; // logo cạnh tiêu đề phiếu máy (≈ 63 p
  * Hàng tiêu đề có logo: [logo | tên Việt / Trung căn giữa | trống] — không logo thì như pdfTitle_ gọn.
  * Mỗi bước trang trí bọc try riêng (d1.15: bản d1.14 lỗi trên máy chủ thật): bước nào hỏng thì bỏ qua, phiếu vẫn ra.
  */
-function pdfTitleLogo_(pd, logo, vi, zh, right) {
+function pdfTitleLogo_(pd, logo, vi, zh, right, o) {
+  o = o || {};
   var side = Math.round(pd.width * 0.25);
   var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', (right || []).join('\n')]]));
   t.setColumnWidth(0, side).setColumnWidth(1, pd.width - 2 * side).setColumnWidth(2, side);
+  // o.wideLogo (báo cáo năm d1.40): cột logo rộng theo tỷ lệ logo (25–42 % bề ngang), cột phải 22 % — logo ngang dài vẫn to
   var r = t.getRow(0);
   var tc = r.getCell(1);
   pdfText_(tc, 14, PDF_C_.navy, true);
@@ -204,6 +206,11 @@ function pdfTitleLogo_(pd, logo, vi, zh, right) {
     var img = r.getCell(0).getChild(0).asParagraph().appendInlineImage(logo);
     var w0 = img.getWidth(), h0 = img.getHeight();
     var h = PDF_TITLE_LOGO_PX_H_, w = w0 && h0 ? Math.round(h * w0 / h0) : h;
+    if (o.wideLogo) {
+      var rs = Math.round(pd.width * 0.22);
+      side = Math.max(Math.round(pd.width * 0.25), Math.min(Math.round(pd.width * 0.42), Math.ceil((w + 4) * 0.75)));
+      t.setColumnWidth(0, side).setColumnWidth(1, pd.width - side - rs).setColumnWidth(2, rs);
+    }
     var maxW = Math.floor(side / 0.75) - 4;
     if (w > maxW) { w = maxW; h = w0 && h0 ? Math.round(w * h0 / w0) : h; }
     img.setWidth(w).setHeight(h);
@@ -269,10 +276,14 @@ function pdfMeta_(pd, left, right, size) {
   return t;
 }
 
-/** Ô số tóm tắt: tối đa 4 ô một hàng; mỗi ô nhãn nhỏ xám + số đậm. items = [{label, value}] */
-function pdfTiles_(pd, items) {
+/**
+ * Ô số tóm tắt: tối đa 4 ô một hàng; mỗi ô nhãn nhỏ xám + số đậm. items = [{label, value}].
+ * o.compact (báo cáo năm, d1.40 — cho vừa một tờ): 5–6 ô một hàng, đệm nhỏ, số nhỏ hơn.
+ */
+function pdfTiles_(pd, items, o) {
   if (!items.length) return null;
-  var per = 4; // cố định 4 cột: ít ô thì ô vẫn cỡ vừa, phần còn lại trống (không nền)
+  o = o || {};
+  var per = o.compact && items.length > 4 ? Math.min(items.length, 6) : 4; // cố định 4 cột: ít ô thì ô vẫn cỡ vừa, phần còn lại trống (không nền)
   var rows = [];
   for (var i = 0; i < items.length; i += per) {
     var row = [];
@@ -286,12 +297,13 @@ function pdfTiles_(pd, items) {
   items.forEach(function (it, n) {
     var c = t.getCell(Math.floor(n / per), n % per);
     c.setBackgroundColor(PDF_C_.tile);
-    pdfCellPad_(c, 5, 7);
+    pdfCellPad_(c, o.compact ? 3 : 5, o.compact ? 5 : 7);
     var p0 = c.getChild(0).asParagraph();
     p0.setText(it.label);
-    pdfText_(p0, 8, PDF_C_.muted, false);
+    pdfText_(p0, o.compact ? 7 : 8, PDF_C_.muted, false);
     var p1 = c.appendParagraph(it.value);
-    pdfPara_(p1, { before: 2, text: true, size: it.value.length > 18 ? 10 : 13, color: PDF_C_.navy, bold: true });
+    var vs = o.compact ? (per > 4 || it.value.length > 14 ? 10 : 12) : (it.value.length > 18 ? 10 : 13);
+    pdfPara_(p1, { before: o.compact ? 1 : 2, text: true, size: vs, color: PDF_C_.navy, bold: true });
     if (it.note) pdfPara_(c.appendParagraph(it.note), { text: true, size: 7, color: PDF_C_.muted, bold: false });
   });
   return t;
@@ -383,6 +395,7 @@ function pdfColWidths_(head, rows, types, avail, fixed0) {
 /**
  * Bảng dữ liệu có định dạng: tiêu đề nền xám nhạt chữ đậm, viền mảnh, cột # (khi `numbered`), số/tiền căn phải, ngày căn giữa,
  * hàng xen kẽ (≤ 300 dòng). types[i]: num | money | date | time | code | text. cellColor(r, c) → màu chữ riêng của ô (vd Đạt/Không đạt).
+ * opts.pad: đệm ô nhỏ (2/4 pt thay mặc định 5 pt) — báo cáo năm gọn một tờ (d1.40).
  */
 function pdfTable_(pd, head, rows, types, opts) {
   opts = opts || {};
@@ -403,6 +416,7 @@ function pdfTable_(pd, head, rows, types, opts) {
     var hc = hr.getCell(c);
     hc.setBackgroundColor(PDF_C_.head);
     hc.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+    if (opts.pad) pdfCellPad_(hc, 2, 4);
     if (ty[c] === 'num' || ty[c] === 'money') pdfCellAlign_(hc, 'RIGHT');
     else if (ty[c] === 'date') pdfCellAlign_(hc, 'CENTER');
   }
@@ -414,6 +428,7 @@ function pdfTable_(pd, head, rows, types, opts) {
     if (!pdfTimeLeft_(pd)) break;
     var row = t.getRow(r);
     if (numbered) pdfText_(row.getCell(0), fs, PDF_C_.muted);
+    if (opts.pad) for (var pz = 0; pz < h.length; pz++) pdfCellPad_(row.getCell(pz), 2, 4);
     if (zebra && r % 2 === 0) for (var z = 0; z < h.length; z++) row.getCell(z).setBackgroundColor(PDF_C_.zebra);
     for (var a = 0; a < alignCols.length; a++) {
       var cell = row.getCell(alignCols[a][0]);

@@ -331,7 +331,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
   pdfBtn.addEventListener('click', async () => {
     if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
     busy(pdfBtn, true);
-    const charts = await chartImages(view, d);
+    const charts = await chartImages(view, d, isYear ? { height: 210 } : undefined);
     const r = await api(isYear ? 'meter.reportYearPdf' : 'meter.reportPdf', { ...payload, charts }, { retry: true });
     busy(pdfBtn, false);
     if (!r.ok) { toast(esc(resMsg(r)), 'err'); return; }
@@ -352,13 +352,13 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
 }
 
 /** Ảnh PNG các biểu đồ đang hiện (gửi kèm khi xuất PDF); lỗi vẽ → bỏ qua (máy chủ in không ảnh) */
-export async function chartImages(root, d) {
+export async function chartImages(root, d, size) {
   const out = {};
   for (const t of d.types) {
     const fig = root.querySelector(`.paper-a4[data-type="${t}"] .vz2`);
     const m = fig && chartModelOf(fig);
     if (!m) continue;
-    try { out[t] = await chartPng(m); } catch (e) { /* bỏ qua */ }
+    try { out[t] = await chartPng(m, size); } catch (e) { /* bỏ qua */ }
   }
   return out;
 }

@@ -221,7 +221,11 @@ function utilYearTiles_(data, ut) {
 /** Ô một tháng: số (≈ ước lượng, * thiếu một phần); tháng chưa tới → trống; đang chạy → …; thiếu số → — */
 function utilMonthCell_(v, st, est) { return utilDayCell_(v, st, est); }
 
-/** Bảng theo tháng: Tháng | từng đồng hồ (≤ 4) | Tổng | Năm trước | ± % ; dòng Cả năm (cộng tháng đủ số) */
+/**
+ * Bảng theo tháng: Tháng | từng đồng hồ (≤ 4) | Tổng | Năm trước | ± % ; dòng Cả năm (cộng tháng đủ số).
+ * d1.40 (người dùng muốn báo cáo năm một tờ): bảng ≤ 6 cột chia hai nửa cạnh nhau — tháng 1–6 | tháng 7–12, dòng Cả năm cuối nửa phải;
+ * nhiều cột hơn (nhiều đồng hồ + năm trước) thì một bảng dọc như cũ.
+ */
 function utilYearTable_(pd, data, ut) {
   var t = data.mtot[ut];
   if (!t) return;
@@ -229,23 +233,37 @@ function utilYearTable_(pd, data, ut) {
   var ms = data.rows.filter(function (r) { return r.utility_type === ut; });
   var many = ms.length > 1 && ms.length <= 4;
   var st = utilYearStats_(t);
+  // Nhiều đồng hồ + năm trước quá 6 cột: bỏ cột Năm trước / ± % (so sánh năm trước vẫn có ở ô tóm tắt, Excel) để bảng chia đôi được
+  var pv = t.pv && !(many && ms.length + 4 > 6) ? t.pv : null;
   var head = [lab_('rpt.month')].concat(many ? ms.map(function (r) { return r.meter_code + (r.in_total ? '' : ' ↳'); }) : [])
-    .concat([lab_('mr.day_total') + ' (' + unit + ')']).concat(t.pv ? [lab_('my.prev_year'), '± %'] : []);
+    .concat([lab_('mr.day_total') + ' (' + unit + ')']).concat(pv ? [lab_('my.prev_year'), '± %'] : []);
   var types = head.map(function (x, i) { return i ? 'num' : 'text'; });
   var chg = function (v, pv, s, ps) { return v !== null && pv !== null && pv !== undefined && s === 'ok' && ps === 'ok' && pv > 0 ? ((v - pv) / pv * 100 > 0 ? '+' : '') + fmtQty_(Math.round((v - pv) / pv * 1000) / 10, 1) : ''; };
   var rows = data.months.map(function (ym, i) {
     var r = [ymShort_(ym)];
     if (many) ms.forEach(function (x) { r.push(utilMonthCell_(x.m.v[i], x.m.s[i], x.m.e[i])); });
     r.push(utilMonthCell_(t.v[i], t.st[i], t.e[i]));
-    if (t.pv) r.push(utilMonthCell_(t.pv[i], t.pst[i] === 'future' ? 'future' : t.pst[i], 0), chg(t.v[i], t.pv[i], t.st[i], t.pst[i]));
+    if (pv) r.push(utilMonthCell_(pv[i], t.pst[i] === 'future' ? 'future' : t.pst[i], 0), chg(t.v[i], pv[i], t.st[i], t.pst[i]));
     return r;
   });
   var foot = [lab_('my.whole_year')];
   if (many) ms.forEach(function (x) { var s = 0, n = 0; x.m.v.forEach(function (v, i) { if (v !== null && x.m.s[i] === 'OK') { s += v; n++; } }); foot.push(n ? fmtQty_(r3_(s)) : '—'); });
   foot.push(st.ok ? fmtQty_(st.sum) : '—');
-  if (t.pv) foot.push(st.prevOk ? fmtQty_(st.prevSum) : '—', '');
+  if (pv) foot.push(st.prevOk ? fmtQty_(st.prevSum) : '—', '');
+  var totCol = head.length - (pv ? 3 : 1);
+  if (head.length <= 6) {
+    // 14 hàng ảo chia đôi: nửa trái tháng 1–6 + hàng trống, nửa phải tháng 7–12 + Cả năm
+    var blank = head.map(function () { return ''; });
+    var at = function (i) { return i < 6 ? i : (i === 6 ? -1 : (i < 13 ? i - 1 : 12)); };
+    var all = rows.concat([foot]);
+    var navyAll = head.map(function (h, c) { return [c, PDF_C_.navy, true]; });
+    return pdfDayGrid_(pd, all.concat([blank]), head, types, function (i) { var k = at(i); return k < 0 ? blank : all[k]; }, function (i) {
+      var k = at(i);
+      if (k === 12) return navyAll;
+      return k >= 0 && k === st.maxI ? [[totCol, PDF_C_.navy, true]] : [];
+    }, { split: true, wFirst: head.length > 5 ? 0.2 : 0.26 });
+  }
   rows.push(foot);
-  var totCol = head.length - (t.pv ? 3 : 1);
   pdfTable_(pd, head, rows, types, {
     fontSize: 8,
     cellColor: function (i, c) { return (i === st.maxI && c === totCol) || i === 12 ? PDF_C_.navy : null; }
@@ -264,52 +282,57 @@ function utilBalanceMonthly_(pd, bm, unit) {
   });
 }
 
-/** Một trang năm của Điện hoặc Nước */
-function utilYearPage_(pd, data, ut, code, chartBlob, first) {
+/**
+ * Chiều cao biểu đồ (pt) để trang năm vừa một tờ A4 (d1.40): mặc định ≤ 125 pt; mỗi dòng bảng cân bằng / chi tiết đồng hồ quá 5 dòng
+ * bớt 20 pt, thấp nhất 70 pt (rất nhiều đồng hồ thì vẫn có thể sang trang 2).
+ */
+function utilYearChartPt_(nRows) { return Math.max(70, 125 - 20 * Math.max(0, nRows - 5)); }
+
+/** Một trang năm của Điện hoặc Nước — gọn một tờ: hàng tiêu đề có logo to (như phiếu máy), một dòng thông tin, ô tóm tắt gọn */
+function utilYearPage_(pd, data, ut, code, chartBlob, logo) {
   var unit = UTILITY_UNIT_[ut];
   var tp = LABELS['my.title'] || ['', ''];
   var ul = LABELS['utility_type.' + ut] || ['', ''];
-  var p0 = first ? pd.body.getParagraphs()[0] : pd.body.appendParagraph('');
-  p0.setText(tp[0].toUpperCase() + ' ' + data.year + ' — ' + ul[0].toUpperCase());
-  pdfPara_(p0, { align: 'CENTER', after: 2, text: true, size: 15, color: PDF_C_.navy, bold: true });
-  var p1 = pd.body.appendParagraph(data.year + ' ' + tp[1] + ' — ' + ul[1]);
-  pdfPara_(p1, { align: 'CENTER', after: 8, text: true, size: 12, color: ut === 'WATER' ? PDF_C_.water : PDF_C_.elec, bold: true });
   var f = data.filters || {};
   var ar = f.area;
-  var left = [[lab_('my.year'), String(data.year)],
-    [lab_('rpt.area'), ar ? (ar.area_code ? ar.area_code + ' · ' : '') + (ar.name_vi || '') + (ar.name_zh ? ' · ' + ar.name_zh : '') : lab_('mr.all_areas')]];
-  if (f.meter) left.push([lab_('ut.meter'), f.meter.meter_code + (f.meter.name_vi ? ' · ' + f.meter.name_vi : '')]);
   var gen = fmtDateVN_(data.generated_at) + ' ' + String(data.generated_at).slice(11, 16);
-  pdfMeta_(pd, left, (data.form_code ? [[lab_('rpt.form_code'), data.form_code]] : []).concat([
-    [lab_('rpt.number'), code], [lab_('rpt.generated_at'), gen], [lab_('rpt.prepared_by'), data.generated_by_name]
-  ]));
-  pdfTiles_(pd, utilYearTiles_(data, ut));
-  if (chartBlob) {
-    try { pdfChartImage_(pd, chartBlob); } catch (e) { /* ảnh lỗi: PDF vẫn dựng, không ảnh */ }
-  }
-  pdfHeading_(pd, lab_('my.by_month') + '  ·  ' + unit, 6);
-  utilYearTable_(pd, data, ut);
+  var right = (data.form_code ? [lab_('rpt.form_code') + ': ' + data.form_code] : []).concat([lab_('rpt.number') + ': ' + code, lab_('rpt.generated_at') + ': ' + gen]);
+  pdfTitleLogo_(pd, logo, tp[0].toUpperCase() + ' ' + data.year + ' — ' + ul[0].toUpperCase(), data.year + ' ' + tp[1] + ' — ' + ul[1], right, { wideLogo: true });
+  var line = [{ label: lab_('my.year'), value: String(data.year) },
+    { label: lab_('rpt.area'), value: ar ? (ar.area_code ? ar.area_code + ' · ' : '') + (ar.name_vi || '') + (ar.name_zh ? ' · ' + ar.name_zh : '') : lab_('mr.all_areas') }];
+  if (f.meter) line.push({ label: lab_('ut.meter'), value: f.meter.meter_code + (f.meter.name_vi ? ' · ' + f.meter.name_vi : '') });
+  line.push({ label: lab_('rpt.prepared_by'), value: data.generated_by_name || '' });
+  pdfSumLine_(pd, line);
+  pdfTiles_(pd, utilYearTiles_(data, ut), { compact: true });
   var bal = (data.balance || []).filter(function (r) { return r.utility_type === ut; });
   var bm = data.balance_monthly && bal.length === 1 && bal[0].meter_id === data.balance_monthly.meter_id ? data.balance_monthly : null;
+  var mrows = data.rows.filter(function (r) { return r.utility_type === ut; });
+  var extra = (bm ? 6 : bal.length) + (data.through ? mrows.length : 0);
+  if (chartBlob) {
+    try { pdfChartImage_(pd, chartBlob, utilYearChartPt_(extra)); } catch (e) { /* ảnh lỗi: PDF vẫn dựng, không ảnh */ }
+  }
+  pdfHeading_(pd, lab_('my.by_month') + '  ·  ' + unit, 4, 9);
+  utilYearTable_(pd, data, ut);
   if (bm) {
-    pdfHeading_(pd, lab_('my.bal_monthly') + '  ·  ' + unit, 6);
+    pdfHeading_(pd, lab_('my.bal_monthly') + '  ·  ' + unit, 4, 9);
     utilBalanceMonthly_(pd, bm, unit);
   } else if (bal.length) {
-    pdfHeading_(pd, lab_('bal.title') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 6);
-    utilBalanceTable_(pd, bal, unit);
+    pdfHeading_(pd, lab_('bal.title') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 4, 9);
+    utilBalanceTable_(pd, bal, unit, { pad: true });
   }
   if (data.through) {
-    pdfHeading_(pd, lab_('mr.meters_detail') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 6);
-    utilMeterTable_(pd, data.rows.filter(function (r) { return r.utility_type === ut; }));
+    pdfHeading_(pd, lab_('mr.meters_detail') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 4, 9);
+    utilMeterTable_(pd, mrows, { pad: true });
   }
   var notes = ['my.note.rule', 'mr.note.rule'];
   var t = data.mtot[ut];
   if (t && t.st.indexOf('partial') >= 0) notes.push('my.note.partial');
   if (t && t.e.indexOf(1) >= 0) notes.push('mr.note.est');
   if (bal.length) notes.push('bal.note');
-  pdfNote_(pd, notes.map(function (n) { return lab_(n); }).join('  ·  '));
-  pdfNote_(pd, lab_('ut.window_note', { W: data.window_hours }));
-  pdfSign_(pd, data.generated_by_name);
+  notes = notes.map(function (n) { return lab_(n); });
+  notes.push(lab_('ut.window_note', { W: data.window_hours }));
+  pdfPara_(pd.body.appendParagraph(notes.join('  ·  ')), { before: 3, text: true, size: 7, color: PDF_C_.muted, italic: true });
+  pdfSign_(pd, data.generated_by_name, true);
 }
 
 /** meter.reportYearPdf {year, utility_type?, area_id?, meter_id?, charts?} — PDF báo cáo năm, mỗi loại một trang A4 dọc */
@@ -330,11 +353,13 @@ function meterReportYearPdf_(ctx) {
   var tp = LABELS['my.title'] || ['', ''];
   var gen = fmtDateVN_(data.generated_at) + ' ' + String(data.generated_at).slice(11, 16);
   var footer = (data.form_code ? data.form_code + ' · ' : '') + tp[0] + ' ' + data.year + ' · ' + code + ' · ' + lab_('rpt.generated_at') + ' ' + gen;
-  var pd = pdfStart_({ wide: false, footer: footer });
+  // Logo không ở đầu trang mà cạnh tiêu đề (to hơn, đỡ tốn lề trên) — như phiếu một máy
+  var logo = reportLogoBlob_();
+  var pd = pdfStart_({ wide: false, footer: footer, logo: null });
   try {
     data.types.forEach(function (ut, i) {
       if (i) pd.body.appendPageBreak();
-      utilYearPage_(pd, data, ut, code, reportChartBlob_(charts[ut]), i === 0);
+      utilYearPage_(pd, data, ut, code, reportChartBlob_(charts[ut]), logo);
     });
   } catch (e) {
     try { DriveApp.getFileById(pd.doc.getId()).setTrashed(true); } catch (e2) { /* bỏ qua */ }

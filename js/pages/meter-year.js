@@ -79,7 +79,10 @@ function yearChartHtml(d, t) {
     avg: st && st.avg, avgKey: 'my.avg', labels: 'all', tableHead: [biText('rpt.month'), UNIT[t]] });
 }
 
-/** Bảng theo tháng: Tháng | từng đồng hồ (2–4) | Tổng | Năm trước | ± %; dòng Cả năm. Chạm một tháng → báo cáo tháng đó */
+/**
+ * Bảng theo tháng: Tháng | từng đồng hồ (2–4) | Tổng | Năm trước | ± %; dòng Cả năm. Chạm một tháng → báo cáo tháng đó.
+ * d1.40: bảng ≤ 6 cột chia hai nửa cạnh nhau như PDF — tháng 1–6 | tháng 7–12 (dòng Cả năm cuối nửa phải); màn hẹp thì hai nửa xếp dọc.
+ */
 function yearTableHtml(d, t) {
   const x = d.mtot[t];
   if (!x) return '';
@@ -87,21 +90,26 @@ function yearTableHtml(d, t) {
   const ms = d.rows.filter((r) => r.utility_type === t);
   const many = ms.length > 1 && ms.length <= 4;
   const st = yearStats(x);
+  // Như PDF (utilYearTable_): nhiều đồng hồ + năm trước quá 6 cột → bỏ cột Năm trước / ± % (so sánh vẫn ở ô tóm tắt, Excel) để chia đôi được
+  const pv = x.pv && !(many && ms.length + 4 > 6);
   const sumOf = (s) => { let a = 0, n = 0; s.v.forEach((v, i) => { if (v !== null && s.s[i] === 'OK') { a += v; n++; } }); return n ? fmtNumber(r3(a)) : '—'; };
   const head = [bi('rpt.month'), ...(many ? ms.map((m) => `<span class="code">${esc(m.meter_code)}</span>${m.in_total ? '' : ' ↳'}`) : []),
-    `${bi('mr.day_total')} (${esc(unit)})`, ...(x.pv ? [bi('my.prev_year'), '± %'] : [])];
-  const body = d.months.map((ym, i) => {
-    const ch = monthChange(x, i);
+    `${bi('mr.day_total')} (${esc(unit)})`, ...(pv ? [bi('my.prev_year'), '± %'] : [])];
+  const rowHtml = (ym, i) => {
+    const ch = pv ? monthChange(x, i) : null;
     const cells = [...(many ? ms.map((m) => monthCell(m.m.v[i], m.m.s[i] === 'FUTURE' ? 'future' : (m.m.s[i] === 'OPEN_PERIOD' ? 'open' : (m.m.s[i] === 'OK' ? 'ok' : 'none')), m.m.e[i])) : []),
-      `<strong>${monthCell(x.v[i], x.st[i], x.e[i])}</strong>`, ...(x.pv ? [monthCell(x.pv[i], x.pst[i], 0), ch === null ? '' : `<span class="${ch > 0 ? 'my-up' : 'my-down'}">${esc(signPct(ch))}</span>`] : [])];
+      `<strong>${monthCell(x.v[i], x.st[i], x.e[i])}</strong>`, ...(pv ? [monthCell(x.pv[i], x.pst[i], 0), ch === null ? '' : `<span class="${ch > 0 ? 'my-up' : 'my-down'}">${esc(signPct(ch))}</span>`] : [])];
     const future = x.st[i] === 'future';
     return `<tr class="${i === st.maxI ? 'peak' : ''}${future ? ' muted' : ''}"><td>${future ? bi('my.month_n', { M: Number(ym.slice(5, 7)) })
       : `<a href="#" class="my-ym" data-ym="${esc(ym)}">${bi('my.month_n', { M: Number(ym.slice(5, 7)) })}</a>`}</td>${cells.map((c) => `<td class="num">${c}</td>`).join('')}</tr>`;
-  }).join('');
+  };
   const foot = `<tr class="my-foot"><td>${bi('my.whole_year')}</td>${many ? ms.map((m) => `<td class="num">${sumOf(m.m)}</td>`).join('') : ''}
-    <td class="num"><strong>${st.ok ? fmtNumber(st.sum) : '—'}</strong></td>${x.pv ? `<td class="num">${st.prevOk ? fmtNumber(st.prevSum) : '—'}</td><td class="num">${st.change === null ? '' : esc(signPct(st.change))}</td>` : ''}</tr>`;
-  return `<h3>${bi('my.by_month')} <span class="muted small">${esc(unit)}</span></h3><div class="table-wrap"><table class="tbl paper-tbl my-tbl"><thead><tr>${head.map((h, i) => `<th${i ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>
-    <tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
+    <td class="num"><strong>${st.ok ? fmtNumber(st.sum) : '—'}</strong></td>${pv ? `<td class="num">${st.prevOk ? fmtNumber(st.prevSum) : '—'}</td><td class="num">${st.change === null ? '' : esc(signPct(st.change))}</td>` : ''}</tr>`;
+  const thead = `<thead><tr>${head.map((h, i) => `<th${i ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>`;
+  const table = (from, to, withFoot) => `<div class="table-wrap"><table class="tbl paper-tbl my-tbl">${thead}
+    <tbody>${d.months.slice(from, to).map((ym, k) => rowHtml(ym, from + k)).join('')}</tbody>${withFoot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`;
+  const body = head.length <= 6 ? `<div class="my-split">${table(0, 6, false)}${table(6, 12, true)}</div>` : table(0, 12, true);
+  return `<h3>${bi('my.by_month')} <span class="muted small">${esc(unit)}</span></h3>${body}`;
 }
 
 /** Cân bằng từng tháng của đồng hồ tổng đang lọc */
@@ -128,7 +136,7 @@ export function yearPageHtml(d, t, logo) {
   const title = biText('my.title').split(' · ');
   const rows = d.rows.filter((r) => r.utility_type === t);
   return `<article class="paper paper-a4" data-type="${t}" aria-label="${esc(biText('my.title') + ' ' + d.year + ' — ' + biText('utility_type.' + t))}">
-    <div class="paper-head">${logo ? `<img class="paper-logo" src="${esc(logo.url)}" alt="">` : ''}
+    <div class="paper-head my-head">${logo ? `<img class="paper-logo" src="${esc(logo.url)}" alt="">` : ''}
       <div class="paper-title"><div class="pt-vi">${esc(title[0].toUpperCase())} ${d.year}</div><div class="pt-zh">${d.year} ${esc(title[1] || '')}</div>
         <span class="pt-sub tone-${TONE[t]}">${bi('utility_type.' + t)}</span></div>
       <div class="paper-meta-r small">${d.form_code ? `${bi('rpt.form_code')}: <strong>${esc(d.form_code)}</strong><br>` : ''}${bi('my.year')}: <strong>${d.year}</strong><br>${bi('rpt.generated_at')}: ${esc(fmtDateTime(d.generated_at))}</div></div>

@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.39
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.40
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.39';
+var SERVER_VERSION = '1.0.0-d1.40';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -6190,10 +6190,12 @@ var PDF_TITLE_LOGO_PX_H_ = 84; // logo cạnh tiêu đề phiếu máy (≈ 63 p
  * Hàng tiêu đề có logo: [logo | tên Việt / Trung căn giữa | trống] — không logo thì như pdfTitle_ gọn.
  * Mỗi bước trang trí bọc try riêng (d1.15: bản d1.14 lỗi trên máy chủ thật): bước nào hỏng thì bỏ qua, phiếu vẫn ra.
  */
-function pdfTitleLogo_(pd, logo, vi, zh, right) {
+function pdfTitleLogo_(pd, logo, vi, zh, right, o) {
+  o = o || {};
   var side = Math.round(pd.width * 0.25);
   var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', (right || []).join('\n')]]));
   t.setColumnWidth(0, side).setColumnWidth(1, pd.width - 2 * side).setColumnWidth(2, side);
+  // o.wideLogo (báo cáo năm d1.40): cột logo rộng theo tỷ lệ logo (25–42 % bề ngang), cột phải 22 % — logo ngang dài vẫn to
   var r = t.getRow(0);
   var tc = r.getCell(1);
   pdfText_(tc, 14, PDF_C_.navy, true);
@@ -6210,6 +6212,11 @@ function pdfTitleLogo_(pd, logo, vi, zh, right) {
     var img = r.getCell(0).getChild(0).asParagraph().appendInlineImage(logo);
     var w0 = img.getWidth(), h0 = img.getHeight();
     var h = PDF_TITLE_LOGO_PX_H_, w = w0 && h0 ? Math.round(h * w0 / h0) : h;
+    if (o.wideLogo) {
+      var rs = Math.round(pd.width * 0.22);
+      side = Math.max(Math.round(pd.width * 0.25), Math.min(Math.round(pd.width * 0.42), Math.ceil((w + 4) * 0.75)));
+      t.setColumnWidth(0, side).setColumnWidth(1, pd.width - side - rs).setColumnWidth(2, rs);
+    }
     var maxW = Math.floor(side / 0.75) - 4;
     if (w > maxW) { w = maxW; h = w0 && h0 ? Math.round(w * h0 / w0) : h; }
     img.setWidth(w).setHeight(h);
@@ -6275,10 +6282,14 @@ function pdfMeta_(pd, left, right, size) {
   return t;
 }
 
-/** Ô số tóm tắt: tối đa 4 ô một hàng; mỗi ô nhãn nhỏ xám + số đậm. items = [{label, value}] */
-function pdfTiles_(pd, items) {
+/**
+ * Ô số tóm tắt: tối đa 4 ô một hàng; mỗi ô nhãn nhỏ xám + số đậm. items = [{label, value}].
+ * o.compact (báo cáo năm, d1.40 — cho vừa một tờ): 5–6 ô một hàng, đệm nhỏ, số nhỏ hơn.
+ */
+function pdfTiles_(pd, items, o) {
   if (!items.length) return null;
-  var per = 4; // cố định 4 cột: ít ô thì ô vẫn cỡ vừa, phần còn lại trống (không nền)
+  o = o || {};
+  var per = o.compact && items.length > 4 ? Math.min(items.length, 6) : 4; // cố định 4 cột: ít ô thì ô vẫn cỡ vừa, phần còn lại trống (không nền)
   var rows = [];
   for (var i = 0; i < items.length; i += per) {
     var row = [];
@@ -6292,12 +6303,13 @@ function pdfTiles_(pd, items) {
   items.forEach(function (it, n) {
     var c = t.getCell(Math.floor(n / per), n % per);
     c.setBackgroundColor(PDF_C_.tile);
-    pdfCellPad_(c, 5, 7);
+    pdfCellPad_(c, o.compact ? 3 : 5, o.compact ? 5 : 7);
     var p0 = c.getChild(0).asParagraph();
     p0.setText(it.label);
-    pdfText_(p0, 8, PDF_C_.muted, false);
+    pdfText_(p0, o.compact ? 7 : 8, PDF_C_.muted, false);
     var p1 = c.appendParagraph(it.value);
-    pdfPara_(p1, { before: 2, text: true, size: it.value.length > 18 ? 10 : 13, color: PDF_C_.navy, bold: true });
+    var vs = o.compact ? (per > 4 || it.value.length > 14 ? 10 : 12) : (it.value.length > 18 ? 10 : 13);
+    pdfPara_(p1, { before: o.compact ? 1 : 2, text: true, size: vs, color: PDF_C_.navy, bold: true });
     if (it.note) pdfPara_(c.appendParagraph(it.note), { text: true, size: 7, color: PDF_C_.muted, bold: false });
   });
   return t;
@@ -6389,6 +6401,7 @@ function pdfColWidths_(head, rows, types, avail, fixed0) {
 /**
  * Bảng dữ liệu có định dạng: tiêu đề nền xám nhạt chữ đậm, viền mảnh, cột # (khi `numbered`), số/tiền căn phải, ngày căn giữa,
  * hàng xen kẽ (≤ 300 dòng). types[i]: num | money | date | time | code | text. cellColor(r, c) → màu chữ riêng của ô (vd Đạt/Không đạt).
+ * opts.pad: đệm ô nhỏ (2/4 pt thay mặc định 5 pt) — báo cáo năm gọn một tờ (d1.40).
  */
 function pdfTable_(pd, head, rows, types, opts) {
   opts = opts || {};
@@ -6409,6 +6422,7 @@ function pdfTable_(pd, head, rows, types, opts) {
     var hc = hr.getCell(c);
     hc.setBackgroundColor(PDF_C_.head);
     hc.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+    if (opts.pad) pdfCellPad_(hc, 2, 4);
     if (ty[c] === 'num' || ty[c] === 'money') pdfCellAlign_(hc, 'RIGHT');
     else if (ty[c] === 'date') pdfCellAlign_(hc, 'CENTER');
   }
@@ -6420,6 +6434,7 @@ function pdfTable_(pd, head, rows, types, opts) {
     if (!pdfTimeLeft_(pd)) break;
     var row = t.getRow(r);
     if (numbered) pdfText_(row.getCell(0), fs, PDF_C_.muted);
+    if (opts.pad) for (var pz = 0; pz < h.length; pz++) pdfCellPad_(row.getCell(pz), 2, 4);
     if (zebra && r % 2 === 0) for (var z = 0; z < h.length; z++) row.getCell(z).setBackgroundColor(PDF_C_.zebra);
     for (var a = 0; a < alignCols.length; a++) {
       var cell = row.getCell(alignCols[a][0]);
@@ -10303,14 +10318,16 @@ function reportChartBlob_(b64) {
   } catch (e) { return null; }
 }
 
-/** Chèn ảnh biểu đồ vừa bề ngang trang (giữ tỷ lệ) */
-function pdfChartImage_(pd, blob) {
+/** Chèn ảnh biểu đồ vừa bề ngang trang (giữ tỷ lệ); maxPt = chiều cao tối đa (pt) — cao hơn thì thu nhỏ cả ảnh, căn giữa */
+function pdfChartImage_(pd, blob, maxPt) {
   var p = pd.body.appendParagraph('');
-  pdfPara_(p, { align: 'CENTER', before: 6, after: 2 });
+  pdfPara_(p, { align: 'CENTER', before: maxPt ? 3 : 6, after: 2 });
   var img = p.appendInlineImage(blob);
   var w0 = img.getWidth(), h0 = img.getHeight();
   var w = Math.floor(pd.width / 0.75) - 4;
   var h = w0 && h0 ? Math.max(1, Math.round(w * h0 / w0)) : Math.round(w / 3.6);
+  var maxPx = maxPt ? Math.round(maxPt / 0.75) : 0;
+  if (maxPx && h > maxPx) { w = Math.max(1, Math.round(w * maxPx / h)); h = maxPx; }
   img.setWidth(w).setHeight(h);
   return img;
 }
@@ -10319,9 +10336,10 @@ function pdfChartImage_(pd, blob) {
  * Lưới theo ngày dùng chung (bảng theo ngày, cân bằng theo ngày): kẻ khung mọi ô, cột Ngày nền nhạt, hàng chẵn xen kẽ, Chủ nhật chữ ngày nhạt,
  * giờ đọc sau số chữ nhạt nhỏ; bảng ≤ 4 cột chia hai nửa cạnh nhau (1–16 | 17–31). mark(i) → [[cột, màu, đậm]] tô riêng ô của ngày i.
  */
-function pdfDayGrid_(pd, days, head, types, rowOf, mark) {
+function pdfDayGrid_(pd, days, head, types, rowOf, mark, o) {
+  o = o || {};
   var nc = head.length;
-  var split = nc <= 4 && days.length > 10;
+  var split = o.split !== undefined ? !!o.split : nc <= 4 && days.length > 10;
   var half = split ? Math.ceil(days.length / 2) : days.length;
   var blank = head.map(function () { return ''; });
   var cells = [split ? head.concat(head) : head];
@@ -10337,7 +10355,7 @@ function pdfDayGrid_(pd, days, head, types, rowOf, mark) {
   var t = pd.body.appendTable(cells);
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
   var wHalf = split ? Math.floor(pd.width / 2) : pd.width;
-  var wDay = Math.round(wHalf * (nc <= 2 ? 0.5 : (nc >= 4 ? 0.3 : 0.36)));
+  var wDay = Math.round(wHalf * (o.wFirst || (nc <= 2 ? 0.5 : (nc >= 4 ? 0.3 : 0.36))));
   var wNum = Math.floor((wHalf - wDay) / (nc - 1));
   var widths = [wDay];
   for (var k = 1; k < nc; k++) widths.push(wNum);
@@ -10430,7 +10448,7 @@ function balColor_(st) {
 }
 
 /** Bảng Cân bằng tổng – nhánh của một loại (một dòng mỗi đồng hồ có nhánh, thụt theo cấp) */
-function utilBalanceTable_(pd, rows, unit) {
+function utilBalanceTable_(pd, rows, unit, o) {
   var head = [lab_('bal.col.main'), lab_('bal.col.total') + ' (' + unit + ')', lab_('bal.col.children'), lab_('bal.col.loss'), lab_('bal.col.tol'), lab_('bal.col.result')];
   var data = rows.map(function (r) {
     var name = new Array(r.level * 2 + 1).join(' ') + (r.level ? '↳ ' : '') + r.meter_code + (r.name_vi ? ' · ' + r.name_vi : '') + '\n' + lab_('bal.n_children', { N: r.children_n });
@@ -10439,7 +10457,7 @@ function utilBalanceTable_(pd, rows, unit) {
       balLossText_(r.loss, r.pct), fmtQty_(r.tol, 1) + ' %' + (r.tol_own ? '\n' + lab_('bal.tol_own') : ''), res];
   });
   return pdfTable_(pd, head, data, ['text', 'num', 'num', 'num', 'num', 'text'], {
-    fontSize: 7,
+    fontSize: 7, pad: !!(o && o.pad),
     cellColor: function (i, c) { return c === 5 ? balColor_(rows[i].status) : (c === 3 && (rows[i].status === 'OVER' || rows[i].status === 'UNDER') ? PDF_C_.bad : null); }
   });
 }
@@ -10485,7 +10503,7 @@ function utilBalanceDaily_(pd, bd, unit) {
 }
 
 /** Bảng chi tiết đồng hồ của một loại: mã, tên (khu vực), số đầu/cuối kỳ (giờ đọc), hệ số, tiêu thụ, trạng thái */
-function utilMeterTable_(pd, rows) {
+function utilMeterTable_(pd, rows, o) {
   var head = [lab_('ut.col.meter'), lab_('mr.col.opening'), lab_('mr.col.closing'), lab_('ut.multiplier'), lab_('ut.col.use'), lab_('col.status')];
   var val = function (v, at, est) { return v === null || v === undefined || v === '' ? '' : (est ? '≈' : '') + fmtQty_(v) + (at ? '\n' + fmtShortVN_(at) : ''); };
   var data = rows.map(function (r) {
@@ -10497,7 +10515,7 @@ function utilMeterTable_(pd, rows) {
       r.consumption === null || r.consumption === undefined ? '—' : (r.estimated ? '≈' : '') + fmtQty_(r.consumption) + ' ' + (r.unit || ''), st];
   });
   return pdfTable_(pd, head, data, ['text', 'num', 'num', 'num', 'num', 'text'], {
-    numbered: true, fontSize: 7, empty: lab_('mr.no_meters'),
+    numbered: true, fontSize: 7, empty: lab_('mr.no_meters'), pad: !!(o && o.pad),
     cellColor: function (i, c) { var s = rows[i].status; return c === 5 ? (s === 'OK' ? PDF_C_.good : (s === 'MISSING_READING' || s === 'NEEDS_REVIEW' ? PDF_C_.bad : PDF_C_.muted)) : null; }
   });
 }
@@ -13761,7 +13779,11 @@ function utilYearTiles_(data, ut) {
 /** Ô một tháng: số (≈ ước lượng, * thiếu một phần); tháng chưa tới → trống; đang chạy → …; thiếu số → — */
 function utilMonthCell_(v, st, est) { return utilDayCell_(v, st, est); }
 
-/** Bảng theo tháng: Tháng | từng đồng hồ (≤ 4) | Tổng | Năm trước | ± % ; dòng Cả năm (cộng tháng đủ số) */
+/**
+ * Bảng theo tháng: Tháng | từng đồng hồ (≤ 4) | Tổng | Năm trước | ± % ; dòng Cả năm (cộng tháng đủ số).
+ * d1.40 (người dùng muốn báo cáo năm một tờ): bảng ≤ 6 cột chia hai nửa cạnh nhau — tháng 1–6 | tháng 7–12, dòng Cả năm cuối nửa phải;
+ * nhiều cột hơn (nhiều đồng hồ + năm trước) thì một bảng dọc như cũ.
+ */
 function utilYearTable_(pd, data, ut) {
   var t = data.mtot[ut];
   if (!t) return;
@@ -13769,23 +13791,37 @@ function utilYearTable_(pd, data, ut) {
   var ms = data.rows.filter(function (r) { return r.utility_type === ut; });
   var many = ms.length > 1 && ms.length <= 4;
   var st = utilYearStats_(t);
+  // Nhiều đồng hồ + năm trước quá 6 cột: bỏ cột Năm trước / ± % (so sánh năm trước vẫn có ở ô tóm tắt, Excel) để bảng chia đôi được
+  var pv = t.pv && !(many && ms.length + 4 > 6) ? t.pv : null;
   var head = [lab_('rpt.month')].concat(many ? ms.map(function (r) { return r.meter_code + (r.in_total ? '' : ' ↳'); }) : [])
-    .concat([lab_('mr.day_total') + ' (' + unit + ')']).concat(t.pv ? [lab_('my.prev_year'), '± %'] : []);
+    .concat([lab_('mr.day_total') + ' (' + unit + ')']).concat(pv ? [lab_('my.prev_year'), '± %'] : []);
   var types = head.map(function (x, i) { return i ? 'num' : 'text'; });
   var chg = function (v, pv, s, ps) { return v !== null && pv !== null && pv !== undefined && s === 'ok' && ps === 'ok' && pv > 0 ? ((v - pv) / pv * 100 > 0 ? '+' : '') + fmtQty_(Math.round((v - pv) / pv * 1000) / 10, 1) : ''; };
   var rows = data.months.map(function (ym, i) {
     var r = [ymShort_(ym)];
     if (many) ms.forEach(function (x) { r.push(utilMonthCell_(x.m.v[i], x.m.s[i], x.m.e[i])); });
     r.push(utilMonthCell_(t.v[i], t.st[i], t.e[i]));
-    if (t.pv) r.push(utilMonthCell_(t.pv[i], t.pst[i] === 'future' ? 'future' : t.pst[i], 0), chg(t.v[i], t.pv[i], t.st[i], t.pst[i]));
+    if (pv) r.push(utilMonthCell_(pv[i], t.pst[i] === 'future' ? 'future' : t.pst[i], 0), chg(t.v[i], pv[i], t.st[i], t.pst[i]));
     return r;
   });
   var foot = [lab_('my.whole_year')];
   if (many) ms.forEach(function (x) { var s = 0, n = 0; x.m.v.forEach(function (v, i) { if (v !== null && x.m.s[i] === 'OK') { s += v; n++; } }); foot.push(n ? fmtQty_(r3_(s)) : '—'); });
   foot.push(st.ok ? fmtQty_(st.sum) : '—');
-  if (t.pv) foot.push(st.prevOk ? fmtQty_(st.prevSum) : '—', '');
+  if (pv) foot.push(st.prevOk ? fmtQty_(st.prevSum) : '—', '');
+  var totCol = head.length - (pv ? 3 : 1);
+  if (head.length <= 6) {
+    // 14 hàng ảo chia đôi: nửa trái tháng 1–6 + hàng trống, nửa phải tháng 7–12 + Cả năm
+    var blank = head.map(function () { return ''; });
+    var at = function (i) { return i < 6 ? i : (i === 6 ? -1 : (i < 13 ? i - 1 : 12)); };
+    var all = rows.concat([foot]);
+    var navyAll = head.map(function (h, c) { return [c, PDF_C_.navy, true]; });
+    return pdfDayGrid_(pd, all.concat([blank]), head, types, function (i) { var k = at(i); return k < 0 ? blank : all[k]; }, function (i) {
+      var k = at(i);
+      if (k === 12) return navyAll;
+      return k >= 0 && k === st.maxI ? [[totCol, PDF_C_.navy, true]] : [];
+    }, { split: true, wFirst: head.length > 5 ? 0.2 : 0.26 });
+  }
   rows.push(foot);
-  var totCol = head.length - (t.pv ? 3 : 1);
   pdfTable_(pd, head, rows, types, {
     fontSize: 8,
     cellColor: function (i, c) { return (i === st.maxI && c === totCol) || i === 12 ? PDF_C_.navy : null; }
@@ -13804,52 +13840,57 @@ function utilBalanceMonthly_(pd, bm, unit) {
   });
 }
 
-/** Một trang năm của Điện hoặc Nước */
-function utilYearPage_(pd, data, ut, code, chartBlob, first) {
+/**
+ * Chiều cao biểu đồ (pt) để trang năm vừa một tờ A4 (d1.40): mặc định ≤ 125 pt; mỗi dòng bảng cân bằng / chi tiết đồng hồ quá 5 dòng
+ * bớt 20 pt, thấp nhất 70 pt (rất nhiều đồng hồ thì vẫn có thể sang trang 2).
+ */
+function utilYearChartPt_(nRows) { return Math.max(70, 125 - 20 * Math.max(0, nRows - 5)); }
+
+/** Một trang năm của Điện hoặc Nước — gọn một tờ: hàng tiêu đề có logo to (như phiếu máy), một dòng thông tin, ô tóm tắt gọn */
+function utilYearPage_(pd, data, ut, code, chartBlob, logo) {
   var unit = UTILITY_UNIT_[ut];
   var tp = LABELS['my.title'] || ['', ''];
   var ul = LABELS['utility_type.' + ut] || ['', ''];
-  var p0 = first ? pd.body.getParagraphs()[0] : pd.body.appendParagraph('');
-  p0.setText(tp[0].toUpperCase() + ' ' + data.year + ' — ' + ul[0].toUpperCase());
-  pdfPara_(p0, { align: 'CENTER', after: 2, text: true, size: 15, color: PDF_C_.navy, bold: true });
-  var p1 = pd.body.appendParagraph(data.year + ' ' + tp[1] + ' — ' + ul[1]);
-  pdfPara_(p1, { align: 'CENTER', after: 8, text: true, size: 12, color: ut === 'WATER' ? PDF_C_.water : PDF_C_.elec, bold: true });
   var f = data.filters || {};
   var ar = f.area;
-  var left = [[lab_('my.year'), String(data.year)],
-    [lab_('rpt.area'), ar ? (ar.area_code ? ar.area_code + ' · ' : '') + (ar.name_vi || '') + (ar.name_zh ? ' · ' + ar.name_zh : '') : lab_('mr.all_areas')]];
-  if (f.meter) left.push([lab_('ut.meter'), f.meter.meter_code + (f.meter.name_vi ? ' · ' + f.meter.name_vi : '')]);
   var gen = fmtDateVN_(data.generated_at) + ' ' + String(data.generated_at).slice(11, 16);
-  pdfMeta_(pd, left, (data.form_code ? [[lab_('rpt.form_code'), data.form_code]] : []).concat([
-    [lab_('rpt.number'), code], [lab_('rpt.generated_at'), gen], [lab_('rpt.prepared_by'), data.generated_by_name]
-  ]));
-  pdfTiles_(pd, utilYearTiles_(data, ut));
-  if (chartBlob) {
-    try { pdfChartImage_(pd, chartBlob); } catch (e) { /* ảnh lỗi: PDF vẫn dựng, không ảnh */ }
-  }
-  pdfHeading_(pd, lab_('my.by_month') + '  ·  ' + unit, 6);
-  utilYearTable_(pd, data, ut);
+  var right = (data.form_code ? [lab_('rpt.form_code') + ': ' + data.form_code] : []).concat([lab_('rpt.number') + ': ' + code, lab_('rpt.generated_at') + ': ' + gen]);
+  pdfTitleLogo_(pd, logo, tp[0].toUpperCase() + ' ' + data.year + ' — ' + ul[0].toUpperCase(), data.year + ' ' + tp[1] + ' — ' + ul[1], right, { wideLogo: true });
+  var line = [{ label: lab_('my.year'), value: String(data.year) },
+    { label: lab_('rpt.area'), value: ar ? (ar.area_code ? ar.area_code + ' · ' : '') + (ar.name_vi || '') + (ar.name_zh ? ' · ' + ar.name_zh : '') : lab_('mr.all_areas') }];
+  if (f.meter) line.push({ label: lab_('ut.meter'), value: f.meter.meter_code + (f.meter.name_vi ? ' · ' + f.meter.name_vi : '') });
+  line.push({ label: lab_('rpt.prepared_by'), value: data.generated_by_name || '' });
+  pdfSumLine_(pd, line);
+  pdfTiles_(pd, utilYearTiles_(data, ut), { compact: true });
   var bal = (data.balance || []).filter(function (r) { return r.utility_type === ut; });
   var bm = data.balance_monthly && bal.length === 1 && bal[0].meter_id === data.balance_monthly.meter_id ? data.balance_monthly : null;
+  var mrows = data.rows.filter(function (r) { return r.utility_type === ut; });
+  var extra = (bm ? 6 : bal.length) + (data.through ? mrows.length : 0);
+  if (chartBlob) {
+    try { pdfChartImage_(pd, chartBlob, utilYearChartPt_(extra)); } catch (e) { /* ảnh lỗi: PDF vẫn dựng, không ảnh */ }
+  }
+  pdfHeading_(pd, lab_('my.by_month') + '  ·  ' + unit, 4, 9);
+  utilYearTable_(pd, data, ut);
   if (bm) {
-    pdfHeading_(pd, lab_('my.bal_monthly') + '  ·  ' + unit, 6);
+    pdfHeading_(pd, lab_('my.bal_monthly') + '  ·  ' + unit, 4, 9);
     utilBalanceMonthly_(pd, bm, unit);
   } else if (bal.length) {
-    pdfHeading_(pd, lab_('bal.title') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 6);
-    utilBalanceTable_(pd, bal, unit);
+    pdfHeading_(pd, lab_('bal.title') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 4, 9);
+    utilBalanceTable_(pd, bal, unit, { pad: true });
   }
   if (data.through) {
-    pdfHeading_(pd, lab_('mr.meters_detail') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 6);
-    utilMeterTable_(pd, data.rows.filter(function (r) { return r.utility_type === ut; }));
+    pdfHeading_(pd, lab_('mr.meters_detail') + ' (' + lab_('my.through', { A: '01/' + data.year, B: ymShort_(data.through.slice(0, 7)) }) + ')', 4, 9);
+    utilMeterTable_(pd, mrows, { pad: true });
   }
   var notes = ['my.note.rule', 'mr.note.rule'];
   var t = data.mtot[ut];
   if (t && t.st.indexOf('partial') >= 0) notes.push('my.note.partial');
   if (t && t.e.indexOf(1) >= 0) notes.push('mr.note.est');
   if (bal.length) notes.push('bal.note');
-  pdfNote_(pd, notes.map(function (n) { return lab_(n); }).join('  ·  '));
-  pdfNote_(pd, lab_('ut.window_note', { W: data.window_hours }));
-  pdfSign_(pd, data.generated_by_name);
+  notes = notes.map(function (n) { return lab_(n); });
+  notes.push(lab_('ut.window_note', { W: data.window_hours }));
+  pdfPara_(pd.body.appendParagraph(notes.join('  ·  ')), { before: 3, text: true, size: 7, color: PDF_C_.muted, italic: true });
+  pdfSign_(pd, data.generated_by_name, true);
 }
 
 /** meter.reportYearPdf {year, utility_type?, area_id?, meter_id?, charts?} — PDF báo cáo năm, mỗi loại một trang A4 dọc */
@@ -13870,11 +13911,13 @@ function meterReportYearPdf_(ctx) {
   var tp = LABELS['my.title'] || ['', ''];
   var gen = fmtDateVN_(data.generated_at) + ' ' + String(data.generated_at).slice(11, 16);
   var footer = (data.form_code ? data.form_code + ' · ' : '') + tp[0] + ' ' + data.year + ' · ' + code + ' · ' + lab_('rpt.generated_at') + ' ' + gen;
-  var pd = pdfStart_({ wide: false, footer: footer });
+  // Logo không ở đầu trang mà cạnh tiêu đề (to hơn, đỡ tốn lề trên) — như phiếu một máy
+  var logo = reportLogoBlob_();
+  var pd = pdfStart_({ wide: false, footer: footer, logo: null });
   try {
     data.types.forEach(function (ut, i) {
       if (i) pd.body.appendPageBreak();
-      utilYearPage_(pd, data, ut, code, reportChartBlob_(charts[ut]), i === 0);
+      utilYearPage_(pd, data, ut, code, reportChartBlob_(charts[ut]), logo);
     });
   } catch (e) {
     try { DriveApp.getFileById(pd.doc.getId()).setTrashed(true); } catch (e2) { /* bỏ qua */ }
