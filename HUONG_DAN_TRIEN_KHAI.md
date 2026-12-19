@@ -1220,3 +1220,22 @@ Máy chủ dùng lại cửa nhập Excel đã có (`meter.importCheck` / `meter
 3. (Tùy chọn, để Trạng thái hệ thống ghi đúng số bản) Sao lưu → dán Code.gs ở link
    `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/great-noether-xnlady/apps-script/Code.gs` → Phiên bản mới.
 4. Điện nước → **Nhập bảng** → Theo ngày → tháng 01/2026 → điền → Lưu tất cả → kiểm Báo cáo → Điện nước tháng 01/2026.
+
+## Phần AT — Bản 1.0.0-d1.38: Bảng *Theo tháng* xếp như sổ giấy
+
+**Vì sao:** sổ của anh ghi theo **tháng tiêu thụ**: số *tháng 11/2026* là số đọc **đầu ngày 01/12/2026**, số *tháng 12/2026* đọc
+**01/01/2027**. Bản d1.37 ghi hàng theo ngày đọc ("Đầu tháng 11" = đọc 01/11), nên dễ điền lệch lên một hàng.
+
+**Nay bảng Theo tháng (cả năm) có 13 hàng:**
+- **Số đầu năm 2026** — đọc 01/01/2026 (= số cuối tháng 12/2025; sổ tháng 1/2026 ghi ở cột *Ghi chép tháng trước*).
+- **Tháng 1/2026** — đọc 01/02/2026 … **Tháng 11/2026** — đọc 01/12/2026 (= cột *Ghi chép tháng này* của sổ từng tháng).
+- **Tháng 12/2026** — đọc 01/01/2027: hàng mờ *Nhập từ 01/01/2027*, tới ngày đó mới nhập được (chọn năm **2026**).
+- Dưới mỗi ô có **tiêu thụ tháng** (vd `+152 409`) — so với cột *Tiêu thụ điện hàng tháng* của sổ.
+
+**Nếu đã điền dở bằng bản d1.37** (số tháng N để ở hàng "Đầu tháng N"): mở lại bảng, các số sẽ nằm **lệch lên một hàng**
+(vd 2 338 597 đứng ở *Tháng 10/2026*). Bấm **Xóa số đang điền** rồi điền / dán lại cho đúng hàng.
+Nếu đã **lưu** rồi: báo Claude để dời các chỉ số đó sang ngày đúng.
+
+Cài: chỉ app — nhắn "phát hành Checksheet", rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại);
+Tài khoản → Thông tin ghi `1.0.0-d1.38`.
+

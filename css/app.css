@@ -1661,3 +1661,12 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .mg-tbl td.mg-have { color: var(--muted); background: #f2f4f6; padding-right: 8px; }
 .mg-tbl .mg-use { padding-right: 8px; white-space: nowrap; }
 .mg-hc .ut-ico { border-radius: 5px; } .mg-hc .ut-ico svg { width: 13px; height: 13px; }
+/* d1.38: bảng theo tháng xếp như sổ giấy — tiêu thụ dưới ô, hàng chưa tới khóa */
+.mg-tbl .mg-du { display: block; text-align: right; padding: 0 6px; font-size: 0.75rem; min-height: 1em; }
+.mg-tbl td.mg-have .mg-du { padding: 0; }
+.mg-tbl td.mg-future { background: #f6f7f9; text-align: center; padding: 6px 4px; }
+.mg-d.mg-open { background: #f2f6fb; }
+.mg-d.future { color: var(--muted); }
+.mg-tbl.mg-month .mg-d { white-space: normal; width: 124px; min-width: 124px; max-width: 124px; line-height: 1.25; }
+.mg-tbl.mg-month .mg-d strong { font-size: 0.8125rem; }
+@media (min-width: 900px) { .mg-tbl.mg-month .mg-d { width: 172px; min-width: 172px; max-width: 172px; } }

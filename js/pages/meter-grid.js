@@ -1,6 +1,7 @@
 // d1.37: Nhập bảng chỉ số (Trưởng bộ phận, Quản trị; cần mạng) — điền nhiều chỉ số trên một bảng rồi lưu một lần.
 //  - Theo ngày: một tháng, hàng = ngày 1…cuối tháng + ngày 1 tháng sau (số đầu ngày 1 tháng sau = số cuối tháng), cột = đồng hồ.
-//  - Theo tháng: cả năm, hàng = ngày 1 của từng tháng + 01/01 năm sau, cột = đồng hồ (chỉ có số tháng thì ra tiêu thụ tháng).
+//  - Theo tháng: cả năm, xếp như sổ giấy (d1.38): hàng đầu = số đầu năm (đọc 01/01), rồi Tháng 1 … Tháng 12 = số cuối tháng, đọc đầu
+//    ngày 1 tháng sau (Tháng 12/2026 = số đọc 01/01/2027, nhập được từ 01/01/2027 — hàng chưa tới hiện mờ); dưới mỗi ô là tiêu thụ tháng.
 //  - Ô đã có số trên máy chủ (lần đọc đầu tiên của ngày đó) hiện xám, không sửa ở đây (sửa ở trang đồng hồ). Ô trống thì gõ;
 //    "≈" hoặc "~" đầu số = số ước lượng (d1.36). Dán một khối ô chép từ Excel vào một ô → điền xuống / sang phải.
 //  - Lưu: dùng lại cửa nhập Excel của máy chủ (meter.importCheck xem trước → meter.import có PIN): còn ô lỗi thì không ghi gì,
@@ -28,7 +29,10 @@ const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const periodKey = () => (G.mode === 'day' ? G.ym : String(G.year));
 const draftKey = () => `ut-grid:${G.mode}:${periodKey()}`;
 
-/** Hàng của bảng: [{date, last (đầu kỳ sau)}] — bỏ ngày sau hôm nay */
+/**
+ * Hàng của bảng: [{date (ngày đọc), last, open (số đầu năm), month (tháng tiêu thụ 1–12), future}].
+ * Theo ngày: bỏ ngày sau hôm nay. Theo tháng: giữ đủ 13 hàng, hàng có ngày đọc chưa tới thì khóa (future).
+ */
 function rowsOf() {
   const out = [];
   const t = today();
@@ -36,11 +40,11 @@ function rowsOf() {
     const n = daysIn(G.ym);
     for (let d = 1; d <= n; d++) out.push({ date: `${G.ym}-${pad2(d)}`, last: false });
     out.push({ date: `${addMonth(G.ym, 1)}-01`, last: true });
-  } else {
-    for (let m = 1; m <= 12; m++) out.push({ date: `${G.year}-${pad2(m)}-01`, last: false });
-    out.push({ date: `${G.year + 1}-01-01`, last: true });
+    return out.filter((r) => r.date <= t);
   }
-  return out.filter((r) => r.date <= t);
+  out.push({ date: `${G.year}-01-01`, open: true });
+  for (let m = 1; m <= 12; m++) out.push({ date: `${addMonth(`${G.year}-${pad2(m)}`, 1)}-01`, month: m });
+  return out.map((r) => ({ ...r, future: r.date > t }));
 }
 
 /** Ô gõ: "≈1234,5" / "~1234" → {value, est, error} */
@@ -106,23 +110,36 @@ function columnCalc(m, rows, hv, mult) {
   const down = new Set();
   for (let i = 1; i < seq.length; i++) if (seq[i].v < seq[i - 1].v) down.add(seq[i].k);
   const use = seq.length > 1 && !down.size ? Math.round((seq[seq.length - 1].v - seq[0].v) * mult * 1000) / 1000 : null;
-  return { down, use };
+  // Tiêu thụ từng hàng (bảng theo tháng): số hàng này − số hàng ngay trên (cả hai phải có)
+  const step = new Map();
+  const at = new Map(seq.map((x) => [x.k, x.v]));
+  for (let i = 1; i < rows.length; i++) {
+    const k = `${m.meter_id}|${rows[i].date}`, kp = `${m.meter_id}|${rows[i - 1].date}`;
+    if (at.has(k) && at.has(kp)) step.set(k, Math.round((at.get(k) - at.get(kp)) * mult * 1000) / 1000);
+  }
+  return { down, use, step };
 }
 
 function cellHtml(m, r, hv) {
   const k = `${m.meter_id}|${r.date}`;
   const h = hv[k];
-  if (h) return `<td class="num mg-have" title="${esc(biText('ut.g.have_at', { T: h.t || '' }))}">${h.e ? '≈' : ''}${fmtNumber(h.v)}</td>`;
+  const du = G.mode === 'month' && !r.open ? `<span class="mg-du small muted" data-du="${esc(k)}"></span>` : '';
+  if (h) return `<td class="num mg-have" title="${esc(biText('ut.g.have_at', { T: h.t || '' }))}">${h.e ? '≈' : ''}${fmtNumber(h.v)}${du}</td>`;
+  if (r.future) return `<td class="mg-c mg-future"><span class="small muted">${bi('ut.g.from_date', { D: ddmm(r.date) + '/' + r.date.slice(0, 4) })}</span></td>`;
   const err = G.errs[k];
   return `<td class="mg-c${err ? ' bad' : ''}"><input class="inp num mg-in" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off"
-    data-k="${esc(k)}" value="${esc(G.vals[k] || '')}" aria-label="${esc(`${m.meter_code} ${ddmm(r.date)}`)}"${err ? ` title="${esc(err)}"` : ''}></td>`;
+    data-k="${esc(k)}" value="${esc(G.vals[k] || '')}" aria-label="${esc(`${m.meter_code} ${ddmm(r.date)}`)}"${err ? ` title="${esc(err)}"` : ''}>${du}</td>`;
 }
 
 function rowLabel(r) {
+  if (G.mode === 'month') {
+    const read = `${bi('ut.g.read_on')} ${ddmm(r.date)}/${r.date.slice(0, 4)}`;
+    return r.open
+      ? `<th class="mg-d mg-open"><strong>${bi('ut.g.year_open', { Y: G.year })}</strong><span class="small muted">${read}</span></th>`
+      : `<th class="mg-d${r.future ? ' future' : ''}"><strong>${bi('ut.g.month_n', { M: r.month, Y: G.year })}</strong><span class="small muted">${read}</span></th>`;
+  }
   const wd = wdOf(r.date);
-  const sub = G.mode === 'day'
-    ? (r.last ? bi('ut.g.next_month_start') : `<span class="${wd === 7 ? 'sun' : ''}">${esc((L['wd_short.' + wd] || ['', ''])[0])}</span>`)
-    : (r.last ? bi('ut.g.next_year_start') : bi('ut.g.month_start', { M: Number(r.date.slice(5, 7)) }));
+  const sub = r.last ? bi('ut.g.next_month_start') : `<span class="${wd === 7 ? 'sun' : ''}">${esc((L['wd_short.' + wd] || ['', ''])[0])}</span>`;
   return `<th class="mg-d${r.last ? ' last' : ''}"><strong>${ddmm(r.date)}</strong><span class="small muted">${sub}</span></th>`;
 }
 
@@ -194,7 +211,7 @@ export async function renderMeterGrid(view, ctx) {
   }
   if (!view.isConnected) return;
   const mult = new Map(meters.map((m) => [m.meter_id, curMultiplier(m, d.segsBy.get(m.meter_id))]));
-  const head = `<tr><th class="mg-d">${bi('ut.g.date')}</th>${meters.map((m) => `<th class="mg-h tone-${m.utility_type === 'WATER' ? 'water' : 'elec'}">
+  const head = `<tr><th class="mg-d">${bi(G.mode === 'month' ? 'ut.g.month' : 'ut.g.date')}</th>${meters.map((m) => `<th class="mg-h tone-${m.utility_type === 'WATER' ? 'water' : 'elec'}">
     <span class="mg-hc">${icoOf(m.utility_type)}<span class="code">${esc(m.meter_code)}</span></span>
     <span class="mg-hn small">${esc(nameText(m))}</span><span class="muted small">${esc(m.unit || UNIT[m.utility_type] || '')}${mult.get(m.meter_id) !== 1 ? ` · ×${fmtNumber(mult.get(m.meter_id))}` : ''}</span></th>`).join('')}</tr>`;
   const body = rows.map((r) => `<tr>${rowLabel(r)}${meters.map((m) => cellHtml(m, r, hv)).join('')}</tr>`).join('');
@@ -203,7 +220,7 @@ export async function renderMeterGrid(view, ctx) {
   setViewHtml(view, `<div class="mg-page">${controls}
     <section class="card mg-card">
       ${nErr ? `<p class="banner warn" id="mg-errs">${bi('ut.g.has_errors', { N: nErr })}</p>` : ''}
-      <div class="table-wrap mg-wrap"><table class="tbl mg-tbl"><thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
+      <div class="table-wrap mg-wrap"><table class="tbl mg-tbl mg-${G.mode}"><thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
       <p class="muted small" id="mg-count"></p>
       <div class="row form-actions">
         <button type="button" class="btn primary" id="mg-save">${ICON.check}<span>${bi('ut.g.save')}</span></button>
@@ -212,13 +229,15 @@ export async function renderMeterGrid(view, ctx) {
     </section></div>`);
   wireControls(view, again);
 
-  const filled = () => Object.entries(G.vals).filter(([k, v]) => String(v).trim() && rows.some((r) => k.endsWith('|' + r.date)) && meters.some((m) => k.startsWith(m.meter_id + '|')) && !hv[k]);
+  const filled = () => Object.entries(G.vals).filter(([k, v]) => String(v).trim() && rows.some((r) => !r.future && k.endsWith('|' + r.date)) && meters.some((m) => k.startsWith(m.meter_id + '|')) && !hv[k]);
   const refreshCol = (mid) => {
     const m = meters.find((x) => x.meter_id === mid);
     if (!m) return;
     const c = columnCalc(m, rows, hv, mult.get(mid));
     for (const r of rows) {
       const k = `${mid}|${r.date}`;
+      const du = view.querySelector(`.mg-du[data-du="${CSS.escape(k)}"]`);
+      if (du) du.textContent = c.step.has(k) ? (c.step.get(k) < 0 ? '−' : '+') + fmtNumber(Math.abs(c.step.get(k))) : '';
       const inp = view.querySelector(`.mg-in[data-k="${CSS.escape(k)}"]`);
       if (!inp) continue;
       const p = parseCell(inp.value);

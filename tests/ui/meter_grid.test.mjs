@@ -104,12 +104,21 @@ test('web: bảng theo ngày tháng 11 — ô đã có xám, dán cột từ Exc
     assert.deepEqual([Number(est.cumulative_value), est.estimated, String(est.measured_at).slice(11, 16)], [1700, true, '08:00']);
     // Nháp đã xóa: tải lại màn không còn số đang điền
     assert.equal(await page.locator('.mg-in').evaluateAll((els) => els.filter((x) => x.value).length), 0);
-    // Theo tháng cả năm: hàng 01/01 … 01/12 (01/01/2027 chưa tới), ô 01/11 và 01/12 đã có
+    // Theo tháng cả năm, như sổ giấy: Số đầu năm (01/01) + Tháng 1 … Tháng 12 (số cuối tháng, đọc 01 tháng sau);
+    // Tháng 12/2026 = đọc 01/01/2027, chưa tới → khóa; Tháng 10 (đọc 01/11) và Tháng 11 (đọc 01/12) đã có, dưới ô là tiêu thụ tháng
     await page.click('[data-mode="month"]');
     await page.waitForSelector(cell(w, '2026-10-01'), { timeout: 20000 });
-    assert.equal(await page.locator('.mg-tbl tbody tr').count(), 12);
+    assert.equal(await page.locator('.mg-tbl tbody tr').count(), 13);
+    assert.ok((await page.textContent('.mg-tbl tbody tr:first-child th')).includes('Số đầu năm 2026'));
+    assert.ok((await page.textContent('.mg-tbl tbody tr:nth-child(12) th')).includes('Tháng 11/2026'));
+    assert.ok((await page.textContent('.mg-tbl tbody tr:nth-child(12) th')).includes('01/12/2026'));
+    assert.equal(await page.locator(cell(e, '2027-01-01')).count(), 0);
+    assert.equal(await page.locator('.mg-tbl tbody tr:last-child .mg-future').count(), 2);
     assert.equal(await page.locator(cell(e, '2026-11-01')).count(), 0);
     assert.equal(await page.locator(cell(e, '2026-12-01')).count(), 0);
+    // Tháng 11 của E-01 = 4000 − 1000 (01/11)
+    assert.equal((await page.textContent(`[data-du="${e}|2026-12-01"]`)).replace(/[\u00a0\u202f ]/g, ''), '+3000');
+    await page.screenshot({ path: path.join(SHOTS, 'd138-web-grid-month.png') });
     assert.ok(await noOverflow(page));
   } finally { await app.close(); }
   // Người kiểm (cấp 2): không có nút Nhập bảng
