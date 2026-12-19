@@ -39,6 +39,8 @@ var ACTION_TABLE_ = [
   'month.unlock|3|pin|W',
   // Mẫu, thư viện hạng mục, gán máy, thiết bị
   'template.edit|3|net|W',
+  // Điền mã biểu tự động cho mẫu còn trống mã (d1.43)
+  'template.formCodes|3|net|W',
   'template.archive|3|net|W',
   'template.isoList|3|net|R',
   'template.isoSeed|3|pin|W',

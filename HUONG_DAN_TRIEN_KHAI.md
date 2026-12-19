@@ -1363,3 +1363,28 @@ Muốn in mã biểu (ví dụ KB-01) trên phiếu: **Mẫu** → mở biểu �
 6. Báo cáo → **Biểu mẫu trống** → KB-01 → **Tải biểu mẫu**.
 
 Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42 hoặc chưa làm *Phiên bản mới* (thẻ chỉ hiện khi máy chủ có chức năng này).
+
+## Phần AY — Bản 1.0.0-d1.43: Biểu mẫu trống gọn một trang + mã biểu tự động
+
+**Vì sao:** anh báo biểu mẫu trống bị **tràn sang trang 2** (ô ký nằm trang sau), và muốn **có mã biểu cho các biểu**, sau này thêm biểu cũng **tự có mã**.
+
+**Đã sửa — gọn một trang:**
+- Bảng hạng mục được dành chỗ hẹp hơn. Trước đây Google giãn hàng cho kín chỗ nên đẩy ô ký sang trang 2.
+- Chữ trong bảng nhỏ lại (6–7 pt) với biểu dài. Ô kiểm vẫn đủ chỗ ghi tay.
+- Bảng bất thường còn 2 dòng trống.
+- Ô ký bỏ dòng tên in sẵn: ký và ghi tên tay.
+
+**Mã biểu tự động:**
+- Biểu của bộ soạn sẵn lấy đúng khóa của bộ: **KB-01…KB-12** (biểu kiểm tra & bảo dưỡng), **HN-01…** (bộ hằng ngày). Biểu ISO giữ mã **BM-CĐ-…** như cũ.
+- Biểu anh **tự tạo**: để trống ô *Mã biểu mẫu* → app cấp **KB tiếp theo** (ví dụ KB-13). Tự ghi mã thì giữ mã anh ghi.
+- Biểu **đã có từ trước** mà chưa có mã: **Báo cáo → Biểu mẫu trống** → bấm **Tự điền mã biểu (N biểu)**. Cần Trưởng bộ phận trở lên; chỉ điền biểu đang dùng.
+- Đổi mã bất cứ lúc nào: Mẫu checksheet → mở biểu → Sửa → Mã biểu mẫu.
+- Lưu ý: mã biểu cũng được gửi sang app ISO (ngày có hồ sơ). Mã KB-xx chưa có trong danh mục ISO thì app ISO chỉ bỏ qua.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/festive-mendel-w28281/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.43`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Báo cáo → **Biểu mẫu trống** → **Tự điền mã biểu** → tải lại KB-01: ô Mã biểu ghi KB-01, cả biểu một trang.

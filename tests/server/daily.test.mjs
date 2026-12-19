@@ -53,7 +53,7 @@ test('template.isoSeed bộ hằng ngày: kiểu nhập, tiêu chuẩn đúng da
     const t = tpls.find((x) => x.template_id === env.g.isoUuid_(k));
     assert.equal(t.frequency, 'DAY');
     assert.equal(t.shifts, '');
-    assert.equal(t.form_code, '');
+    assert.equal(t.form_code, k, 'd1.43: mã biểu tự động = khóa của bộ');
     assert.equal(t.revision, 1);
   }
   const all = env.rows('TemplateItems');

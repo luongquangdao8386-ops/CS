@@ -462,26 +462,24 @@ function pdfKv_(pd, kv) {
 }
 
 /** Khối ký: Người lập (có tên người tạo khi biết) · Trưởng bộ phận; dòng hướng dẫn ký, khoảng trống để ký */
-function pdfSign_(pd, preparedName, compact, leftKey) {
+function pdfSign_(pd, preparedName, compact, leftKey, noName) {
   var spacer = pd.body.appendParagraph('');
   pdfPara_(spacer, { before: compact ? 0 : 14 });
   if (compact) spacer.setAttributes(pdfAttrs_({ FONT_SIZE: 4 })); // đoạn trống: đặt cỡ chữ bằng thuộc tính đoạn
   var hint = lab_('rpt.sign_hint');
   var gap = compact ? '\n\n' : '\n\n\n';
-  var t = pdfPlain_(pd.body.appendTable([
-    [lab_(leftKey || 'rpt.prepared_by'), lab_('rpt.approved_by')],
-    [hint, hint],
-    [gap, gap],
-    [preparedName || '', '']
-  ]));
+  // noName (biểu mẫu trống d1.43): không có hàng tên in sẵn — ký và ghi tên tay ở hàng trống
+  var rows = [[lab_(leftKey || 'rpt.prepared_by'), lab_('rpt.approved_by')], [hint, hint], [gap, gap]];
+  if (!noName) rows.push([preparedName || '', '']);
+  var t = pdfPlain_(pd.body.appendTable(rows));
   var half = Math.floor(pd.width / 2);
   t.setColumnWidth(0, half).setColumnWidth(1, pd.width - half);
   pdfText_(t, 9, PDF_C_.ink);
   pdfText_(t.getRow(0), 9, PDF_C_.navy, true);
   pdfText_(t.getRow(1), 7, PDF_C_.muted, false, true);
-  pdfText_(t.getRow(3), 9, PDF_C_.ink, true);
+  if (!noName) pdfText_(t.getRow(3), 9, PDF_C_.ink, true);
   if (compact) pdfText_(t.getRow(2), 8);
-  for (var r = 0; r < 4; r++) for (var c = 0; c < 2; c++) { pdfCellPad_(t.getRow(r).getCell(c), 1, 4); pdfCellAlign_(t.getRow(r).getCell(c), 'CENTER'); }
+  for (var r = 0; r < rows.length; r++) for (var c = 0; c < 2; c++) { pdfCellPad_(t.getRow(r).getCell(c), 1, 4); pdfCellAlign_(t.getRow(r).getCell(c), 'CENTER'); }
   return t;
 }
 
@@ -726,6 +724,8 @@ function pdfGridScale_(g, many, rest, budget) {
   var levels = many
     ? [{ fs: 9, mark: 11, markLong: 8, padV: 2 }, { fs: 8, mark: 10, markLong: 8, padV: 2 }, { fs: 8, mark: 9, markLong: 8, padV: 1 }, { fs: 7, mark: 8, markLong: 8, padV: 1 }]
     : [{ fs: 10, mark: 12, markLong: 12, padV: 3 }, { fs: 9, mark: 11, markLong: 11, padV: 2 }, { fs: 8, mark: 10, markLong: 10, padV: 1 }];
+  // Biểu mẫu trống (d1.43): thêm mức chữ 6 pt cho biểu dài để cả biểu + ô ký vừa một trang (ô kiểm trống, không cần chữ to)
+  if (g.tight) levels = levels.concat([{ fs: 7, mark: 8, markLong: 7, padV: 0 }, { fs: 6, mark: 7, markLong: 6, padV: 0 }]);
   var ex = g.extra || [g.rows.length - 2, g.rows.length - 1];
   var items = g.rows.filter(function (r, i) { return ex.indexOf(i) < 0; });
   budget = budget ? budget - Math.max(0, ex.length - 2) * 14 : budget; // hàng Người bảo dưỡng (d1.25) chiếm chỗ như hàng Người kiểm

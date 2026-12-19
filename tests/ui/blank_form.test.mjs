@@ -24,7 +24,10 @@ function setup() {
   owner.pin(OWNER_PIN);
   ok(owner.write('template.isoSeed', { keys: ['KB-01', 'KB-09'] }));
   const kb01 = env.rows('Templates').find((t) => t.frequency === 'DAY');
-  ok(owner.write('template.edit', { template_id: kb01.template_id, form_code: 'KB-01' }, { expected_version: kb01.record_version }));
+  // Dữ liệu cũ (trước d1.43): KB-09 chưa có mã
+  const kb09 = env.rows('Templates').find((t) => t.frequency === 'WEEK');
+  assert.equal(kb01.form_code, 'KB-01', 'd1.43: bộ biểu tạo ra có mã sẵn');
+  ok(owner.write('template.edit', { template_id: kb09.template_id, form_code: '' }, { expected_version: kb09.record_version }));
   const mac = (code) => env.rows('Machines').find((m) => m.machine_code === code);
   for (const code of ['TB-0007', 'TB-0008']) ok(owner.write('assignment.edit', { assignment_id: uuid(), machine_id: mac(code).machine_id, template_id: kb01.template_id }));
   env.g.dbReset_();
@@ -62,6 +65,10 @@ test('web: Báo cáo → Biểu mẫu trống → KB-01 (2 thiết bị) → T�
     assert.match(rows[0][2], /^2 thiết bị/);
     assert.match(rows[1][0], /chưa có mã biểu/);
     assert.match(await page.textContent('.bf-card'), /Mẫu checksheet → Sửa → Mã biểu mẫu/);
+    // Tự điền mã biểu (d1.43): KB-09 lấy lại khóa của bộ
+    await page.click('#bf-fill');
+    await page.waitForFunction(() => !document.querySelector('#bf-fill') && document.querySelectorAll('.bf-row .bf-code strong').length === 2, null, { timeout: 15000 });
+    assert.deepEqual(await page.$$eval('.bf-row .bf-code', (els) => els.map((e) => e.textContent.trim())), ['KB-01', 'KB-09']);
     assert.ok(await noOverflow(page));
     await page.screenshot({ path: path.join(SHOTS, 'd142-web-blank-forms.png'), fullPage: true });
     await page.click('.bf-row:first-child .bf-dl');

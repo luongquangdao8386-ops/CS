@@ -2,7 +2,7 @@
  * đủ để lưu hồ sơ", "biểu mẫu trống chưa ghi số liệu các ngày thôi, còn lại phải đầy đủ".
  * template.formPdf {template_id, ym?} → PDF A4 ngang của một mẫu checksheet như biểu giấy, chưa ghi số liệu: logo, tên biểu, mã biểu,
  * phiên bản, tần suất; ô Thiết bị / Khu vực / Tháng để ghi tay; bảng hạng mục (phần A kiểm tra, phần B bảo dưỡng định kỳ có chu kỳ)
- * × cột kỳ để trống, hàng Người kiểm / Người bảo dưỡng / Trưởng BP xác nhận; cách ghi + ký hiệu; bảng bất thường trống; khối ký.
+ * × cột kỳ để trống, hàng Người kiểm / Người bảo dưỡng / Trưởng BP xác nhận; cách ghi + ký hiệu; bảng bất thường trống 2 dòng; khối ký (ký, ghi tên tay).
  * Có tháng (ym): ghi sẵn tháng, thứ dưới số ngày (Chủ nhật chữ đỏ), ô xám ngày nghỉ theo lịch và ngày không có lịch bảo dưỡng.
  * Trang sau (khi có): hướng dẫn kiểm tra từng hạng mục (tiêu chuẩn hai thứ tiếng, cách kiểm tra). Chỉ đọc, không cấp số báo cáo.
  */
@@ -85,7 +85,7 @@ function blankFormGrid_(tpl, items, ym, shift) {
       if (c && c.sym && !syms.some(function (x) { return x.sym === c.sym; })) syms.push({ sym: String(c.sym), vi: c.vi || '', zh: c.zh || '' });
     });
   });
-  return { head: head, rows: rows, colors: colors, nCols: head.length, sun: sun, extra: extra, syms: syms };
+  return { head: head, rows: rows, colors: colors, nCols: head.length, sun: sun, extra: extra, syms: syms, tight: true };
 }
 
 /** Máy đang gán mẫu này (gán còn dùng, máy còn dùng, khu vực người in) theo thứ tự máy */
@@ -112,15 +112,18 @@ function blankFormSheet_(pd, tpl, items, o) {
       : { label: lab_('rpt.month'), value: ym ? ym.slice(5, 7) + '/' + ym.slice(0, 4) : '_____/________' }
   ]);
   var g = blankFormGrid_(tpl, items, ym, o.shift);
-  // Phần dành cho các hàng hạng mục = trang (595 − lề 2 × 28) − phần còn lại (tiêu đề, dòng ô ghi, chú giải, bảng bất thường 3 dòng, khối ký)
-  pdfGrid_(pd, g, 595 - 56 - 250 - (o.applies ? 12 : 0));
+  // Phần dành cho các hàng hạng mục = trang (595 − lề 2 × 28) − phần còn lại (tiêu đề, dòng ô ghi, chú giải, Áp dụng cho, bảng bất thường
+  // 2 dòng, khối ký 3 hàng). d1.42 để 250 pt: Google giãn hàng cho kín chỗ nên ô ký sang trang 2 (người dùng báo 19/12/2026) → 305 pt,
+  // thêm 8 pt khi tiêu đề cột 2 dòng (có tháng: thứ dưới số ngày)
+  var twoLine = !!(ym && (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT'));
+  pdfGrid_(pd, g, 595 - 56 - 305 - (o.applies ? 10 : 0) - (twoLine ? 8 : 0));
   var sym = symLegend_([g]);
   pdfText_(pdfNote_(pd, lab_('bf.legend') + (sym ? ' · ' + sym : '') + (items.b.length ? ' · ' + lab_(ym ? 'bf.legend_pm_plan' : 'bf.legend_pm') : '') +
     (ym && tpl.off_days === true && (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') ? ' · ' + lab_('bf.legend_off') : '')), 7);
   if (o.applies) pdfText_(pdfNote_(pd, lab_('bf.applies') + ': ' + o.applies), 7);
   pdfHeading_(pd, lab_('rpt.abnormals'), 4, 8);
   var t = pdfPlain_(pd.body.appendTable([[lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_by')]]
-    .concat([0, 1, 2].map(function () { return ['', '', '', '', '']; }))));
+    .concat([0, 1].map(function () { return ['', '', '', '', '']; }))));
   pdfTry_('bf.abn', function () {
     t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
     var w = pd.width, ws = [70, Math.round(w * 0.24), Math.round(w * 0.24), 0, 110];
@@ -129,9 +132,9 @@ function blankFormSheet_(pd, tpl, items, o) {
     pdfText_(t, 8, PDF_C_.ink);
     pdfText_(t.getRow(0), 8, PDF_C_.navy, true);
     for (var c = 0; c < 5; c++) { t.getRow(0).getCell(c).setBackgroundColor(PDF_C_.head); pdfCellPad_(t.getRow(0).getCell(c), 1, 3); }
-    for (var r = 1; r < 4; r++) t.getRow(r).setMinimumHeight(14);
+    for (var r = 1; r < 3; r++) t.getRow(r).setMinimumHeight(16);
   });
-  pdfSign_(pd, '', true, 'bf.checked_by');
+  pdfSign_(pd, '', true, 'bf.checked_by', true);
   return g;
 }
 

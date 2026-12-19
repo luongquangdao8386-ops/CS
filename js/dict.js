@@ -800,7 +800,7 @@ export const DICT = {"rpt.title":["Phiếu kiểm tra thiết bị","设备点�
 "mac.assigned_ok":["Đã gán mẫu “{T}”","已分配模板“{T}”"],
 "tpl.assigning":["Đang gán cho {N} máy…","正在分配给{N}台设备…"],
 "tpl.form_code":["Mã biểu mẫu ISO","ISO表单编号"],
-"tpl.form_code_hint":["In trên PDF và Excel Bảng tháng, vd. BM-CĐ-07-02; để trống nếu không có","打印在月度点检表PDF及Excel上，例如BM-CĐ-07-02；没有可留空"],
+"tpl.form_code_hint":["In trên PDF và Excel Bảng tháng, vd. BM-CĐ-07-02. Biểu mới để trống thì app tự cấp mã KB tiếp theo","打印在月度点检表PDF及Excel上，例如BM-CĐ-07-02。新表单留空时自动分配下一个KB编号"],
 "tpl.iso_btn":["Tạo bộ mẫu theo biểu ISO","按ISO表单创建模板"],
 "tpl.iso_title":["Bộ mẫu theo biểu ISO cơ điện","机电ISO表单模板"],
 "tpl.iso_hint":["Mẫu soạn sẵn từ bộ biểu BM-CĐ của công ty, mang mã biểu in trên PDF. Tạo xong mẫu chưa gán máy: mở từng mẫu → Gán cho máy. Ô tiêu chuẩn \"……\" trên biểu để Không đặt — đặt theo nhà sản xuất ở mẫu hoặc tiêu chuẩn riêng theo máy.","根据公司BM-CĐ表单预制的模板，带有打印在PDF上的表单编号。创建后尚未分配设备：逐个打开模板→分配给设备。表单上\"……\"的标准设为不设定——请按厂家要求在模板或设备专用标准中设置。"],
@@ -1616,6 +1616,8 @@ export const DICT = {"rpt.title":["Phiếu kiểm tra thiết bị","设备点�
 "bf.n_macs":["{N} thiết bị đang dùng","{N}台设备使用"],
 "bf.download":["Tải biểu mẫu","下载表单"],
 "bf.no_code":["chưa có mã biểu","未设表单编号"],
-"bf.no_code_hint":["Biểu chưa có mã biểu mẫu thì ô Mã biểu để trống để ghi tay. Điền mã ở Mẫu checksheet → Sửa → Mã biểu mẫu.","未设表单编号的表单，编号栏留空供手写。请在 点检模板 → 编辑 → 表单编号 中填写。"],
+"bf.no_code_hint":["Biểu chưa có mã thì ô Mã biểu để trống để ghi tay. Bấm Tự điền mã biểu (biểu của bộ soạn sẵn lấy mã KB-01…, HN-01…; biểu tự tạo lấy KB tiếp theo), hoặc tự ghi ở Mẫu checksheet → Sửa → Mã biểu mẫu. Biểu mới tạo được cấp mã tự động.","未设编号的表单，编号栏留空供手写。点击“自动填写表单编号”（预设表单使用KB-01…、HN-01…；自建表单使用下一个KB编号），或在 点检模板 → 编辑 → 表单编号 中自行填写。新建表单自动分配编号。"],
+"bf.fill_btn":["Tự điền mã biểu ({N} biểu)","自动填写表单编号（{N}张）"],
+"bf.filled":["Đã điền mã cho {N} biểu","已为{N}张表单填写编号"],
 "bf.ready":["Biểu mẫu {C} đã sẵn sàng","表单{C}已生成"],
 "bf.none":["Chưa có mẫu checksheet đang dùng","暂无使用中的点检模板"]};

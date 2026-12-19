@@ -120,6 +120,8 @@ function templateEdit_(ctx) {
       delete row.__row;
       if (p.active !== undefined) row.active = !!p.active; else if (!now) row.active = true;
       if (formCode !== null) row.form_code = formCode; else if (!now) row.form_code = '';
+      // Mẫu mới chưa ghi mã biểu: cấp mã tự động (d1.43) — mẫu bộ soạn sẵn theo khóa, còn lại KB-nn tiếp theo
+      if (!now && !row.form_code) row.form_code = presetCodeById_()[id] || formCodeNext_(formCodesUsed_());
       if (offDays !== null) row.off_days = offDays; else if (!now) row.off_days = false;
       if (planIn) row.plan_json = planIn;
       else if (now && changed && migrated && now.plan_json) row.plan_json = planKeep_(now.plan_json, items);
@@ -182,6 +184,68 @@ function templateArchive_(ctx) {
         writes: writes,
         result: { template: projectRow_(ctx, row), record_version: row.record_version }, record_version: row.record_version,
         audit: { entity_type: 'TEMPLATE', entity_id: p.template_id, before_json: { active: now.active }, after_json: { active: row.active } }
+      };
+    }
+  });
+}
+
+/* ---------------- Mã biểu tự động (d1.43) ----------------
+ * Người dùng 19/12/2026: "phần mã biểu bạn cũng thêm cho tôi nữa, sau này thêm biểu cũng cần thêm mã tự động".
+ * Mẫu thuộc bộ soạn sẵn (ISO / hằng ngày / biểu kiểm tra & bảo dưỡng) không có mã riêng → mã = khóa của bộ (KB-01…12, HN-01…);
+ * mẫu tự tạo → KB-nn tiếp theo (số lớn nhất trong các mã đang có, kể cả mẫu đã ngừng, + 1). Mẫu ISO giữ mã BM-CĐ của biểu. */
+
+var FORM_CODE_AUTO_PREFIX_ = 'KB-';
+
+/** Mã đang dùng (chữ hoa) của mọi mẫu */
+function formCodesUsed_() {
+  var used = {};
+  readRows_('Templates').forEach(function (t) { var c = trimStr_(t.form_code).toUpperCase(); if (c) used[c] = true; });
+  return used;
+}
+
+/** KB-nn tiếp theo (đánh dấu vào used để gọi liên tiếp không trùng) */
+function formCodeNext_(used) {
+  var n = 0;
+  Object.keys(used).forEach(function (c) { var m = /^KB-(\d+)$/.exec(c); if (m) n = Math.max(n, Number(m[1])); });
+  var code = FORM_CODE_AUTO_PREFIX_ + (n + 1 < 10 ? '0' : '') + (n + 1);
+  used[code] = true;
+  return code;
+}
+
+/** Mã của mẫu bộ soạn sẵn theo template_id (isoUuid_ của khóa): {template_id: form_code || khóa} */
+function presetCodeById_() {
+  var out = {};
+  presetAll_().forEach(function (t) { out[isoUuid_(t.key)] = trimStr_(t.form_code) || t.key; });
+  return out;
+}
+
+/**
+ * template.formCodes {} — Trưởng bộ phận trở lên: điền mã biểu cho mọi mẫu đang dùng còn trống mã (theo thứ tự mã mẫu MS-…).
+ * Trả {filled: [{template_id, template_code, form_code}]}; không có mẫu nào trống → lỗi FORM_CODES_NONE.
+ */
+function templateFormCodes_(ctx) {
+  return executeWrite_(ctx, {
+    entity_type: 'TEMPLATE', entity_id: '',
+    build: function () {
+      var used = formCodesUsed_();
+      var preset = presetCodeById_();
+      var todo = readRows_('Templates').filter(function (t) { return t.active && !t.archived_at && !trimStr_(t.form_code); })
+        .sort(function (a, b) { return String(a.template_code).localeCompare(String(b.template_code)); });
+      if (!todo.length) throw validationError_([fieldError_('form_code', 'FORM_CODES_NONE')]);
+      // Mẫu bộ soạn sẵn nhận khóa trước, rồi mẫu tự tạo nhận số KB tiếp theo
+      todo.forEach(function (t) { if (preset[t.template_id]) used[preset[t.template_id].toUpperCase()] = true; });
+      var writes = [], filled = [];
+      todo.forEach(function (t) {
+        var row = Object.assign({}, t, { form_code: preset[t.template_id] || formCodeNext_(used) });
+        delete row.__row;
+        cUpdate_(ctx, row);
+        writes.push({ sheet: 'Templates', mode: 'update', row: row });
+        filled.push({ template_id: row.template_id, template_code: row.template_code, form_code: row.form_code });
+      });
+      return {
+        writes: writes, noReplay: true,
+        result: { filled: filled },
+        audit: { entity_type: 'TEMPLATE', entity_id: '', after_json: { form_codes: filled.map(function (f) { return f.template_code + '=' + f.form_code; }) } }
       };
     }
   });

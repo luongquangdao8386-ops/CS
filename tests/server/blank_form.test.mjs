@@ -68,9 +68,9 @@ test('biểu mẫu trống KB-01 (theo ngày): tiêu đề, mã biểu, phiên b
   assert.match(b1[2], /^(Tuần|Tháng|Quý|6 tháng|Năm)/, 'phần B ghi chu kỳ');
   assert.ok(rows.slice(1).every((x) => x.slice(3).every((c) => c === '')), 'mọi ô kỳ trống');
   assert.ok(grid.rows.slice(1).every((row) => row.cells.slice(3).every((c) => !c.st.BACKGROUND_COLOR)), 'không chọn tháng: không tô xám');
-  // Bảng bất thường trống 3 dòng
+  // Bảng bất thường trống 2 dòng (d1.43: gọn một trang)
   const abn = tablesOf(doc).find((t) => /^Ngày/.test(t.rows[0].cells[0].getText()) && t.rows[0].cells.length === 5);
-  assert.equal(abn.rows.length, 4);
+  assert.equal(abn.rows.length, 3);
   // Chỉ đọc: không cấp số báo cáo
   assert.equal(JSON.stringify(env.rows('SystemState')), stateBefore);
 });
@@ -99,10 +99,42 @@ test('biểu mẫu trống theo tuần (KB-09): cột W1–W5; người Tra cứ
   const viewer = userClient(env, 'TC-01', 1, '482915');
   const r = ok(viewer.call('template.formPdf', { template_id: kb09.template_id }));
   assert.match(pdfText(r), /Tần suất · 频率: Mỗi tuần/);
-  assert.match(pdfText(r), /Mã biểu mẫu · 表单编号: _{10}/, 'chưa có mã biểu: để trống ghi tay');
+  assert.match(pdfText(r), /Mã biểu mẫu · 表单编号: KB-09/, 'd1.43: bộ biểu tạo ra đã có mã = khóa');
   const grid = tablesOf(lastDoc(env)).find((t) => t.rows[0].cells.length === 3 + 5);
   assert.deepEqual(rowTexts(grid)[0].slice(3), ['W1', 'W2', 'W3', 'W4', 'W5']);
   assert.equal(r.data.machines, 0);
   assert.equal(errCode(owner.call('template.formPdf', { template_id: uuid() })), 'NOT_FOUND');
   assert.equal(errCode(owner.call('template.formPdf', { template_id: kb09.template_id, ym: '2027-13' })), 'INVALID_VALUE');
+  // Xóa mã: ô mã để trống ghi tay
+  ok(owner.write('template.edit', { template_id: kb09.template_id, form_code: '' }, { expected_version: env.rows('Templates').find((t) => t.template_id === kb09.template_id).record_version }));
+  assert.match(pdfText(ok(owner.call('template.formPdf', { template_id: kb09.template_id }))), /Mã biểu mẫu · 表单编号: _{10}/, 'chưa có mã biểu: để trống ghi tay');
+});
+
+test('d1.43 mã biểu tự động: bộ soạn sẵn = khóa; mẫu tự tạo KB-nn tiếp theo; template.formCodes điền mẫu đang dùng còn trống mã', () => {
+  const { env, owner, kb01, kb09 } = setup();
+  const T = (id) => env.rows('Templates').find((t) => t.template_id === id);
+  assert.equal(T(kb01.template_id).form_code, 'KB-01');
+  assert.equal(T(kb09.template_id).form_code, 'KB-09');
+  // Mẫu tự tạo: số KB lớn nhất + 1
+  const a = uuid();
+  ok(owner.write('template.edit', { template_id: a, name_vi: 'Máy bơm', frequency: 'DAY', form_code: '', items: [{ name_vi: 'Áp suất', input_type: 'PASS_FAIL' }] }));
+  assert.equal(T(a).form_code, 'KB-10');
+  // Mô phỏng dữ liệu cũ (trước d1.43): xóa mã của KB-01, mẫu tự tạo, và một mẫu đã ngừng
+  const clear = (id) => ok(owner.write('template.edit', { template_id: id, form_code: '' }, { expected_version: T(id).record_version }));
+  clear(kb01.template_id);
+  clear(a);
+  const b = uuid();
+  ok(owner.write('template.edit', { template_id: b, name_vi: 'Mẫu cũ', frequency: 'DAY', items: [{ name_vi: 'X', input_type: 'PASS_FAIL' }] }));
+  assert.equal(T(b).form_code, 'KB-10', 'số tiếp theo tính theo mã đang có');
+  clear(b);
+  ok(owner.write('template.archive', { template_id: b, active: false }, { expected_version: T(b).record_version }));
+  const viewer = userClient(env, 'TC-02', 2, '482916');
+  assert.equal(errCode(viewer.write('template.formCodes', {})), 'FORBIDDEN');
+  const r = ok(owner.write('template.formCodes', {}));
+  assert.deepEqual(r.data.filled.map((f) => f.form_code).sort(), ['KB-01', 'KB-10']);
+  assert.equal(T(kb01.template_id).form_code, 'KB-01', 'mẫu bộ soạn sẵn lấy lại khóa');
+  assert.equal(T(a).form_code, 'KB-10', 'mẫu tự tạo: số KB tiếp theo sau KB-09');
+  assert.equal(T(b).form_code, '', 'mẫu đã ngừng không điền');
+  assert.ok(env.rows('AuditLogs').some((x) => x.action === 'template.formCodes'));
+  assert.equal(errCode(owner.write('template.formCodes', {})), 'FORM_CODES_NONE');
 });

@@ -617,7 +617,7 @@ function templateIsoSeed_(ctx) {
         var row = cNew_(ctx, {
           template_id: id, template_code: allocCode_(st, su, 'TEMPLATE'), name_vi: t.name_vi, name_zh: t.name_zh, frequency: t.frequency,
           shifts: t.frequency === 'SHIFT' ? allShifts : '', revision: 1, active: true, note_vi: t.note_vi || '', note_zh: t.note_zh || '',
-          form_code: t.form_code || '', off_days: t.off_days === true, plan_json: FORM_PM_[t.key] ? { v: 1, items: formPmPlan_(t.key) } : null,
+          form_code: t.form_code || t.key, off_days: t.off_days === true, plan_json: FORM_PM_[t.key] ? { v: 1, items: formPmPlan_(t.key) } : null,
           i18n_meta: human(['name', 'note'])
         });
         writes.push({ sheet: 'Templates', mode: 'insert', row: row });

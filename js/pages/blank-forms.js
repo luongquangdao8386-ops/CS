@@ -2,11 +2,12 @@
 // "biểu mẫu trống chưa ghi số liệu các ngày thôi, còn lại phải đầy đủ"). Báo cáo → thẻ Biểu mẫu trống: mỗi mẫu checksheet đang dùng một
 // dòng (mã biểu, tên, tần suất, số hạng mục kiểm tra / bảo dưỡng, số thiết bị dùng) + nút Tải biểu mẫu (template.formPdf, PDF như biểu
 // giấy chưa ghi số liệu). Chọn tháng thì biểu ghi sẵn tháng, thứ, ô xám ngày nghỉ và ngày không có lịch bảo dưỡng.
+// d1.43: biểu chưa có mã → nút Tự điền mã biểu (template.formCodes: bộ soạn sẵn = khóa KB-xx/HN-xx, mẫu tự tạo KB-nn tiếp theo).
 import { bi, biText, esc, api, resMsg, nameText, b64ToBytes } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
-import { recs, mapOf, inMyAreas, today } from '../data.js';
-import { busy } from '../form.js';
-import { app } from '../app.js';
+import { recs, mapOf, inMyAreas, today, can } from '../data.js';
+import { busy, writeOnline, writeFail } from '../form.js';
+import { app, afterCommit } from '../app.js';
 import { isPmItem } from '../judge.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
 import { offerFile, reportTabsFor } from './reports.js';
@@ -36,7 +37,8 @@ export async function renderBlankForms(view, { shell }) {
   const cur = ymOf(today());
   const months = [-1, 0, 1, 2, 3].map((d) => addMonths(cur, d));
   if (F.ym && !months.includes(F.ym)) F.ym = '';
-  const noCode = list.some((x) => !x.t.form_code);
+  const noCode = list.filter((x) => !x.t.form_code).length;
+  const canFill = noCode > 0 && await can('template.formCodes');
   view.innerHTML = `${tabs}
     <section class="card bf-card">
       <h2>${bi('bf.nav')}</h2>
@@ -51,9 +53,19 @@ export async function renderBlankForms(view, { shell }) {
             <div class="muted small">${esc(x.t.template_code || '')} · ${bi('freq_each.' + x.t.frequency)} · ${bi('bf.n_items', { A: x.a, B: x.b })} · <span class="bf-n">${bi('bf.n_macs', { N: x.n })}</span></div></div>
           <button type="button" class="btn small primary bf-dl">${ICON.file}<span>${bi('bf.download')}</span></button></li>`).join('')}</ul>`
         : `<p class="muted">${bi('bf.none')}</p>`}
-      ${noCode ? `<p class="muted small">${bi('bf.no_code_hint')}</p>` : ''}
+      ${noCode ? `<div class="bf-fill"><p class="muted small">${bi('bf.no_code_hint')}</p>${canFill ? `<button type="button" class="btn small" id="bf-fill"${online() ? '' : ' disabled'}>${bi('bf.fill_btn', { N: noCode })}</button>` : ''}</div>` : ''}
     </section>`;
   $('#bf-ym', view).addEventListener('change', (e) => { F.ym = e.target.value; });
+  const fb = $('#bf-fill', view);
+  if (fb) fb.addEventListener('click', async () => {
+    busy(fb, true);
+    const res = await writeOnline('template.formCodes', {});
+    busy(fb, false);
+    if (!res.ok) { writeFail(res); return; }
+    toast(bi('bf.filled', { N: (res.data.filled || []).length }), 'ok');
+    await afterCommit();
+    renderBlankForms(view, { shell });
+  });
   view.querySelectorAll('.bf-dl').forEach((btn) => btn.addEventListener('click', () => download(btn, btn.closest('.bf-row').dataset.id, list)));
 }
 

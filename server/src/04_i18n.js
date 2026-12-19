@@ -86,6 +86,7 @@ var SUB_MSG = {
   NOT_CONFIRMED: ['Ngày này chưa được xác nhận (hoặc đã bỏ xác nhận)', '该日未确认（或已取消确认）'],
   // In hồ sơ tháng (d1.20)
   DOSSIER_EMPTY: ['Tháng và bộ lọc này không có thiết bị nào có biểu kiểm tra', '该月份及筛选条件下没有任何有点检表的设备'],
+  FORM_CODES_NONE: ['Mọi mẫu đang dùng đều đã có mã biểu', '所有使用中的模板都已有表单编号'],
   BF_EMPTY: ['Mẫu này chưa có hạng mục nào để in biểu mẫu', '该模板还没有任何项目，无法打印表单'],
   DOSSIER_TOO_BIG: ['Tập quá lớn (hơn 300 mục): lọc theo khu vực hoặc biểu rồi in từng phần', '记录过多（超过300项）：请按区域或表单筛选后分批打印'],
   JOB_GONE: ['Việc in đã hết hạn hoặc đã bị hủy — in lại từ đầu', '打印任务已过期或已取消，请重新打印'],

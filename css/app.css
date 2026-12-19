@@ -1706,3 +1706,4 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .bf-name { font-weight: 600; color: var(--navy); }
 .bf-row .btn { flex: 0 0 auto; }
 @media (max-width: 560px) { .bf-row { flex-direction: column; align-items: stretch; } }
+.bf-fill { margin-top: 8px; }

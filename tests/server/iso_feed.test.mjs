@@ -34,6 +34,9 @@ function setup() {
     template_id: plainId, name_vi: 'Mẫu thường', frequency: 'DAY', shifts: '',
     items: [{ group_key: 'VISUAL', name_vi: 'Sạch sẽ', name_zh: '清洁', input_type: 'PASS_FAIL', std_type: 'NONE' }]
   }));
+  // d1.43: mẫu mới được cấp mã tự động (KB-01) — bỏ mã để thử "mẫu không mã"
+  assert.equal(env.rows('Templates').find((t) => t.template_id === plainId).form_code, 'KB-01');
+  ok(owner.write('template.edit', { template_id: plainId, form_code: '' }, { expected_version: env.rows('Templates').find((t) => t.template_id === plainId).record_version }));
   const m7 = env.rows('Machines').find((m) => m.machine_code === 'TB-0007');
   const asg = {};
   for (const [k, tid] of [['iso', iso.template_id], ['month', month.template_id], ['plain', plainId]]) {

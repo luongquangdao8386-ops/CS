@@ -86,10 +86,16 @@ test('template.edit giữ/sửa form_code; PDF bảng tháng in mã biểu mẫu
   assert.equal(r.errors[0].code, 'FORM_CODE_LONG');
   ok(owner.write('template.edit', { template_id: tpl.template_id, form_code: '  BM-CĐ-07-02/A ' }, { expected_version: 2 }));
   assert.equal(env.rows('Templates').find((t) => t.template_id === tpl.template_id).form_code, 'BM-CĐ-07-02/A');
-  // Mẫu mới tự soạn: không có mã biểu mẫu
+  // Mẫu mới tự soạn (d1.43): cấp mã biểu tự động KB-nn tiếp theo; ghi mã thì giữ mã đã ghi
   const nid = uuid();
   ok(owner.write('template.edit', { template_id: nid, name_vi: 'Mẫu riêng', frequency: 'DAY', items: [{ name_vi: 'A', input_type: 'PASS_FAIL' }] }));
-  assert.equal(env.rows('Templates').find((t) => t.template_id === nid).form_code, '');
+  assert.equal(env.rows('Templates').find((t) => t.template_id === nid).form_code, 'KB-01');
+  const nid2 = uuid();
+  ok(owner.write('template.edit', { template_id: nid2, name_vi: 'Mẫu riêng 2', frequency: 'DAY', form_code: '', items: [{ name_vi: 'A', input_type: 'PASS_FAIL' }] }));
+  assert.equal(env.rows('Templates').find((t) => t.template_id === nid2).form_code, 'KB-02');
+  const nid3 = uuid();
+  ok(owner.write('template.edit', { template_id: nid3, name_vi: 'Mẫu riêng 3', frequency: 'DAY', form_code: 'BM-CĐ-99-01', items: [{ name_vi: 'A', input_type: 'PASS_FAIL' }] }));
+  assert.equal(env.rows('Templates').find((t) => t.template_id === nid3).form_code, 'BM-CĐ-99-01');
   // Gán cho một máy rồi in PDF
   const mac = env.rows('Machines')[0];
   ok(owner.write('assignment.add', { template_id: tpl.template_id, machine_ids: [mac.machine_id] }));
@@ -99,7 +105,9 @@ test('template.edit giữ/sửa form_code; PDF bảng tháng in mã biểu mẫu
   // d1.16: một bảng thì không in dòng mã/tên mẫu, không chân trang (mã biểu mẫu ở ô phải hàng tiêu đề)
   assert.doesNotMatch(doc.text(), new RegExp(tpl.template_code + ' · '));
   assert.equal(doc.footer, null);
-  // Mẫu không có mã: PDF không có dòng mã biểu mẫu
+  // Mẫu không có mã (người dùng xóa mã): PDF không có dòng mã biểu mẫu
+  ok(owner.write('template.edit', { template_id: nid, form_code: '' }, { expected_version: env.rows('Templates').find((t) => t.template_id === nid).record_version }));
+  assert.equal(env.rows('Templates').find((t) => t.template_id === nid).form_code, '');
   ok(owner.write('assignment.add', { template_id: nid, machine_ids: [mac.machine_id] }));
   ok(owner.call('report.pdf', { machine_id: mac.machine_id, ym: '2026-10', template_id: nid }));
   const doc2 = [...env.drive._docs.values()].pop();
