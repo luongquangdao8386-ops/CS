@@ -462,14 +462,14 @@ function pdfKv_(pd, kv) {
 }
 
 /** Khối ký: Người lập (có tên người tạo khi biết) · Trưởng bộ phận; dòng hướng dẫn ký, khoảng trống để ký */
-function pdfSign_(pd, preparedName, compact) {
+function pdfSign_(pd, preparedName, compact, leftKey) {
   var spacer = pd.body.appendParagraph('');
   pdfPara_(spacer, { before: compact ? 0 : 14 });
   if (compact) spacer.setAttributes(pdfAttrs_({ FONT_SIZE: 4 })); // đoạn trống: đặt cỡ chữ bằng thuộc tính đoạn
   var hint = lab_('rpt.sign_hint');
   var gap = compact ? '\n\n' : '\n\n\n';
   var t = pdfPlain_(pd.body.appendTable([
-    [lab_('rpt.prepared_by'), lab_('rpt.approved_by')],
+    [lab_(leftKey || 'rpt.prepared_by'), lab_('rpt.approved_by')],
     [hint, hint],
     [gap, gap],
     [preparedName || '', '']
@@ -670,7 +670,7 @@ function monthGrid_(md, tpl, shift, people, me) {
       if (c && c.sym && !syms.some(function (x) { return x.sym === c.sym; })) syms.push({ sym: String(c.sym), vi: c.vi || '', zh: c.zh || '' });
     });
   });
-  return { head: head, rows: rows, colors: colors, meta: meta, counts: counts, nCols: head.length, fixed: 3, sun: sun, missed: missed, excused: excused, syms: syms, extra: extra, pm: pmStat,
+  return { head: head, rows: rows, colors: colors, meta: meta, counts: counts, nCols: head.length, sun: sun, missed: missed, excused: excused, syms: syms, extra: extra, pm: pmStat,
     me: meRows.length, periods: periods.map(function (p) { return p.label; }) };
 }
 
@@ -703,99 +703,6 @@ function meGridCells_(pl, ym) {
     } else if (inM && !o.extra) out.stat.plan++;
   });
   return out;
-}
-
-/**
- * Biểu theo hệ (d1.41, người dùng 19/12/2026: "mỗi hệ thống 1 biểu — như máy nén khí thì chỉ cần 1 biểu"): các máy cùng một biểu gộp vào
- * một bảng. Mỗi hạng mục một nhóm hàng, mỗi máy một hàng (cột Máy = tên ngắn, chú thích dưới bảng); tên hạng mục, tiêu chuẩn chỉ ghi ở
- * hàng đầu nhóm (máy có tiêu chuẩn riêng khác thì ghi ở hàng của máy đó). Phần B: việc bảo dưỡng theo lịch của biểu (mỗi máy một hàng),
- * rồi việc M&E của từng máy. Hàng Người kiểm / Người bảo dưỡng gộp tên các máy trong ngày; Trưởng BP xác nhận ✓ khi mọi máy đã xác nhận.
- * parts = [{md, tpl (bản mẫu của máy đó — tháng chốt có thể là phiên bản cũ), me, label}]. Trả lưới như monthGrid_ với fixed = 4.
- */
-function systemGrid_(parts, shift, people) {
-  var gs = parts.map(function (p) { return monthGrid_(p.md, p.tpl, shift, people, p.me); });
-  var g0 = gs[0];
-  var nPer = g0.nCols - 3;
-  var head = [g0.head[0], g0.head[1], lab_('rpt.col_unit'), g0.head[2]].concat(g0.head.slice(3));
-  var rows = [], colors = [], extra = [];
-  var cellsOf = function (g, ri) { return g.rows[ri].slice(3); };
-  var colsOf = function (g, ri) { return g.colors[ri].slice(3); };
-  var idxOf = function (g, t, key) {
-    for (var i = 0; i < g.meta.length; i++) if (g.meta[i].t === t && (key === undefined || g.meta[i].key === key)) return i;
-    return -1;
-  };
-  var keysOf = function (t) {
-    var out = [];
-    gs.forEach(function (g) { g.meta.forEach(function (m) { if (m.t === t && out.indexOf(m.key) < 0) out.push(m.key); }); });
-    return out;
-  };
-  var push = function (row, col) { rows.push(row); colors.push(col); };
-  var group = function (t, keys, prefix) {
-    keys.forEach(function (key, n) {
-      var first = null;
-      gs.forEach(function (g, i) {
-        var ri = idxOf(g, t, key);
-        if (ri < 0) return;
-        var src = g.rows[ri];
-        var std = String(src[2] || '');
-        var row = [first ? '' : prefix + (n + 1), first ? '' : src[1], parts[i].label, first && std === first ? '' : std].concat(cellsOf(g, ri));
-        if (!first) first = std || ' ';
-        push(row, [null, null, null, null].concat(colsOf(g, ri)));
-      });
-    });
-  };
-  // Gộp hàng tên người (Người kiểm, Người bảo dưỡng): tên khác nhau trong ngày ghi cạnh nhau; chỉ có "–" (bỏ sót) thì giữ "–"
-  var mergeNames = function (t, label) {
-    var ris = gs.map(function (g) { return idxOf(g, t); });
-    if (ris.every(function (ri) { return ri < 0; })) return;
-    var row = ['', label, '', ''], col = [null, null, null, null];
-    for (var j = 0; j < nPer; j++) {
-      var names = [], dash = false, off = true;
-      gs.forEach(function (g, i) {
-        var ri = ris[i];
-        if (ri < 0) return;
-        var v = String(g.rows[ri][3 + j] || ''), c = g.colors[ri][3 + j];
-        if (c !== PDF_CELL_C_.OFF) off = false;
-        if (v === '–') { dash = true; return; }
-        v.split(' ').forEach(function (x) { if (x && names.indexOf(x) < 0) names.push(x); });
-      });
-      if (names.length) { row.push(names.join(' ')); col.push(null); } else if (dash) { row.push('–'); col.push(PDF_CELL_C_.MISS); } else { row.push(''); col.push(off ? PDF_CELL_C_.OFF : null); }
-    }
-    push(row, col); extra.push(rows.length - 1);
-  };
-  group('A', keysOf('A'), '');
-  mergeNames('who', lab_('rpt.row_checker'));
-  group('B', keysOf('B'), 'B');
-  // Việc M&E: mỗi kế hoạch của mỗi máy một hàng, nối số thứ tự phần B
-  var nB = keysOf('B').length, nM = 0;
-  gs.forEach(function (g, i) {
-    g.meta.forEach(function (m, ri) {
-      if (m.t !== 'M') return;
-      var src = g.rows[ri];
-      push(['B' + (nB + (++nM)), src[1], parts[i].label, src[2]].concat(cellsOf(g, ri)), [null, null, null, null].concat(colsOf(g, ri)));
-    });
-  });
-  mergeNames('maint', lab_('rpt.row_maint'));
-  // Trưởng bộ phận xác nhận: ✓ khi mọi máy của hệ đã xác nhận ngày đó
-  var crow = ['', lab_('rpt.row_confirm'), '', ''], ccol = [null, null, null, null];
-  for (var j = 0; j < nPer; j++) {
-    var all = gs.every(function (g) { return g.rows[idxOf(g, 'conf')][3 + j] === '✓'; });
-    var off = gs.every(function (g) { return g.colors[idxOf(g, 'conf')][3 + j] === PDF_CELL_C_.OFF; });
-    crow.push(all ? '✓' : ''); ccol.push(all ? PDF_CELL_C_.OKMARK : (off ? PDF_CELL_C_.OFF : null));
-  }
-  push(crow, ccol); extra.push(rows.length - 1);
-  var counts = { due: 0, done: 0, fail: 0, warn: 0 }, pm = { plan: 0, done: 0, open: 0 };
-  var miss = {}, exc = {}, syms = [];
-  gs.forEach(function (g) {
-    Object.keys(counts).forEach(function (k) { counts[k] += g.counts[k]; });
-    Object.keys(pm).forEach(function (k) { pm[k] += g.pm[k]; });
-    g.missed.forEach(function (l) { miss[l] = true; });
-    g.excused.forEach(function (l) { exc[l] = true; });
-    g.syms.forEach(function (x) { if (!syms.some(function (y) { return y.sym === x.sym; })) syms.push(x); });
-  });
-  return { head: head, rows: rows, colors: colors, counts: counts, nCols: head.length, fixed: 4, sun: (g0.sun || []).map(function (c) { return c + 1; }),
-    missed: g0.periods.filter(function (l) { return miss[l]; }), excused: g0.periods.filter(function (l) { return exc[l]; }), syms: syms, extra: extra, pm: pm,
-    me: gs.reduce(function (n, g) { return n + g.me; }, 0), periods: g0.periods };
 }
 
 /** Bảng lưới tháng trong PDF: cột hẹp đều cho các kỳ, ô màu theo kết quả */
@@ -833,7 +740,7 @@ function pdfGridScale_(g, many, rest, budget) {
     [0.5, 0.55, 0.6, 0.65, 0.7, 0.75].forEach(function (ratio) {
       var wI = Math.round(rest * ratio), wS = rest - wI;
       var hh = items.map(function (row) {
-        var lines = Math.max(pdfEstLines_(row[1], wI - 4, L.fs), pdfEstLines_(row[(g.fixed || 3) - 1], wS - 4, L.fs));
+        var lines = Math.max(pdfEstLines_(row[1], wI - 4, L.fs), pdfEstLines_(row[2], wS - 4, L.fs));
         return Math.max(lines * lh, markH) + 2 * L.padV + 1;
       });
       var tot = hh.reduce(function (a, x) { return a + x; }, 0);
@@ -855,24 +762,15 @@ function pdfGridScale_(g, many, rest, budget) {
 function pdfGrid_(pd, g, budget) {
   var t = pd.body.appendTable([g.head].concat(g.rows));
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
-  var F = g.fixed || 3; // số cột trước các cột kỳ: #, Hạng mục, (Máy — biểu theo hệ), Tiêu chuẩn
+  var F = 3; // số cột trước các cột kỳ: #, Hạng mục, Tiêu chuẩn
   var nPer = g.nCols - F, many = nPer > 20;
-  // Cột Máy (biểu theo hệ): vừa tên ngắn dài nhất
-  var wMac = 0;
-  if (F === 4) {
-    var ml = 0;
-    g.rows.forEach(function (r) { ml = Math.max(ml, String(r[2] || '').length); });
-    wMac = Math.max(24, Math.min(64, Math.round(ml * 4.2 + 8)));
-  }
   // Cột kỳ: theo ngày thì chia đều phần còn lại; theo tuần/tháng (ít cột) thì cột kỳ ≤ 64 pt, phần thừa cho hạng mục/tiêu chuẩn (ít xuống dòng)
-  var wNo = F === 4 ? 18 : 14, avail = pd.width - wNo - wMac;
+  var wNo = 14, avail = pd.width - wNo;
   var wPer = many ? Math.max(14, Math.floor((avail - 218) / nPer)) : Math.min(64, Math.floor((avail - 240) / Math.max(1, nPer)));
   var rest = avail - wPer * nPer;
   // Cỡ chữ, đệm, chiều cao hàng, chia cột Hạng mục/Tiêu chuẩn theo nội dung (pdfGridScale_); ô kiểm chữ đậm, căn giữa cả dọc
   var sc = pdfGridScale_(g, many, rest, budget);
-  t.setColumnWidth(0, wNo).setColumnWidth(1, sc.wItem);
-  if (F === 4) t.setColumnWidth(2, wMac);
-  t.setColumnWidth(F - 1, sc.wStd);
+  t.setColumnWidth(0, wNo).setColumnWidth(1, sc.wItem).setColumnWidth(2, sc.wStd);
   for (var c = F; c < g.nCols; c++) t.setColumnWidth(c, wPer);
   var fs = sc.fs, fsMark = sc.mark, padV = sc.padV;
   pdfText_(t, fsMark, PDF_C_.ink, true);
@@ -940,8 +838,8 @@ function pdfGrid_(pd, g, budget) {
           }, true);
         } else {
           var fg = c2 === 0 ? PDF_C_.muted : (extra && c2 === 1 ? PDF_C_.navy : PDF_C_.ink);
-          var b = (extra && c2 === 1) || (F === 4 && c2 === 2); // cột Máy chữ đậm cho dễ dò hàng
-          style(cell, cellA(padV, 2, bg), paraA(F === 4 && c2 === 2 ? 'CENTER' : null, 1, fs, fg, b), function () {
+          var b = extra && c2 === 1;
+          style(cell, cellA(padV, 2, bg), paraA(null, 1, fs, fg, b), function () {
             pdfCellPad_(cell, padV, 2); if (bg) cell.setBackgroundColor(bg); pdfText_(cell, fs, fg, b); pdfCellLine_(cell, 1);
           });
         }
@@ -1035,7 +933,7 @@ function machineSheet_(pd, md, tpls, o) {
   });
   pdfText_(pdfNote_(pd, sheetLegend_(grids, people, shortNm, nm)), 7);
   if (o.meNote) pdfText_(pdfNote_(pd, o.meNote), 7);
-  if (meLeft) meTable_(pd, meLeft.map(function (pl) { return { pl: pl }; }), md.ym);
+  if (meLeft) meTable_(pd, meLeft, md.ym);
   var abn = md.abnormals.filter(function (a) { return tpls.some(function (t) { return t.template_id === a.template_id; }); })
     .sort(function (a, b) { return String(a.work_date + a.shift).localeCompare(String(b.work_date + b.shift)); });
   pdfHeading_(pd, lab_('rpt.abnormals'), 6, 9);
@@ -1065,139 +963,22 @@ function sheetLegend_(grids, people, shortNm, nm) {
   return lab_('rpt.legend') + (sym ? ' · ' + sym : '') + (me ? ' · ' + lab_('rpt.legend_me') : '') + (who.length ? ' · ' + lab_('rpt.checkers') + ': ' + who.join(', ') : '');
 }
 
-/** Việc M&E của biểu không theo ngày (tuần/tháng): bảng danh sách đợt trong tháng. rows = [{label?, pl}] */
-function meTable_(pd, rows, ym) {
-  var withMac = rows.some(function (r) { return r.label; });
+/** Việc M&E của biểu không theo ngày (tuần/tháng): bảng danh sách đợt trong tháng. plans = kế hoạch M&E của máy */
+function meTable_(pd, plans, ym) {
   var out = [];
-  rows.forEach(function (r) {
-    (r.pl.occ || []).forEach(function (o) {
+  plans.forEach(function (pl) {
+    (pl.occ || []).forEach(function (o) {
       var inM = String(o.date || '').slice(0, 7) === ym || String(o.done || '').slice(0, 7) === ym;
       if (!inM) return;
-      var line = [r.pl.title_vi || r.pl.title_zh || '', r.pl.cycle ? lab_('cycle.' + r.pl.cycle).split(' · ')[0] : '', fmtDateVN_(o.date) + (o.extra ? ' (+)' : ''),
-        lab_('pm_st.' + o.status), o.done ? fmtDateVN_(o.done) : '', o.by || '', o.wo || ''];
-      out.push(withMac ? [r.label || ''].concat(line) : line);
+      out.push([pl.title_vi || pl.title_zh || '', pl.cycle ? lab_('cycle.' + pl.cycle).split(' · ')[0] : '', fmtDateVN_(o.date) + (o.extra ? ' (+)' : ''),
+        lab_('pm_st.' + o.status), o.done ? fmtDateVN_(o.done) : '', o.by || '', o.wo || '']);
     });
   });
   if (!out.length) return;
   pdfHeading_(pd, lab_('rpt.me_title'), 6, 9);
   var head = [lab_('rpt.col_item'), lab_('rpt.me_cycle'), lab_('rpt.me_plan_date'), lab_('rpt.col_status'), lab_('rpt.me_done_date'), lab_('rpt.me_by'), lab_('rpt.me_wo')];
   var types = ['text', 'text', 'date', 'text', 'date', 'text', 'text'];
-  pdfTable_(pd, withMac ? [lab_('rpt.col_unit')].concat(head) : head, out, withMac ? ['text'].concat(types) : types, { numbered: true });
-}
-
-/**
- * Tên ngắn các máy trong biểu theo hệ: phần tên khác nhau sau các chữ chung ("Máy nén khí 01", "Máy nén khí 02" → "01", "02");
- * trùng, trống hoặc dài quá 12 ký tự thì dùng mã máy.
- */
-function sysLabels_(macs) {
-  var words = macs.map(function (m) { return String(m.name_vi || m.name_zh || '').trim().split(/\s+/); });
-  var k = 0;
-  if (macs.length > 1) {
-    while (words.every(function (w) { return w.length > k + 1 && w[k] === words[0][k]; })) k++;
-  }
-  var lab = words.map(function (w) { return w.slice(k).join(' ').replace(/^[#№]\s*/, '#'); });
-  var bad = macs.length < 2 || lab.some(function (x, i) { return !x || x.length > 12 || lab.indexOf(x) !== i; });
-  return bad ? macs.map(function (m) { return String(m.machine_code || ''); }) : lab;
-}
-
-/**
- * Biểu theo hệ (d1.41): một biểu, nhiều máy cùng biểu — khung như phiếu một máy (A4 ngang): hàng tiêu đề [logo | tên biểu | mã biểu,
- * số, lập lúc], dòng hệ thống · khu vực · tháng, dòng các máy (tên ngắn = mã + tên), bảng gộp (systemGrid_), chú giải, bất thường và
- * lý do bỏ sót có cột Máy, khối ký. parts = [{md, tpl, me (việc M&E khi biểu này là biểu chính của máy)}]. Trả thống kê như machineSheet_.
- */
-function systemSheet_(pd, parts, o) {
-  var tpl = parts[0].tpl;
-  var labels = sysLabels_(parts.map(function (p) { return p.md.machine; }));
-  parts = parts.map(function (p, i) { return { md: p.md, tpl: p.tpl, me: p.me || null, label: labels[i] }; });
-  var nowIso = isoVN_(now_());
-  var fc = trimStr_(tpl.form_code);
-  var fmtL = function (l) { return l[0] + ': ' + l[1]; };
-  pdfTitleLogo_(pd, o.logo, String(tpl.name_vi || tpl.name_zh || tpl.template_code || '').toUpperCase(), tpl.name_vi && tpl.name_zh ? String(tpl.name_zh) : '',
-    (fc ? [[lab_('rpt.form_code'), fc]] : []).concat([
-      [lab_('rpt.number'), o.code],
-      [lab_('rpt.generated_at'), fmtDateVN_(nowIso) + ' ' + nowIso.slice(11, 16)]
-    ]).map(fmtL).concat(o.right || []));
-  var areaNames = [];
-  parts.forEach(function (p) {
-    var a = p.md.area;
-    var n = a ? (a.area_code ? a.area_code + ' · ' : '') + (a.name_vi || '') + (a.name_zh ? ' · ' + a.name_zh : '') : '';
-    if (n && areaNames.indexOf(n) < 0) areaNames.push(n);
-  });
-  var ym = parts[0].md.ym;
-  pdfSumLine_(pd, [
-    { label: lab_('rpt.system'), value: lab_('rpt.n_machines', { N: parts.length }) },
-    { label: lab_('rpt.area'), value: areaNames.join(', ') || '—' },
-    { label: lab_('rpt.month'), value: ym.slice(5, 7) + '/' + ym.slice(0, 4) }
-  ]);
-  pdfText_(pdfNote_(pd, lab_('rpt.machine') + ': ' + parts.map(function (p) {
-    var m = p.md.machine;
-    return (p.label === m.machine_code ? '' : p.label + ' = ') + m.machine_code + ' ' + (m.name_vi || m.name_zh || '');
-  }).join(' · ')), 8);
-  var dir = o.dir || userDirectory_();
-  var nm = function (id) { var u = dir[id]; return u ? u.employee_code + ' ' + u.display_name : ''; };
-  var shortNm = function (id) { var u = dir[id]; var w = u ? String(u.display_name || '').trim().split(/\s+/) : []; return w.length ? w[w.length - 1].slice(0, 6) : ''; };
-  var people = { list: [], map: {}, short: shortNm };
-  var shiftsAll = shiftsCfg_();
-  var shifts = [''];
-  if (tpl.frequency === 'SHIFT') {
-    shifts = tplShifts_(tpl);
-    parts.forEach(function (p) { p.md.runs.forEach(function (r) { if (r.template_id === tpl.template_id && r.shift && shifts.indexOf(String(r.shift)) < 0) shifts.push(String(r.shift)); }); });
-    if (o.shift && shifts.indexOf(String(o.shift)) >= 0) shifts = [String(o.shift)];
-  }
-  var byDay = tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT';
-  var grids = [], stats = [];
-  shifts.forEach(function (sh, si) {
-    // Việc M&E chỉ ở bảng đầu (mẫu theo ca: ca đầu)
-    var g = systemGrid_(parts.map(function (p) { return { md: p.md, tpl: p.tpl, me: si === 0 && byDay ? p.me : null, label: p.label }; }), sh, people);
-    grids.push(g);
-    if (shifts.length > 1) {
-      var sc = shiftsAll.filter(function (x) { return String(x.no) === sh; })[0];
-      pdfHeading_(pd, lab_('rpt.shift', { N: sh }) + (sc ? ' (' + sc.start + ' – ' + sc.end + ')' : ''), 6, 9);
-    }
-    var rate = g.counts.due ? Math.round(g.counts.done / g.counts.due * 1000) / 10 : 0;
-    pdfSumLine_(pd, [
-      { label: lab_('rpt.tile_runs'), value: g.counts.done + '/' + g.counts.due },
-      { label: lab_('rpt.tile_rate'), value: String(rate).replace('.', ',') + ' %' },
-      { label: lab_('rpt.tile_fail'), value: String(g.counts.fail), color: g.counts.fail ? PDF_C_.bad : null },
-      { label: lab_('rpt.tile_warn'), value: String(g.counts.warn), color: g.counts.warn ? '#7A4D00' : null }
-    ]);
-    // Như phiếu một máy, bớt một dòng (dòng các máy); biểu nhiều máy dài hơn một trang thì cỡ nhỏ nhất, sang trang sau
-    pdfGrid_(pd, g, shifts.length > 1 ? 0 : 595 - 56 - 268 - 24 - 14 - (o.budgetAdj || 0));
-    stats.push({ template_id: tpl.template_id, template_code: tpl.template_code || '', form_code: fc, name_vi: tpl.name_vi || '', name_zh: tpl.name_zh || '',
-      frequency: tpl.frequency, shift: sh, counts: g.counts, missed: g.missed, excused: g.excused, pm: g.pm, me: g.me, machines: parts.length,
-      open_fail: parts.reduce(function (n, p) {
-        return n + p.md.abnormals.filter(function (a) { return a.template_id === tpl.template_id && a.status === 'OPEN' && (!sh || String(a.shift) === sh); }).length;
-      }, 0) });
-  });
-  pdfText_(pdfNote_(pd, sheetLegend_(grids, people, shortNm, nm)), 7);
-  if (o.meNote) pdfText_(pdfNote_(pd, o.meNote), 7);
-  if (!byDay) {
-    var meRows = [];
-    parts.forEach(function (p) { (p.me || []).forEach(function (pl) { meRows.push({ label: p.label, pl: pl }); }); });
-    if (meRows.length) meTable_(pd, meRows, ym);
-  }
-  var abn = [];
-  parts.forEach(function (p) { p.md.abnormals.forEach(function (a) { if (a.template_id === tpl.template_id) abn.push({ a: a, label: p.label }); }); });
-  abn.sort(function (x, y) { return String(x.a.work_date + x.a.shift + x.label).localeCompare(String(y.a.work_date + y.a.shift + y.label)); });
-  pdfHeading_(pd, lab_('rpt.abnormals'), 6, 9);
-  if (!abn.length) pdfNote_(pd, lab_('rpt.no_abnormals'));
-  else pdfTable_(pd, [lab_('rpt.col_date'), lab_('rpt.col_unit'), lab_('rpt.col_item'), lab_('rpt.col_value'), lab_('rpt.col_std'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_status')],
-    abn.map(function (x) {
-      var a = x.a;
-      return [fmtDateVN_(a.work_date) + (a.shift ? ' · ' + lab_('rpt.shift', { N: a.shift }).split(' · ')[0] : ''), x.label, a.item_name_vi || a.item_name_zh, a.value_text, a.std_text,
-        a.note || '', (a.resolution_vi || a.resolution_zh || '') + (a.resolved_by ? ' (' + nm(a.resolved_by) + ')' : ''), lab_('abn_status.' + a.status)];
-    }), ['date', 'text', 'text', 'text', 'text', 'text', 'text', 'text'],
-    { numbered: true, empty: lab_('rpt.no_abnormals'), cellColor: function (r, c) { return c === 7 ? (abn[r].a.status === 'OPEN' ? PDF_C_.bad : PDF_C_.good) : null; } });
-  var miss = [];
-  parts.forEach(function (p) { p.md.missed.forEach(function (m) { if (m.template_id === tpl.template_id) miss.push({ m: m, label: p.label }); }); });
-  if (miss.length) {
-    pdfHeading_(pd, lab_('rpt.missed_reasons'), 6, 9);
-    pdfTable_(pd, [lab_('rpt.col_date'), lab_('rpt.col_unit'), lab_('rpt.col_reason'), lab_('rpt.col_by')],
-      miss.map(function (x) { var m = x.m; return [fmtDateVN_(m.work_date) + (m.shift ? ' · ' + m.shift : ''), x.label, m.reason_vi || m.reason_zh, nm(m.recorded_by)]; }),
-      ['date', 'text', 'text', 'text'], { numbered: true });
-  }
-  pdfSign_(pd, o.prepared, true);
-  return stats;
+  pdfTable_(pd, head, out, types, { numbered: true });
 }
 
 /**
@@ -1206,7 +987,6 @@ function systemSheet_(pd, parts, o) {
  */
 function reportPdfAction_(ctx) {
   var p = ctx.req.payload || {};
-  if (p.system === true) return reportSystemPdf_(ctx, p);
   var md = monthData_(p.machine_id, trimStr_(p.ym));
   assertMachineAreaRead_(ctx, md.machine);
   var tpls = md.templates.filter(function (t) { return !p.template_id || t.template_id === p.template_id; });
@@ -1232,44 +1012,4 @@ function reportPdfAction_(ctx) {
     me: meFor_(meM, md), meNote: mePmNoteLine_(meM) });
   var bytes = pdfFinish_(pd);
   return { file_name: code + '_' + md.machine.machine_code + '_' + md.ym + '.pdf', report_code: code, mime_type: 'application/pdf', content_b64: b64_(bytes) };
-}
-
-/**
- * report.pdf {system: true, template_id, ym, area_id?, shift?} — biểu theo hệ (d1.41): mọi máy khu vực mình (lọc khu vực) có biểu này
- * trong tháng gộp một biểu. Một máy thì in như phiếu một máy (chỉ biểu này). Trả như report.pdf.
- */
-function reportSystemPdf_(ctx, p) {
-  var ym = trimStr_(p.ym);
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) throw validationError_([fieldError_('ym', 'INVALID_VALUE')]);
-  assertNotArchived_(ym, 'ym');
-  var tid = trimStr_(p.template_id), areaId = trimStr_(p.area_id);
-  var tpl = tid ? findOne_('Templates', 'template_id', tid) : null;
-  if (!tpl) throw validationError_([fieldError_('template_id', 'NOT_FOUND')]);
-  if (areaId && !areaAllowed_(ctx.user, areaId)) throw validationError_([fieldError_('area_id', 'AREA_FORBIDDEN')]);
-  var ids = sysMachineIds_(ctx, ym, tid, areaId);
-  if (ids.length > SYS_MAX_MACHINES_) throw validationError_([fieldError_('template_id', 'SYS_TOO_BIG')]);
-  var meM = mePmMonth_(ym);
-  var parts = sysParts_(ctx, ym, tid, ids, meM);
-  if (!parts.length) throw validationError_([fieldError_('template_id', 'NOT_ASSIGNED')]);
-  var code = withWriteLock_(function () {
-    var st = readState_(), su = {};
-    var c = allocCode_(st, su, 'REPORT');
-    stateWrite_(st, su, ctx.user.user_id);
-    writeAudit_({ user_id: ctx.user.user_id, device_id: ctx.req.device_id, action: 'report.pdf', entity_type: 'TEMPLATE', entity_id: tid,
-      before_json: null, after_json: { report_code: c, ym: ym, system: true, area_id: areaId, machines: parts.map(function (x) { return x.md.machine.machine_code; }) },
-      operation_id: '', auth_basis: authBasis_(ctx) });
-    return c;
-  });
-  var pd = pdfStart_({ wide: true, logo: null });
-  pd.budgetMs = Math.min(90000, 30000 + 12000 * (parts.length - 1)); // bảng gộp nhiều hàng: thêm giờ định dạng (app chờ 170 giây)
-  pdfTry_('margins', function () { pd.body.setMarginTop(28).setMarginBottom(28); });
-  var dir = userDirectory_();
-  var areas0 = parts.map(function (x) { return x.md.machine.area_id || ''; }).filter(function (a, i, arr) { return arr.indexOf(a) === i; });
-  var ll = areas0.length === 1 ? lockLine_(lockHistory_(ym, areas0[0]), dir) : null;
-  var o = { code: code, shift: p.shift, logo: reportLogoBlob_(), prepared: ctx.user.display_name, dir: dir, right: ll ? [ll.short] : [], meNote: mePmNoteLine_(meM) };
-  if (parts.length === 1) machineSheet_(pd, parts[0].md, [parts[0].tpl], Object.assign(o, { me: parts[0].me ? { tid: tid, plans: parts[0].me } : null }));
-  else systemSheet_(pd, parts, o);
-  var bytes = pdfFinish_(pd);
-  var tag = String(tpl.form_code || tpl.template_code || 'he').replace(/[\\/:*?"<>|\s]+/g, '-');
-  return { file_name: code + '_' + tag + '_' + ym + '.pdf', report_code: code, mime_type: 'application/pdf', content_b64: b64_(bytes), machines: parts.length };
 }

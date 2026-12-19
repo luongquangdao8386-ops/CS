@@ -12,7 +12,7 @@ import { app, afterCommit } from '../app.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
 import { offerFile, reportTabsFor } from './reports.js';
 
-const F = { ym: '', a: '', t: '', ut: false, drive: true, year: '', group: true };
+const F = { ym: '', a: '', t: '', ut: false, drive: true, year: '' };
 const online = () => navigator.onLine && !app.offline;
 const STEP_TIMEOUT_MS = 170000; // một bước máy chủ ≤ ~75 giây; chờ rộng tay cho mạng chậm
 let running = null; // {job_id, cancel} khi đang in (rời màn rồi quay lại vẫn thấy đang in)
@@ -78,8 +78,6 @@ export async function renderDossier(view, { shell, isCurrent, query = {} }) {
   if (F.t && !tplList.some((t) => t.template_id === F.t)) F.t = '';
   const pv = await previewOf(areas);
   const nTpl = pv.reduce((n, x) => n + x.tpls.length, 0);
-  // Mỗi hệ thống một biểu (d1.41): đếm số biểu sẽ in = số cặp (khu vực, biểu)
-  const nSys = new Set(pv.flatMap((x) => x.tpls.map((t) => `${x.m.area_id || ''}|${t.template_id}`))).size;
   if (isCurrent && !isCurrent()) return;
   view.innerHTML = `${tabs}
     <section class="card ds-card">
@@ -94,11 +92,9 @@ export async function renderDossier(view, { shell, isCurrent, query = {} }) {
       </div>
       <div class="ds-opts">
         ${hasMeters ? `<label class="check"><input type="checkbox" id="ds-ut"${F.ut && !F.t ? ' checked' : ''}${F.t ? ' disabled' : ''}><span>${bi('ds.with_utilities')}</span></label>` : ''}
-        <label class="check"><input type="checkbox" id="ds-group"${F.group ? ' checked' : ''}><span>${bi('ds.group')}</span></label>
         <label class="check"><input type="checkbox" id="ds-drive"${F.drive ? ' checked' : ''}><span>${bi('ds.save_drive')}</span></label>
       </div>
-      ${F.group ? `<p class="muted small">${bi('ds.group_hint')}</p>` : ''}
-      <details class="ds-preview"><summary>${bi('ds.preview', { N: pv.length, M: nTpl })}${F.group ? ` · ${bi('ds.preview_sys', { S: nSys })}` : ''}</summary>
+      <details class="ds-preview"><summary>${bi('ds.preview', { N: pv.length, M: nTpl })}</summary>
         ${pv.length ? `<ol class="ds-list small">${pv.map((x) => `<li><strong>${esc(x.m.machine_code)}</strong> · ${esc(nameText(x.m))} <span class="muted">— ${esc(x.tpls.map((t) => t.form_code || t.template_code).join(', '))}</span></li>`).join('')}</ol>` : `<p class="muted small">${bi('ds.preview_none')}</p>`}
         <p class="muted small">${bi('ds.preview_note')}</p></details>
       <div id="ds-run"></div>
@@ -118,7 +114,6 @@ export async function renderDossier(view, { shell, isCurrent, query = {} }) {
   const su = $('#ds-ut', view);
   if (su) su.addEventListener('change', (e) => { F.ut = e.target.checked; });
   $('#ds-drive', view).addEventListener('change', (e) => { F.drive = e.target.checked; });
-  $('#ds-group', view).addEventListener('change', (e) => { F.group = e.target.checked; again(); });
   $('#ds-print', view).addEventListener('click', () => printRun(view, hasMeters, again));
   if (running) { running.view = view; showRunning(view); }
   await renderLock(view, again);
@@ -260,7 +255,7 @@ async function stepCall(action, payload) {
 async function printRun(view, hasMeters, again) {
   if (running) return;
   if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
-  const payload = { ym: F.ym, drive: F.drive, group: F.group };
+  const payload = { ym: F.ym, drive: F.drive };
   if (F.a) payload.area_id = F.a;
   if (F.t) payload.template_id = F.t;
   if (hasMeters && F.ut && !F.t) payload.utilities = true;
@@ -279,7 +274,7 @@ async function printRun(view, hasMeters, again) {
     const secs = s.data.sections || [];
     const label = (i) => {
       const x = secs[i];
-      const name = !x ? '' : (x.k === 'U' ? biText('ds.util') : `${x.code} · ${nameText(x)}${x.k === 'S' && x.n > 1 ? ` (${biText('rpt.n_machines', { N: x.n })})` : ''}`);
+      const name = !x ? '' : (x.k === 'U' ? biText('ds.util') : `${x.code} · ${nameText(x)}`);
       return `${esc(biText('ds.building', { N: Math.min(i + 1, s.data.total), T: s.data.total }))} — ${esc(name)}`;
     };
     let next = 0;

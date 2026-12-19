@@ -1288,6 +1288,8 @@ PDF vẫn như cũ (logo nhỏ đầu trang, 2 trang) = máy chủ chưa dán Co
 
 ## Phần AW — Bản 1.0.0-d1.41: Biểu theo hệ + việc bảo dưỡng M&E trong biểu
 
+> **Từ bản d1.42 đã bỏ kiểu gộp nhiều máy một biểu** (anh chọn *Bỏ kiểu gộp*): Báo cáo và Hồ sơ tháng in lại mỗi máy một tờ. Phần **việc bảo dưỡng M&E trong phần B vẫn giữ**. Biểu chung của cả hệ để lưu hồ sơ: xem **Phần AX** (Biểu mẫu trống).
+
 **Vì sao:** anh muốn mỗi hệ thống **một biểu đầy đủ** để lưu hồ sơ: phần kiểm tra hằng ngày từ Checksheet **và các lần bảo dưỡng**. Ví dụ máy nén khí chỉ cần một biểu, không phải mỗi máy một tờ.
 
 **Đã thêm:**
@@ -1330,3 +1332,34 @@ Nếu PDF không có hàng M&E, kiểm tra: tháng đó M&E có kế hoạch cho
 **Mã biểu mẫu:** số *BC-…* trên phiếu là **số phiếu in** (mỗi lần in một số mới), không phải mã biểu.
 Muốn in mã biểu (ví dụ KB-01) trên phiếu: **Mẫu** → mở biểu → **Sửa** → ô **Mã biểu mẫu** → **Lưu**. Các biểu KB-01…12 đang để trống ô này.
 
+## Phần AX — Bản 1.0.0-d1.42: Biểu mẫu trống + bỏ kiểu gộp
+
+**Vì sao:** anh cần **biểu mẫu chung của mỗi hệ** (ví dụ hệ máy nén khí dùng biểu KB-01), có mã biểu, **đầy đủ** để lưu bộ biểu mẫu ISO, **chỉ chưa ghi số liệu các ngày**. Bản d1.41 gộp số liệu nhiều máy vào một biểu — không đúng ý anh, nên đã bỏ.
+
+**Đã thêm — Báo cáo → thẻ "Biểu mẫu trống":**
+- Mỗi biểu đang dùng một dòng: mã biểu, tên biểu, tần suất, số hạng mục kiểm tra / bảo dưỡng, số thiết bị đang dùng biểu → nút **Tải biểu mẫu**.
+- Vào nhanh từ **Mẫu checksheet** → nút **Biểu mẫu trống**.
+- PDF A4 ngang, như biểu giấy, chưa ghi số liệu:
+  - **Hàng tiêu đề:** logo công ty, tên biểu Việt / Trung, **Mã biểu mẫu**, **Phiên bản** (lần sửa mẫu), **Tần suất**.
+  - **Ô ghi tay:** Thiết bị, Khu vực, Tháng.
+  - **Bảng:** đủ hạng mục phần A (kiểm tra) kèm tiêu chuẩn Việt / Trung, rồi phần B (bảo dưỡng định kỳ, B1…) kèm **chu kỳ**. Cột ngày 1–31 để trống (biểu tuần: W1–W5; biểu tháng: T1–T12). Có các hàng *Người kiểm*, *Người bảo dưỡng*, *Trưởng BP xác nhận*.
+  - **Cuối trang:** cách ghi + ký hiệu (✓ ✗ △ ○ ● B…), dòng *Áp dụng cho* (các máy đang dùng biểu), bảng *Bất thường và xử lý* trống 3 dòng, ô ký *Người kiểm tra / Trưởng bộ phận*.
+  - **Trang sau:** *Hướng dẫn kiểm tra từng hạng mục* (tiêu chuẩn và cách kiểm tra hai thứ tiếng, chu kỳ).
+- Ô **"Tháng in trên biểu"**:
+  - Để trống: dùng được cho tháng nào cũng được.
+  - Chọn tháng: biểu ghi sẵn tháng và thứ dưới số ngày (Chủ nhật chữ đỏ). Ô xám là ngày nghỉ, và ở phần B là ngày không có lịch bảo dưỡng.
+- Tải biểu mẫu **không cấp số BC-…** (không phải phiếu in số liệu).
+
+**Mã biểu:** biểu chưa có mã thì trên PDF ô *Mã biểu mẫu* để trống ghi tay, và trong danh sách hiện nhãn vàng *chưa có mã biểu*. Điền mã: **Mẫu checksheet** → mở biểu → **Sửa** → ô **Mã biểu mẫu** (ví dụ KB-01) → **Lưu**. Các biểu KB-01…12 đang để trống ô này.
+
+**Đã bỏ (kiểu gộp d1.41):** nhóm *Theo hệ* ở Báo cáo → Thiết bị, và ô *Mỗi hệ thống một biểu* ở Hồ sơ tháng. Phiếu từng máy và Hồ sơ tháng **vẫn có việc bảo dưỡng M&E ở phần B**.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/festive-mendel-w28281/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.42`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Báo cáo → **Biểu mẫu trống** → KB-01 → **Tải biểu mẫu**.
+
+Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42 hoặc chưa làm *Phiên bản mới* (thẻ chỉ hiện khi máy chủ có chức năng này).

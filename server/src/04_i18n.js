@@ -86,11 +86,11 @@ var SUB_MSG = {
   NOT_CONFIRMED: ['Ngày này chưa được xác nhận (hoặc đã bỏ xác nhận)', '该日未确认（或已取消确认）'],
   // In hồ sơ tháng (d1.20)
   DOSSIER_EMPTY: ['Tháng và bộ lọc này không có thiết bị nào có biểu kiểm tra', '该月份及筛选条件下没有任何有点检表的设备'],
+  BF_EMPTY: ['Mẫu này chưa có hạng mục nào để in biểu mẫu', '该模板还没有任何项目，无法打印表单'],
   DOSSIER_TOO_BIG: ['Tập quá lớn (hơn 300 mục): lọc theo khu vực hoặc biểu rồi in từng phần', '记录过多（超过300项）：请按区域或表单筛选后分批打印'],
   JOB_GONE: ['Việc in đã hết hạn hoặc đã bị hủy — in lại từ đầu', '打印任务已过期或已取消，请重新打印'],
   JOB_BUSY: ['Máy chủ đang dựng phần trước, đợi vài giây', '服务器正在生成上一部分，请稍候'],
   JOB_NOT_DONE: ['Chưa dựng xong các mục của tập', '记录各项尚未生成完毕'],
-  SYS_TOO_BIG: ['Biểu này gán cho quá nhiều thiết bị để gộp một biểu (tối đa 40) — chọn khu vực hoặc in từng máy', '该表单分配的设备过多，无法合并为一张表（最多40台）——请选择区域或按设备打印'],
   ME_LINK_FAILED: ['Không kết nối được M&E (kiểm tra link /exec và mã kết nối)', '无法连接 M&E（请检查 /exec 链接和连接密钥）'],
   KEY_FORMAT: ['Mã kết nối phải dài ít nhất 24 ký tự', '连接密钥至少24个字符'],
   // Điện nước (d1.7)

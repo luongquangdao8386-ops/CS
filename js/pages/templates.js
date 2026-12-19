@@ -46,6 +46,7 @@ export async function renderTemplates(view, { shell }) {
   view.innerHTML = `<div class="toolbar"><div class="row">
       <a class="btn small primary${online ? '' : ' disabled'}" href="#/templates/new">${ICON.plus}<span>${bi('tpl.new')}</span></a>
       <a class="btn small" href="#/templates/library">${ICON.library}<span>${bi('tpl.library')}</span></a>
+      <a class="btn small" href="#/reports/forms" id="tp-blank">${ICON.file}<span>${bi('bf.nav')}</span></a>
       <button type="button" class="btn small" id="tp-iso"${online ? '' : ' disabled'}>${ICON.plus}<span>${bi('tpl.iso_btn')}</span></button>
       <button type="button" class="btn small" id="tp-daily"${online ? '' : ' disabled'}>${ICON.plus}<span>${bi('tpl.daily_btn')}</span></button>
       <button type="button" class="btn small" id="tp-forms"${online ? '' : ' disabled'}>${ICON.plus}<span>${bi('tpl.forms_btn')}</span></button>

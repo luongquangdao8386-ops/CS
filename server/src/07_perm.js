@@ -79,6 +79,8 @@ var ACTION_TABLE_ = [
   'meter.balanceNote|3|net|W',
   // Báo cáo
   'report.pdf|1|net|R',
+  // Biểu mẫu trống của một mẫu (d1.42): chỉ đọc, không cấp số báo cáo
+  'template.formPdf|1|net|R',
   // In hồ sơ tháng (d1.20): Trưởng bộ phận trở lên in cả tập theo tháng (dựng theo bước), xem/tải lại hồ sơ đã lưu Drive
   'dossier.start|3|net|R',
   'dossier.step|3|net|R',

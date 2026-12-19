@@ -30,6 +30,7 @@ var HANDLERS_ = {
   'template.archive': function (ctx) { return templateArchive_(ctx); },
   'template.isoList': function (ctx) { return templateIsoList_(ctx); },
   'template.isoSeed': function (ctx) { return templateIsoSeed_(ctx); },
+  'template.formPdf': function (ctx) { return templateFormPdf_(ctx); },
   'template.isoUpdate': function (ctx) { return templateIsoUpdate_(ctx); },
   'template.pmApply': function (ctx) { return templatePmApply_(ctx); },
   'pm.report': function (ctx) { return pmReport_(ctx); },

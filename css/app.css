@@ -1697,3 +1697,12 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .my-split > .table-wrap { flex: 1 1 300px; min-width: 0; margin: 0; }
 .my-split .my-tbl { width: 100%; }
 @media print { .my-split { flex-wrap: nowrap; } .my-split > .table-wrap { flex: 1 1 0; } }
+/* Biểu mẫu trống (d1.42) */
+.bf-card { max-width: 980px; }
+.bf-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.bf-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.bf-main { flex: 1 1 auto; min-width: 0; }
+.bf-code { margin-bottom: 2px; }
+.bf-name { font-weight: 600; color: var(--navy); }
+.bf-row .btn { flex: 0 0 auto; }
+@media (max-width: 560px) { .bf-row { flex-direction: column; align-items: stretch; } }
