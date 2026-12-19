@@ -112,7 +112,12 @@ export function chartSvg(m, W, H, o = {}) {
     const p = m.points[i];
     if (!p || !has(p)) return;
     const y = g.y(Number(p.value)) - 5;
-    out.push(`<text x="${g.x(i).toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-weight="700" fill="${INK}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">${xmlEsc(fmtNumber(Number(p.value)))}</text>`);
+    // Nhãn mọi cột (biểu đồ 12 tháng, d1.39): cột hẹp thì viết gọn (152,4K), cột cao nhất in đậm
+    let txt = fmtNumber(Number(p.value));
+    if (m.compactLabels && txt.length * g.f * 0.6 > g.slot - 2) txt = tickText(Number(p.value), Math.max(g.top, 1e4));
+    const fs = m.compactLabels && txt.length * g.f * 0.6 > g.slot - 2 ? Math.max(8, Math.floor((g.slot - 2) / (txt.length * 0.6))) : g.f;
+    const bold = !m.compactLabels || i === m.maxIdx;
+    out.push(`<text x="${g.x(i).toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle"${fs !== g.f ? ` font-size="${fs}"` : ''} font-weight="${bold ? 700 : 500}" fill="${INK}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">${xmlEsc(txt)}</text>`);
   });
   // Nhãn trục ngang: thưa dần khi ô hẹp
   const lw = Math.max(...m.points.map((p) => String(p.label).length)) * g.f * 0.62 + 4;
@@ -151,15 +156,15 @@ let seq = 0;
  * avg: số (đường trung bình ngày); labels: 'peak' (chỉ cột cao nhất) | 'peak_last' (cao nhất + kỳ gần nhất, mặc định).
  * Cột đặc = đủ dữ liệu; cột rỗng = thiếu số đo một phần hoặc kỳ chưa kết thúc; dấu tròn = chưa có dữ liệu; ngày chưa tới: không vẽ.
  */
-export function columnChartHtml({ title, titleText = '', unit = '', tone = 'neutral', points = [], note = '', tableHead = null, stateKey = () => '', avg = null, labels = 'peak_last', height = 0 }) {
+export function columnChartHtml({ title, titleText = '', unit = '', tone = 'neutral', points = [], note = '', tableHead = null, stateKey = () => '', avg = null, avgKey = 'chart.avg', labels = 'peak_last', height = 0 }) {
   const okIdx = points.map((p, i) => (has(p) ? i : -1)).filter((i) => i >= 0);
   let maxIdx = -1;
   okIdx.forEach((i) => { if (maxIdx < 0 || Number(points[i].value) > Number(points[maxIdx].value)) maxIdx = i; });
   const lastOk = okIdx.length ? okIdx[okIdx.length - 1] : -1;
-  const labelAt = [...new Set((labels === 'peak' ? [maxIdx] : [lastOk, maxIdx]).filter((i) => i >= 0))];
+  const labelAt = labels === 'all' ? okIdx : [...new Set((labels === 'peak' ? [maxIdx] : [lastOk, maxIdx]).filter((i) => i >= 0))];
   const pts = points.map((p) => ({ ...p, stateText: stateKey(p) ? biText(stateKey(p)) : (p.state === 'future' ? biText('chart.future') : '') }));
   const id = 'vz' + (++seq);
-  const model = { titleText, unit, tone, points: pts, avg: avg > 0 ? avg : null, avgText: biText('chart.avg'), labelAt, maxIdx, height,
+  const model = { titleText, unit, tone, points: pts, avg: avg > 0 ? avg : null, avgText: biText(avgKey), labelAt, maxIdx, height, compactLabels: labels === 'all',
     keyHollow: biText('chart.key_hollow'), keyNone: biText('chart.key_none') };
   MODELS.set(id, model);
   const hollow = points.some((p) => has(p) && p.state !== 'ok');
@@ -170,7 +175,7 @@ export function columnChartHtml({ title, titleText = '', unit = '', tone = 'neut
   return `<figure class="vz vz2 tone-${tone}" data-vz="${id}">
     ${title ? `<figcaption class="vz-title">${title}${unit ? ` <span class="muted small">(${esc(unit)})</span>` : ''}</figcaption>` : ''}
     <div class="vz-svg" tabindex="0" role="img" aria-label="${esc(aria)}"><div class="vz-tip" role="status" hidden><strong></strong><span></span><em></em></div></div>
-    <div class="vz-keys">${model.avg ? `<span class="vz-key"><i class="vz-key-avg"></i><span>${bi('chart.avg')}: ${fmtNumber(model.avg, 1)}${u}</span></span>` : ''}
+    <div class="vz-keys">${model.avg ? `<span class="vz-key"><i class="vz-key-avg"></i><span>${bi(avgKey)}: ${fmtNumber(model.avg, 1)}${u}</span></span>` : ''}
       ${hollow ? `<span class="vz-key"><i class="vz-key-hollow"></i><span>${bi('ut.chart_hollow')}</span></span>` : ''}
       ${empty ? `<span class="vz-key"><i class="vz-key-none"></i><span>${bi('chart.no_data')}</span></span>` : ''}</div>
     ${note ? `<p class="vz-note muted small">${note}</p>` : ''}

@@ -1670,3 +1670,23 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .mg-tbl.mg-month .mg-d { white-space: normal; width: 124px; min-width: 124px; max-width: 124px; line-height: 1.25; }
 .mg-tbl.mg-month .mg-d strong { font-size: 0.8125rem; }
 @media (min-width: 900px) { .mg-tbl.mg-month .mg-d { width: 172px; min-width: 172px; max-width: 172px; } }
+/* d1.39 Báo cáo điện nước theo năm: nút Theo tháng | Theo năm, bảng 12 tháng */
+.mr-view { margin-top: 0; flex: 0 0 auto; }
+.mr-view .seg { flex: 0 0 auto; min-width: 96px; min-height: 40px; }
+@media (max-width: 899px) { .mr-filters .mr-view { flex: 1 1 100%; } .mr-view .seg { flex: 1 1 0; } }
+.paper .my-tbl { font-size: 0.75rem; }
+.paper .my-tbl th, .paper .my-tbl td { padding: 3px 8px; border: 1px solid #AFBCCC; }
+.paper-a4 .my-tbl td, .paper-a4 .my-tbl td:not(.num) { white-space: nowrap; min-width: 0; }
+@media (max-width: 599px) { .paper .my-tbl th, .paper .my-tbl td { padding: 3px 5px; } }
+.paper .my-tbl tbody td:first-child, .paper .my-tbl tfoot td:first-child { background: #F1F5F9; }
+.my-tbl thead th .vi, .my-tbl thead th .zh { display: block; }
+.my-tbl td:first-child .zh { margin-left: 4px; color: var(--muted); }
+.my-tbl a.my-ym { color: var(--navy); text-decoration: none; }
+.my-tbl a.my-ym:hover { text-decoration: underline; }
+.my-tbl tr.peak td strong { color: var(--navy); }
+.my-tbl tr.peak td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+.my-tbl tfoot td { font-weight: 700; background: #F7F9FC; }
+.my-tbl tr.bal-bad .bal-loss { color: var(--red); font-weight: 700; }
+.my-up { color: #B54708; }
+.my-down { color: #1F7A3F; }
+@media print { .mr-view { display: none !important; } }

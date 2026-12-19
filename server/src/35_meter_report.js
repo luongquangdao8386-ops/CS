@@ -214,15 +214,10 @@ function meterReportFilters_(p) {
 }
 
 /**
- * Dữ liệu báo cáo tháng điện nước (dùng chung cho meter.report và meter.reportPdf). Chỉ đồng hồ khu vực phụ trách; đồng hồ đã ngừng vẫn có
- * nếu có chỉ số trong hai tháng (tháng báo cáo và tháng trước). Lọc một đồng hồ: đồng hồ đó + các nhánh trực tiếp của nó.
+ * Phạm vi báo cáo (tháng d1.10, năm d1.39): đồng hồ khu vực phụ trách theo loại / khu vực (gồm khu vực con) / một đồng hồ (đồng hồ đó + nhánh
+ * trực tiếp). calc = phạm vi + nhánh trực tiếp ngoài phạm vi (cần số để cân bằng). → {byId, focus, scope, calc}
  */
-function meterReportData_(ctx, p) {
-  assertMeterReady_();
-  var f = meterReportFilters_(p);
-  var a = f.a, b = f.b;
-  var W = windowHours_();
-  var nowMs = nowEffMs_();
+function meterScope_(ctx, f) {
   var all = readRows_('Meters').filter(function (m) { return !m.archived_at; });
   var byId = {};
   all.forEach(function (m) { byId[m.meter_id] = m; });
@@ -239,10 +234,37 @@ function meterReportData_(ctx, p) {
     if (focus) return m.meter_id === focus.meter_id || m.parent_meter_id === focus.meter_id;
     return !inArea || inArea[m.area_id];
   });
-  // Đồng hồ dùng để tính: phạm vi xem + nhánh trực tiếp của chúng (nhánh ngoài phạm vi vẫn cần số để cân bằng)
   var inScope = {};
   scope.forEach(function (m) { inScope[m.meter_id] = true; });
   var calc = scope.concat(all.filter(function (m) { return !inScope[m.meter_id] && m.parent_meter_id && inScope[m.parent_meter_id]; }));
+  return { byId: byId, focus: focus, scope: scope, calc: calc };
+}
+
+/** Thứ tự cây: đồng hồ tổng rồi các nhánh của nó (theo mã), trong từng loại; ids = đồng hồ có trong báo cáo */
+function meterTreeOrder_(byId, ids) {
+  var pathKey = function (m) {
+    var parts = [String(m.meter_code)], x = m, n = 0;
+    while (x.parent_meter_id && ids[x.parent_meter_id] && byId[x.parent_meter_id] && n < 10) { x = byId[x.parent_meter_id]; parts.unshift(String(x.meter_code)); n++; }
+    return parts.join('\u0001');
+  };
+  return function (x, y) {
+    var kx = pathKey(x), ky = pathKey(y);  // so sánh từng ký tự (localeCompare bỏ qua ký tự ngăn \u0001)
+    return UTILITY_TYPES_.indexOf(x.utility_type) - UTILITY_TYPES_.indexOf(y.utility_type) || (kx < ky ? -1 : (kx > ky ? 1 : 0));
+  };
+}
+
+/**
+ * Dữ liệu báo cáo tháng điện nước (dùng chung cho meter.report và meter.reportPdf). Chỉ đồng hồ khu vực phụ trách; đồng hồ đã ngừng vẫn có
+ * nếu có chỉ số trong hai tháng (tháng báo cáo và tháng trước). Lọc một đồng hồ: đồng hồ đó + các nhánh trực tiếp của nó.
+ */
+function meterReportData_(ctx, p) {
+  assertMeterReady_();
+  var f = meterReportFilters_(p);
+  var a = f.a, b = f.b;
+  var W = windowHours_();
+  var nowMs = nowEffMs_();
+  var sc = meterScope_(ctx, f);
+  var byId = sc.byId, focus = sc.focus, scope = sc.scope, calc = sc.calc;
   var pa = meterPeriodOf_('MONTH', addDaysIso_(a, -1));
   var d = meterDataRange_(calc, boundaryMs_(pa[0]), boundaryMs_(addDaysIso_(b, 1)) + W * 3600000);
   var aMs = boundaryMs_(pa[0]), endMs = boundaryMs_(addDaysIso_(b, 1)) + W * 3600000;
@@ -273,16 +295,7 @@ function meterReportData_(ctx, p) {
     return true;
   });
   rows.forEach(function (r) { r.in_total = !r.parent_meter_id || !ids[r.parent_meter_id]; });
-  // Thứ tự cây: đồng hồ tổng rồi các nhánh của nó (theo mã), trong từng loại
-  var pathKey = function (m) {
-    var parts = [String(m.meter_code)], x = m, n = 0;
-    while (x.parent_meter_id && ids[x.parent_meter_id] && byId[x.parent_meter_id] && n < 10) { x = byId[x.parent_meter_id]; parts.unshift(String(x.meter_code)); n++; }
-    return parts.join('\u0001');
-  };
-  var order = function (x, y) {
-    var kx = pathKey(x), ky = pathKey(y);  // so sánh từng ký tự (localeCompare bỏ qua ký tự ngăn \u0001)
-    return UTILITY_TYPES_.indexOf(x.utility_type) - UTILITY_TYPES_.indexOf(y.utility_type) || (kx < ky ? -1 : (kx > ky ? 1 : 0));
-  };
+  var order = meterTreeOrder_(byId, ids);
   rows.sort(function (x, y) { return order(byId[x.meter_id], byId[y.meter_id]); });
   scope.sort(order);
   var prevRows = scope.map(function (m) { return rowOf(m, pa[0], pa[1]); });

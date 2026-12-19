@@ -1239,3 +1239,28 @@ Nếu đã **lưu** rồi: báo Claude để dời các chỉ số đó sang ng�
 Cài: chỉ app (đã phát hành 19/12/2026) — tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại);
 Tài khoản → Thông tin ghi `1.0.0-d1.38`.
 
+## Phần AU — Bản 1.0.0-d1.39: Báo cáo điện nước theo năm
+
+**Vì sao:** anh muốn xem biểu đồ các tháng trong năm, không chỉ từng tháng.
+
+**Dùng:** Báo cáo → **Điện nước** → bấm **Theo năm** (cạnh *Theo tháng*). Dùng **‹ ›** để đổi năm; lọc loại, khu vực, đồng hồ tổng như báo cáo tháng.
+Mỗi loại (Điện, Nước) một trang A4:
+- **Ô tóm tắt:** *Tiêu thụ năm* (cộng các tháng đủ số, ghi "11/12 tháng đủ số"), *Trung bình tháng*, *Tháng cao nhất*, *Năm trước*,
+  *So với cùng kỳ năm trước* (chỉ so các tháng cả hai năm đều đủ số).
+- **Biểu đồ 12 tháng** có số trên từng cột (cột đặc = đủ số, cột rỗng = thiếu một phần, tháng đang chạy chưa vẽ), đường *TB tháng*.
+- **Bảng theo tháng:** từng đồng hồ (khi có 2–4 đồng hồ), Tổng, Năm trước, ± %, dòng **Cả năm**. Bấm **Tháng N** để mở báo cáo tháng đó.
+- **Cân bằng tổng – nhánh** từ 01 tới hết tháng đã xong gần nhất (lọc một đồng hồ tổng → cân bằng **từng tháng**), **Chi tiết đồng hồ**, khối ký.
+- **Tải PDF** (máy chủ dựng, kèm ảnh biểu đồ) và **Tải Excel** (sheet Tóm tắt, Theo tháng, Đồng hồ, Cân bằng).
+
+**Cách tính:** *Tháng N* = lần đọc đầu tiên ngày **01/N** → lần đọc đầu tiên ngày **01 tháng sau** (như sổ ghi đầu tháng) — cùng số với báo cáo tháng.
+Thiếu số đầu/cuối tháng thì tháng đó ghi **—**, không tính, không chia.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới (link raw nhánh phiên) → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.39`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+
+Nếu bấm *Theo năm* mà báo *Không có quyền* / lỗi chức năng: máy chủ chưa dán Code.gs d1.39 hoặc chưa *Phiên bản mới*.
+

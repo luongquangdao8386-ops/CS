@@ -14,20 +14,21 @@ import { columnChartHtml, barListHtml, wireCharts, chartModelOf, chartPng } from
 import { meterData, UNIT, UTILITY_TYPES } from '../meters.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
 import { offerFile, reportTabsFor } from './reports.js';
+import { yearPageHtml, buildYearExcel } from './meter-year.js';
 
-const TONE = { ELECTRICITY: 'elec', WATER: 'water' };
-const F = { ym: '', t: '', a: '', m: '' };
+export const TONE = { ELECTRICITY: 'elec', WATER: 'water' };
+const F = { v: '', ym: '', y: 0, t: '', a: '', m: '' }; // v: '' = theo tháng, 'year' = theo năm (d1.39)
 let cache = null; // {key, at, data}: vẽ lại cùng bộ lọc trong 60 giây không hỏi lại máy chủ
 const online = () => navigator.onLine && !app.offline;
 
 const weekday = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
 const wdText = (iso) => { const w = L['wd_short.' + weekday(iso)] || ['', '']; return `${w[0]} 周${w[1]}`; };
 const dayLabel = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-const pctText = (p) => (p === null || p === undefined ? '' : `${fmtNumber(p, 2)} %`);
-const lossText = (loss, p) => (loss === null || loss === undefined ? '—' : `${fmtNumber(loss)}${p === null || p === undefined ? '' : ` (${pctText(p)})`}`);
-const areaText = (a) => (a ? [a.area_code, nameText(a)].filter(Boolean).join(' · ') : '');
+export const pctText = (p) => (p === null || p === undefined ? '' : `${fmtNumber(p, 2)} %`);
+export const lossText = (loss, p) => (loss === null || loss === undefined ? '—' : `${fmtNumber(loss)}${p === null || p === undefined ? '' : ` (${pctText(p)})`}`);
+export const areaText = (a) => (a ? [a.area_code, nameText(a)].filter(Boolean).join(' · ') : '');
 
-const EST = '<span class="est-v">≈</span>';
+export const EST = '<span class="est-v">≈</span>';
 /** Ô số của một ngày: số (≈ = có số ước lượng, d1.36; * = thiếu một phần); ngày chưa tới → trống; chưa chốt → …; thiếu số đo → — */
 function dayCell(v, st, est) {
   if (v !== null && v !== undefined) return (est ? EST : '') + fmtNumber(v) + (st === 'partial' ? '*' : '');
@@ -55,7 +56,7 @@ export function dailyStats(daily, t) {
 const balRows = (d, t) => (d.balance || []).filter((r) => r.utility_type === t);
 /** Cân bằng từng ngày khi báo cáo lọc đúng một đồng hồ tổng */
 const balDaily = (d, t) => { const b = balRows(d, t); return d.balance_daily && b.length === 1 && b[0].meter_id === d.balance_daily.meter_id ? d.balance_daily : null; };
-const chartStateKey = (p) => ({ partial: 'chart.partial', open: 'chart.open', none: 'chart.none_day' }[p.state] || '');
+export const chartStateKey = (p) => ({ partial: 'chart.partial', open: 'chart.open', none: 'chart.none_day' }[p.state] || '');
 
 /* ======================= Các khối của một trang ======================= */
 
@@ -88,7 +89,7 @@ function tiles(d, t) {
   }
   return out;
 }
-const tilesHtml = (list) => `<div class="paper-tiles">${list.map((s) => `<div class="paper-tile${s.tone ? ' tone-' + s.tone : ''}"><span>${esc(s.label)}</span><strong>${esc(s.value)}</strong>${s.note ? `<span class="pt-note">${esc(s.note)}</span>` : ''}</div>`).join('')}</div>`;
+export const tilesHtml = (list) => `<div class="paper-tiles">${list.map((s) => `<div class="paper-tile${s.tone ? ' tone-' + s.tone : ''}"><span>${esc(s.label)}</span><strong>${esc(s.value)}</strong>${s.note ? `<span class="pt-note">${esc(s.note)}</span>` : ''}</div>`).join('')}</div>`;
 
 /** Biểu đồ tiêu thụ theo ngày của một loại (cột rỗng = thiếu số một số đồng hồ hoặc chưa chốt, dấu tròn = thiếu số đo) */
 function chartHtml(d, t) {
@@ -137,7 +138,7 @@ function dailyHtml(d, t) {
 }
 
 /** Cân bằng tổng – nhánh: một dòng mỗi đồng hồ có nhánh (thụt theo cấp), chênh lệch (%), ngưỡng, kết luận */
-function balanceHtml(rows, unit) {
+export function balanceHtml(rows, unit) {
   if (!rows.length) return '';
   return `<h3>${bi('bal.title')}</h3><div class="table-wrap"><table class="tbl paper-tbl bal-tbl"><thead><tr><th>${bi('bal.col.main')}</th><th class="num">${bi('bal.col.total')} (${esc(unit)})</th>
     <th class="num">${bi('bal.col.children')}</th><th class="num">${bi('bal.col.loss')}</th><th class="num">${bi('bal.col.tol')}</th><th>${bi('bal.col.result')}</th></tr></thead>
@@ -188,7 +189,7 @@ function balanceDailyHtml(bd, unit) {
 }
 
 /** Chi tiết đồng hồ: mã + tên (khu vực), số đầu/cuối kỳ (giờ đọc), hệ số, tiêu thụ, trạng thái */
-function metersHtml(rows) {
+export function metersHtml(rows) {
   if (!rows.length) return `<p class="muted small">${bi('mr.no_meters')}</p>`;
   const val = (v, at, est) => (v === null || v === undefined || v === '' ? '' : `${est ? EST : ''}${fmtNumber(v)}${at ? `<div class="muted small">${esc(fmtDateTime(at))}</div>` : ''}`);
   return `<div class="table-wrap"><table class="tbl paper-tbl mr-meters"><thead><tr><th class="num">#</th><th>${bi('ut.col.meter')}</th><th class="num">${bi('mr.col.opening')}</th>
@@ -233,7 +234,7 @@ function pageHtml(d, t, logo) {
 
 /* ======================= Màn hình ======================= */
 
-const payloadOf = () => ({ ym: F.ym, ...(F.t ? { utility_type: F.t } : {}), ...(F.a ? { area_id: F.a } : {}), ...(F.m ? { meter_id: F.m } : {}) });
+const payloadOf = () => ({ ...(F.v === 'year' ? { year: F.y } : { ym: F.ym }), ...(F.t ? { utility_type: F.t } : {}), ...(F.a ? { area_id: F.a } : {}), ...(F.m ? { meter_id: F.m } : {}) });
 
 export async function renderMeterReport(view, { shell, query, isCurrent }) {
   shell.setScreen({ title: 'mr.screen', wide: true });
@@ -242,7 +243,12 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
   if (query.t !== undefined) F.t = UTILITY_TYPES.includes(query.t) ? query.t : '';
   if (query.a !== undefined) F.a = query.a;
   if (query.m !== undefined) F.m = query.m;
+  if (query.v !== undefined) F.v = query.v === 'year' ? 'year' : '';
+  if (query.y && /^\d{4}$/.test(query.y)) F.y = Number(query.y);
   if (!F.ym) F.ym = ymOf(today());
+  const thisYear = Number(today().slice(0, 4));
+  if (!F.y || F.y > thisYear) F.y = Number(F.ym.slice(0, 4));
+  const isYear = F.v === 'year';
   const md = await meterData();
   const areas = await mapOf('AREA');
   const mine = md.meters.filter((m) => inMyAreas(m.area_id));
@@ -258,9 +264,16 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
   const again = () => renderMeterReport(view, { shell, query: {}, isCurrent });
   const head = `${tabs}
     <div class="toolbar rp-filters mr-filters">
-      <div class="month-nav"><button type="button" class="icon-btn" id="mr-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
+      <div class="segs mr-view" role="group" aria-label="${esc(biText('rpt.period'))}">
+        <button type="button" class="seg${isYear ? '' : ' on'}" data-view="" aria-pressed="${!isYear}">${bi('my.view_month')}</button>
+        <button type="button" class="seg${isYear ? ' on' : ''}" data-view="year" aria-pressed="${isYear}">${bi('my.view_year')}</button></div>
+      ${isYear
+    ? `<div class="month-nav"><button type="button" class="icon-btn" id="mr-prev" aria-label="${esc(biText('my.prev'))}">${ICON.back}</button>
+        <strong>${bi('my.year_n', { Y: F.y })}</strong>
+        <button type="button" class="icon-btn" id="mr-next" aria-label="${esc(biText('my.next'))}"${F.y >= thisYear ? ' disabled' : ''}>${ICON.chevron}</button></div>`
+    : `<div class="month-nav"><button type="button" class="icon-btn" id="mr-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
         <strong>${bi('period.month', { M: ymLabel(F.ym) })}</strong>
-        <button type="button" class="icon-btn" id="mr-next" aria-label="${esc(biText('month.next'))}"${F.ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>
+        <button type="button" class="icon-btn" id="mr-next" aria-label="${esc(biText('month.next'))}"${F.ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>`}
       <select class="inp sel" id="mr-t" aria-label="${esc(biText('ut.col.type'))}"><option value="">${esc(biText('mr.all_types'))}</option>${UTILITY_TYPES.map((t) => `<option value="${t}"${F.t === t ? ' selected' : ''}>${esc(biText('utility_type.' + t))}</option>`).join('')}</select>
       ${usedAreas.length > 1 || F.a ? `<select class="inp sel" id="mr-a" aria-label="${esc(biText('rpt.area'))}"><option value="">${esc(biText('mr.all_areas'))}</option>${usedAreas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === F.a ? ' selected' : ''}>${esc(areaText(a))}</option>`).join('')}</select>` : ''}
       ${meterOpts.length ? `<select class="inp sel" id="mr-m" aria-label="${esc(biText('bal.col.main'))}"><option value="">${esc(biText('mr.all_meters'))}</option>${meterOpts.map((m) => `<option value="${esc(m.meter_id)}"${m.meter_id === F.m ? ' selected' : ''}>${esc(m.meter_code)} · ${esc(nameText(m))}</option>`).join('')}</select>` : ''}
@@ -268,8 +281,15 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
         <button type="button" class="btn small" id="mr-xlsx" disabled>${ICON.excel}<span>${bi('rp.excel')}</span></button></div>
     </div>`;
   const wire = () => {
-    $('#mr-prev', view).addEventListener('click', () => { F.ym = addMonths(F.ym, -1); again(); });
-    $('#mr-next', view).addEventListener('click', () => { F.ym = addMonths(F.ym, 1); again(); });
+    $('#mr-prev', view).addEventListener('click', () => { if (isYear) F.y -= 1; else F.ym = addMonths(F.ym, -1); again(); });
+    $('#mr-next', view).addEventListener('click', () => { if (isYear) F.y += 1; else F.ym = addMonths(F.ym, 1); again(); });
+    view.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.view === F.v) return;
+      F.v = b.dataset.view;
+      if (F.v === 'year') F.y = Number(F.ym.slice(0, 4));
+      else if (Number(F.ym.slice(0, 4)) !== F.y) F.ym = F.y === thisYear ? ymOf(today()) : `${F.y}-12`;
+      again();
+    }));
     $('#mr-t', view).addEventListener('change', (e) => { F.t = e.target.value; if (F.m && focus && F.t && focus.utility_type !== F.t) F.m = ''; again(); });
     const sa = $('#mr-a', view);
     if (sa) sa.addEventListener('change', (e) => { F.a = e.target.value; F.m = ''; again(); });
@@ -287,7 +307,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
     view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
     wire();
     if (!online()) { view.innerHTML = head + `<div class="card empty-state"><p class="muted">${bi('mr.need_network')}</p></div>`; wire(); return; }
-    const r = await api('meter.report', payload, { retry: true });
+    const r = await api(isYear ? 'meter.reportYear' : 'meter.report', payload, { retry: true });
     if (isCurrent && !isCurrent()) return;
     if (!r.ok) {
       view.innerHTML = head + `<div class="card empty-state"><p class="muted">${r.code === 'NETWORK_ERROR' ? bi('mr.need_network') : esc(resMsg(r))}</p></div>`;
@@ -300,17 +320,19 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
   const logo = await reportLogo(d.logo_rev).catch(() => null);
   if (isCurrent && !isCurrent()) return;
   view.innerHTML = head + (d.types.length
-    ? `${logo ? '' : `<p class="muted small">${bi('rp.no_logo')}</p>`}<div class="paper-set">${d.types.map((t) => pageHtml(d, t, logo)).join('')}</div>`
-    : `<div class="card empty-state"><p class="muted">${bi('mr.no_data')}</p></div>`);
+    ? `${logo ? '' : `<p class="muted small">${bi('rp.no_logo')}</p>`}<div class="paper-set">${d.types.map((t) => (isYear ? yearPageHtml(d, t, logo) : pageHtml(d, t, logo))).join('')}</div>`
+    : `<div class="card empty-state"><p class="muted">${bi(isYear ? 'my.no_data' : 'mr.no_data')}</p></div>`);
   wire();
   wireCharts(view);
+  // Báo cáo năm: chạm một tháng trong bảng → báo cáo tháng đó
+  view.querySelectorAll('.my-ym').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); F.v = ''; F.ym = a.dataset.ym; again(); }));
   const pdfBtn = $('#mr-pdf', view), xBtn = $('#mr-xlsx', view);
   pdfBtn.disabled = xBtn.disabled = !d.types.length;
   pdfBtn.addEventListener('click', async () => {
     if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
     busy(pdfBtn, true);
     const charts = await chartImages(view, d);
-    const r = await api('meter.reportPdf', { ...payload, charts }, { retry: true });
+    const r = await api(isYear ? 'meter.reportYearPdf' : 'meter.reportPdf', { ...payload, charts }, { retry: true });
     busy(pdfBtn, false);
     if (!r.ok) { toast(esc(resMsg(r)), 'err'); return; }
     const file = new File([b64ToBytes(r.data.content_b64)], r.data.file_name, { type: r.data.mime_type || 'application/pdf' });
@@ -319,7 +341,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
   xBtn.addEventListener('click', async () => {
     busy(xBtn, true);
     try {
-      const file = await buildExcel(d, logo);
+      const file = await (isYear ? buildYearExcel(d, logo) : buildExcel(d, logo));
       busy(xBtn, false);
       offerFile(file, bi('rp.excel_ready'));
     } catch (e) {
@@ -330,7 +352,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
 }
 
 /** Ảnh PNG các biểu đồ đang hiện (gửi kèm khi xuất PDF); lỗi vẽ → bỏ qua (máy chủ in không ảnh) */
-async function chartImages(root, d) {
+export async function chartImages(root, d) {
   const out = {};
   for (const t of d.types) {
     const fig = root.querySelector(`.paper-a4[data-type="${t}"] .vz2`);
@@ -344,7 +366,7 @@ async function chartImages(root, d) {
 /* ======================= Excel ======================= */
 
 /** Sheet một hàng tiêu đề hai thứ tiếng + dữ liệu có kiểu (số #,##0, mã giữ nguyên) */
-function tableSheet(X, head, rows, types, widths) {
+export function tableSheet(X, head, rows, types, widths) {
   const ws = {};
   const put = (r, c, o) => { if (o) { if (o.z === undefined) delete o.z; ws[X.utils.encode_cell({ r, c })] = o; } };
   head.forEach((h, c) => put(0, c, { t: 's', v: h }));
