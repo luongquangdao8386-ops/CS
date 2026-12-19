@@ -1388,3 +1388,23 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.43`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Báo cáo → **Biểu mẫu trống** → **Tự điền mã biểu** → tải lại KB-01: ô Mã biểu ghi KB-01, cả biểu một trang.
+
+## Phần AZ — Bản 1.0.0-d1.44: Báo cáo tháng không còn lẫn biểu đã ngừng gán
+
+**Vì sao:** anh báo báo cáo tháng của **TB-0014 Bình tích khí #2** ra cả bảng **Máy phát dự phòng – chạy thử không tải (MS-0010, BM-CĐ-07-06)**, trong khi máy chỉ đang kiểm biểu *Bình tích khí – kiểm tra hằng ngày* (KB-04).
+
+**Nguyên nhân:** máy này từng được gán biểu máy phát (gán nhầm) rồi **ngừng gán**. Danh sách Thiết bị chỉ tính gán đang dùng nên đúng, nhưng Báo cáo / Bảng tháng / PDF vẫn đưa cả gán đã ngừng vào, kể cả khi tháng đó không có lượt kiểm nào của biểu ấy.
+
+**Đã sửa:**
+- Báo cáo (xem trước, PDF, Excel) và Bảng tháng chỉ có biểu **đang gán** cho máy, hoặc biểu **có lượt kiểm trong tháng** (tháng cũ đã kiểm theo biểu đó vẫn in đủ để giữ hồ sơ). Cùng quy tắc với Hồ sơ tháng.
+- Ô chọn mẫu ở Báo cáo chỉ liệt kê biểu đang gán.
+- Ô *Mã biểu mẫu* trên PDF của TB-0014 chỉ còn **KB-04**; *Lượt kiểm* đếm lại theo đúng biểu.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/practical-rubin-q3doff/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.44`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Báo cáo → chọn TB-0014 → tháng 12/2026: chỉ còn bảng Bình tích khí.
+

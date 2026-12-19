@@ -276,3 +276,30 @@ test('THỬ đặt TEST_TODAY: lượt kiểm của "hôm nay giả" không bị
   const r = owner.write('check.submit', { run_id: uuid(), assignment_id: aid, template_revision: 1, work_date: '2026-11-06', results: [{ item_key: items[0].item_key, value: 50 }] });
   assert.equal(r.errors[0].code, 'PERIOD_NOT_STARTED');
 });
+
+test('PDF bảng tháng không in mẫu đã ngừng gán mà tháng không có lượt kiểm (19/12/2026)', () => {
+  const { env, owner } = setup();
+  const a = makeTemplate(owner);
+  const bId = uuid();
+  ok(owner.write('template.edit', { template_id: bId, name_vi: 'Máy phát chạy thử', form_code: 'BM-X-06', frequency: 'WEEK', items: [{ name_vi: 'Tần số', input_type: 'NUMBER', unit: 'Hz' }] }));
+  ok(owner.write('template.edit', { template_id: a.id, form_code: 'KB-04' }, { expected_version: env.rows('Templates').find((t) => t.template_id === a.id).record_version }));
+  const mac = env.rows('Machines')[0];
+  const aid = uuid(), bid = uuid();
+  ok(owner.write('assignment.edit', { assignment_id: aid, machine_id: mac.machine_id, template_id: a.id }));
+  ok(owner.write('assignment.edit', { assignment_id: bid, machine_id: mac.machine_id, template_id: bId }));
+  ok(owner.write('check.submit', { run_id: uuid(), assignment_id: aid, template_revision: 1, work_date: '2026-10-27', results: [{ item_key: a.items[0].item_key, value: 50 }] }));
+  // Gán nhầm biểu máy phát rồi ngừng gán: không có lượt kiểm nào → không ra trong PDF
+  ok(owner.write('assignment.edit', { assignment_id: bid, active: false }, { expected_version: 1 }));
+  ok(owner.call('report.pdf', { machine_id: mac.machine_id, ym: '2026-10' }));
+  let text = [...env.drive._docs.values()].pop().text();
+  assert.match(text, /KB-04/);
+  assert.doesNotMatch(text, /BM-X-06|Tần số/);
+  // Chọn riêng mẫu đã ngừng gán: không có gì để in
+  const r = owner.call('report.pdf', { machine_id: mac.machine_id, ym: '2026-10', template_id: bId });
+  assert.equal(r.ok, false);
+  // Gán lại: lại có bảng
+  ok(owner.write('assignment.edit', { assignment_id: bid, active: true }, { expected_version: 2 }));
+  ok(owner.call('report.pdf', { machine_id: mac.machine_id, ym: '2026-10' }));
+  text = [...env.drive._docs.values()].pop().text();
+  assert.match(text, /BM-X-06/);
+});

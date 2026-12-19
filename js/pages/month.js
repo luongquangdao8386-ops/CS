@@ -86,12 +86,16 @@ function cellState(run, missedRec, span, asg, per, tpl, mac, off) {
 export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
   const sh = shifts();
   const out = [];
-  const asgByTpl = new Map(d.assignments.map((a) => [a.template_id, a]));
+  // Một mẫu có thể có gán cũ đã ngừng và gán mới: ưu tiên gán đang dùng
+  const asgByTpl = new Map();
+  d.assignments.forEach((a) => { const o = asgByTpl.get(a.template_id); if (!o || (a.active && !o.active)) asgByTpl.set(a.template_id, a); });
   for (const tpl of d.templates) {
     if (templateId && tpl.template_id !== templateId) continue;
     const asg = asgByTpl.get(tpl.template_id) || null;
     const tRuns = d.runs.filter((r) => r.template_id === tpl.template_id);
-    if (!asg && !tRuns.length) continue;
+    // Như Hồ sơ tháng / PDF (dossierTplsOf_): có lượt kiểm trong tháng, hoặc gán còn dùng (mẫu, máy còn dùng, gán bắt đầu trước hết tháng).
+    // Mẫu đã ngừng gán không có lượt kiểm trong tháng thì không có bảng (TB-0014 ra bảng Máy phát dự phòng đã ngừng gán, 19/12/2026)
+    if (!tRuns.length && !(asg && asg.active && tpl.active && d.machine && d.machine.active && (!asg.start_date || String(asg.start_date) <= ym + '-31'))) continue;
     const shiftList = tpl.frequency === 'SHIFT' ? tplShifts(tpl, sh) : [''];
     // Ca có lượt kiểm mà mẫu (hoặc giờ ca) đã bỏ ca đó: vẫn hiện
     tRuns.forEach((r) => { if (tpl.frequency === 'SHIFT' && r.shift && !shiftList.includes(String(r.shift))) shiftList.push(String(r.shift)); });

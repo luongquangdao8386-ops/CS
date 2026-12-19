@@ -45,7 +45,8 @@ export async function renderReports(view, { shell, query }) {
   if (!f.m || !macs.some((m) => m.machine_id === f.m)) f.m = macs.length ? macs[0].machine_id : '';
   if (!f.m) { view.innerHTML = `${tabs}<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const again = () => renderReports(view, { shell, query: {} });
-  const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id));
+  // Ô chọn mẫu: chỉ mẫu đang gán cho máy (mẫu đã ngừng gán vẫn hiện trong "Tất cả mẫu" nếu tháng có lượt kiểm)
+  const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id && a.active));
   const head = `${tabs}<div class="toolbar rp-filters">
       <select class="inp sel" id="rp-m" aria-label="${esc(biText('rpt.machine'))}">${macs.map((m) => `<option value="${esc(m.machine_id)}"${m.machine_id === f.m ? ' selected' : ''}>${esc(m.machine_code)} · ${esc(nameText(m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="rp-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>

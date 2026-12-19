@@ -989,7 +989,12 @@ function reportPdfAction_(ctx) {
   var p = ctx.req.payload || {};
   var md = monthData_(p.machine_id, trimStr_(p.ym));
   assertMachineAreaRead_(ctx, md.machine);
-  var tpls = md.templates.filter(function (t) { return !p.template_id || t.template_id === p.template_id; });
+  // Mẫu vào phiếu như Hồ sơ tháng: có lượt kiểm trong tháng, hoặc gán còn dùng — mẫu đã ngừng gán mà không có lượt kiểm
+  // trong tháng thì không in (người dùng báo 19/12/2026: TB-0014 Bình tích khí ra cả bảng Máy phát dự phòng đã ngừng gán)
+  var tplById = {}, runsTpl = {};
+  md.templates.forEach(function (t) { tplById[t.template_id] = t; });
+  md.runs.forEach(function (r) { runsTpl[r.template_id] = true; });
+  var tpls = dossierTplsOf_(md.machine, md.assignments, tplById, runsTpl, md.ym, p.template_id || '');
   if (!tpls.length) throw validationError_([fieldError_('template_id', 'NOT_ASSIGNED')]);
   var code = withWriteLock_(function () {
     var st = readState_(), su = {};

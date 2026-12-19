@@ -110,7 +110,7 @@ function dossierTplsOf_(mac, asgs, tplById, runsTpl, ym, templateId) {
   var ids = {};
   asgs.forEach(function (a) {
     var t = tplById[a.template_id];
-    if (!t || (templateId && a.template_id !== templateId)) return;
+    if (!t || a.archived_at || (templateId && a.template_id !== templateId)) return;
     if (runsTpl[a.template_id] || (a.active && t.active && mac.active && (!a.start_date || String(a.start_date) <= last))) ids[a.template_id] = true;
   });
   Object.keys(runsTpl).forEach(function (tid) { if (tplById[tid] && (!templateId || tid === templateId)) ids[tid] = true; });

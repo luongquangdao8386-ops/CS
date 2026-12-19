@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.43
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.44
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.43';
+var SERVER_VERSION = '1.0.0-d1.44';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -7067,7 +7067,12 @@ function reportPdfAction_(ctx) {
   var p = ctx.req.payload || {};
   var md = monthData_(p.machine_id, trimStr_(p.ym));
   assertMachineAreaRead_(ctx, md.machine);
-  var tpls = md.templates.filter(function (t) { return !p.template_id || t.template_id === p.template_id; });
+  // Mẫu vào phiếu như Hồ sơ tháng: có lượt kiểm trong tháng, hoặc gán còn dùng — mẫu đã ngừng gán mà không có lượt kiểm
+  // trong tháng thì không in (người dùng báo 19/12/2026: TB-0014 Bình tích khí ra cả bảng Máy phát dự phòng đã ngừng gán)
+  var tplById = {}, runsTpl = {};
+  md.templates.forEach(function (t) { tplById[t.template_id] = t; });
+  md.runs.forEach(function (r) { runsTpl[r.template_id] = true; });
+  var tpls = dossierTplsOf_(md.machine, md.assignments, tplById, runsTpl, md.ym, p.template_id || '');
   if (!tpls.length) throw validationError_([fieldError_('template_id', 'NOT_ASSIGNED')]);
   var code = withWriteLock_(function () {
     var st = readState_(), su = {};
@@ -11154,7 +11159,7 @@ function dossierTplsOf_(mac, asgs, tplById, runsTpl, ym, templateId) {
   var ids = {};
   asgs.forEach(function (a) {
     var t = tplById[a.template_id];
-    if (!t || (templateId && a.template_id !== templateId)) return;
+    if (!t || a.archived_at || (templateId && a.template_id !== templateId)) return;
     if (runsTpl[a.template_id] || (a.active && t.active && mac.active && (!a.start_date || String(a.start_date) <= last))) ids[a.template_id] = true;
   });
   Object.keys(runsTpl).forEach(function (tid) { if (tplById[tid] && (!templateId || tid === templateId)) ids[tid] = true; });
