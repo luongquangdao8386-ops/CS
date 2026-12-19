@@ -1286,3 +1286,47 @@ Nếu bấm *Theo năm* mà báo *Không có quyền* / lỗi chức năng: máy
 
 PDF vẫn như cũ (logo nhỏ đầu trang, 2 trang) = máy chủ chưa dán Code.gs d1.40 hoặc chưa *Phiên bản mới*.
 
+## Phần AW — Bản 1.0.0-d1.41: Biểu theo hệ + việc bảo dưỡng M&E trong biểu
+
+**Vì sao:** anh muốn mỗi hệ thống **một biểu đầy đủ** để lưu hồ sơ: phần kiểm tra hằng ngày từ Checksheet **và các lần bảo dưỡng**. Ví dụ máy nén khí chỉ cần một biểu, không phải mỗi máy một tờ.
+
+**Đã thêm:**
+- **Biểu theo hệ:** các máy **cùng khu vực, cùng biểu** (ví dụ 4 máy nén khí cùng KB-01) gộp vào **một biểu**.
+  - Mỗi hạng mục là một nhóm hàng, **mỗi máy một hàng**. Cột *Máy* ghi tên ngắn: phần khác nhau của tên, ví dụ "01", "02"; tên trùng hoặc quá dài thì ghi mã máy. Dòng dưới tiêu đề ghi tên ngắn ứng với mã + tên máy.
+  - Tên hạng mục và tiêu chuẩn chỉ ghi ở hàng đầu nhóm. Máy có tiêu chuẩn riêng khác thì ghi ở hàng của máy đó.
+  - Hàng *Người kiểm* và *Người bảo dưỡng* gộp tên của các máy trong ngày.
+  - *Trưởng BP xác nhận* có ✓ khi mọi máy của hệ đã được xác nhận ngày đó.
+  - Bảng *Bất thường* và *Lý do bỏ sót* có thêm cột *Máy*.
+- **Phần B có cả việc bảo dưỡng làm ở M&E** (đọc từ app M&E, như báo cáo *Kế hoạch – Thực hiện*):
+  - Mỗi kế hoạch bảo trì của máy là một hàng, nối số thứ tự B (ví dụ B4), cột tiêu chuẩn ghi "Tháng · M&E KH-0007".
+  - Ô trắng = ngày kế hoạch, **✓ = ngày làm**, **–** = quá hạn hoặc bỏ, **⊘** = đã hủy.
+  - Người làm bên M&E có trong hàng *Người bảo dưỡng*. Chú giải ghi tên ngắn ứng với họ tên kèm "(M&E)".
+  - Áp dụng cho **cả phiếu một máy**.
+  - Việc M&E của máy in vào **biểu chính** của máy: biểu theo ngày/ca đầu tiên. Biểu tuần/tháng thì in thành bảng danh sách cuối phiếu.
+  - M&E không trả lời: phiếu ghi một dòng *Chưa đọc được lịch bảo dưỡng M&E*, phần còn lại vẫn in bình thường.
+
+**Tải ở đâu:**
+- **Báo cáo → Thiết bị**: ô chọn thiết bị có nhóm **"Theo hệ — mỗi biểu một tờ"** (chỉ hiện khi có từ 2 máy cùng biểu, cùng khu vực).
+  - Chọn hệ (ví dụ *KB-01 · Máy nén khí (4 máy)*) → chọn tháng → **Tải PDF biểu theo hệ**.
+  - Màn hình xem trước từng máy, và cuối trang có bảng *Bảo dưỡng làm ở M&E trong tháng*.
+  - Biểu theo hệ chỉ có PDF. Excel vẫn tải theo từng máy.
+- **Báo cáo → Hồ sơ tháng**: ô **"Mỗi hệ thống một biểu"** **bật sẵn**. Cả tập in mỗi hệ một mục; mục lục ghi tên biểu và các máy của hệ.
+  - Bỏ tick thì in mỗi máy một mục như trước.
+- Một hệ gộp tối đa 40 máy. Hồ sơ tháng tự chia phần; báo cáo một hệ quá 40 máy thì báo lỗi, khi đó chọn khu vực hoặc in từng máy.
+
+**Lưu ý:** biểu gộp nhiều máy dài hơn phiếu một máy. Ví dụ 4 máy nén khí × 10 hạng mục khoảng **2 trang A4 ngang**, vì mỗi máy một hàng.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/festive-mendel-w28281/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.41`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Báo cáo → Thiết bị → chọn hệ máy nén khí → **Tải PDF biểu theo hệ**.
+
+Nếu tải PDF biểu theo hệ mà ra phiếu một máy hoặc báo lỗi, thì máy chủ chưa dán Code.gs d1.41 hoặc chưa làm *Phiên bản mới*.
+Nếu PDF không có hàng M&E, kiểm tra: tháng đó M&E có kế hoạch cho máy không, và Trạng thái hệ thống dòng *Lịch bảo dưỡng M&E* có OK không.
+
+**Mã biểu mẫu:** số *BC-…* trên phiếu là **số phiếu in** (mỗi lần in một số mới), không phải mã biểu.
+Muốn in mã biểu (ví dụ KB-01) trên phiếu: **Mẫu** → mở biểu → **Sửa** → ô **Mã biểu mẫu** → **Lưu**. Các biểu KB-01…12 đang để trống ô này.
+

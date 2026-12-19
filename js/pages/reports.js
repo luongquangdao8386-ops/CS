@@ -2,7 +2,7 @@
 // tải Excel (dựng trên máy, dùng được cả khi mất mạng với tháng còn trên máy)
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes, session } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, today, weekday, inMyAreas, users, userName, can, macCmp } from '../data.js';
+import { recs, mapOf, today, weekday, inMyAreas, users, userName, can, macCmp } from '../data.js';
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
@@ -42,12 +42,21 @@ export async function renderReports(view, { shell, query }) {
   const withAsg = new Set(asgAll.map((a) => a.machine_id));
   const macs = (await recs('MACHINE')).filter((m) => withAsg.has(m.machine_id) && inMyAreas(m.area_id))
     .sort(macCmp);
-  if (!f.m || !macs.some((m) => m.machine_id === f.m)) f.m = macs.length ? macs[0].machine_id : '';
+  // Biểu theo hệ (d1.41): các máy cùng khu vực có cùng biểu (≥ 2 máy) — một biểu cho cả hệ
+  const systems = await systemList(macs, asgAll);
+  if (query.s) f.m = 'sys:' + query.s;
+  const isSys = f.m.startsWith('sys:');
+  if (isSys ? !systems.some((x) => x.key === f.m) : (!f.m || !macs.some((m) => m.machine_id === f.m))) f.m = macs.length ? macs[0].machine_id : '';
   if (!f.m) { view.innerHTML = `${tabs}<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const again = () => renderReports(view, { shell, query: {} });
+  const opt = (v, label) => `<option value="${esc(v)}"${v === f.m ? ' selected' : ''}>${esc(label)}</option>`;
+  const macSelect = `<select class="inp sel" id="rp-m" aria-label="${esc(biText('rpt.machine'))}">${systems.length
+    ? `<optgroup label="${esc(biText('rp.by_system'))}">${systems.map((x) => opt(x.key, x.label)).join('')}</optgroup><optgroup label="${esc(biText('rp.by_machine'))}">${macs.map((m) => opt(m.machine_id, `${m.machine_code} · ${nameText(m)}`)).join('')}</optgroup>`
+    : macs.map((m) => opt(m.machine_id, `${m.machine_code} · ${nameText(m)}`)).join('')}</select>`;
+  if (f.m.startsWith('sys:')) { await renderSystem(view, { tabs, macSelect, sys: systems.find((x) => x.key === f.m), again }); return; }
   const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id));
   const head = `${tabs}<div class="toolbar rp-filters">
-      <select class="inp sel" id="rp-m" aria-label="${esc(biText('rpt.machine'))}">${macs.map((m) => `<option value="${esc(m.machine_id)}"${m.machine_id === f.m ? ' selected' : ''}>${esc(m.machine_code)} · ${esc(nameText(m))}</option>`).join('')}</select>
+      ${macSelect}
       <div class="month-nav"><button type="button" class="icon-btn" id="rp-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
         <strong>${bi('period.month', { M: ymLabel(f.ym) })}</strong>
         <button type="button" class="icon-btn" id="rp-next" aria-label="${esc(biText('month.next'))}"${f.ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>
@@ -98,6 +107,7 @@ export async function renderReports(view, { shell, query }) {
         <span>${bi('rpt.tile_warn')}: <strong class="${tiles.warn ? 't-amber-text' : ''}">${tiles.warn}</strong></span></div>
       ${model.map((g) => `${model.length > 1 ? `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>` : ''}${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted">${bi('month.no_data')}</p>`}
       <p class="muted small">${bi('rpt.legend')}</p>
+      <div id="rp-me"></div>
       <h3 class="paper-sec">${bi('rpt.abnormals')}</h3>
       ${abn.length ? `<div class="table-wrap"><table class="tbl paper-tbl"><thead><tr><th>${bi('rp.date')}</th><th>${bi('rpt.col_item')}</th><th>${bi('pend.value')}</th><th>${bi('rpt.col_std')}</th><th>${bi('chk.note')}</th><th>${bi('pend.resolution')}</th></tr></thead>
         <tbody>${abn.map((a) => `<tr><td>${esc(fmtDate(a.work_date))}${a.shift ? ' · ' + esc(biText('shift.n', { N: a.shift })) : ''}</td><td>${esc(a.item_name_vi || a.item_name_zh)}</td><td class="t-red-text">${esc(a.value_text)}</td><td>${esc(a.std_text)}</td><td>${esc(a.note || '')}</td>
@@ -110,6 +120,7 @@ export async function renderReports(view, { shell, query }) {
     </div>`;
   wire();
   scrollGridsToToday(view);
+  meMonthHtml([f.m], f.ym).then((html) => { const box = $('#rp-me', view); if (box && html) box.innerHTML = html; }).catch(() => {});
   $('#rp-pdf', view).addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
     if (!navigator.onLine) { toast(bi('sync.need_network'), 'err'); return; }
@@ -134,6 +145,124 @@ export async function renderReports(view, { shell, query }) {
       toast(esc(e && e.message), 'err');
     }
   });
+}
+
+/**
+ * Các hệ (d1.41): máy khu vực mình cùng khu vực có cùng biểu (gán còn dùng, biểu còn dùng), ≥ 2 máy.
+ * [{key: 'sys:<template_id>|<area_id>', tid, area_id, tpl, macs, label}] theo mã biểu rồi khu vực.
+ */
+async function systemList(macs, asgAll) {
+  const tpls = await mapOf('TEMPLATE');
+  const areas = await mapOf('AREA');
+  const byKey = new Map();
+  for (const m of macs) {
+    if (m.active === false) continue;
+    for (const a of asgAll) {
+      if (a.machine_id !== m.machine_id || !a.active) continue;
+      const t = tpls.get(a.template_id);
+      if (!t || !t.active) continue;
+      const key = `sys:${t.template_id}|${m.area_id || ''}`;
+      if (!byKey.has(key)) byKey.set(key, { key, tid: t.template_id, area_id: m.area_id || '', tpl: t, macs: [] });
+      if (!byKey.get(key).macs.includes(m)) byKey.get(key).macs.push(m);
+    }
+  }
+  const areaCount = new Set([...byKey.values()].map((x) => x.area_id)).size;
+  return [...byKey.values()].filter((x) => x.macs.length > 1).map((x) => {
+    const ar = areas.get(x.area_id);
+    const label = `${[x.tpl.form_code, nameText(x.tpl)].filter(Boolean).join(' · ')} (${biText('rp.n_mac', { N: x.macs.length })})`
+      + (areaCount > 1 && ar ? ` — ${ar.area_code || nameText(ar)}` : '');
+    return { ...x, macs: x.macs.slice().sort(macCmp), label };
+  }).sort((a, b) => String(a.tpl.form_code || a.tpl.template_code).localeCompare(String(b.tpl.form_code || b.tpl.template_code)) || a.label.localeCompare(b.label));
+}
+
+/** Việc bảo dưỡng làm ở M&E của các máy trong tháng (d1.41) — bảng nhỏ dưới bản xem trước; PDF in vào phần B. '' khi không có / không đọc được */
+async function meMonthHtml(machineIds, ym) {
+  if (!navigator.onLine || !(await can('pm.me'))) return '';
+  const r = await api('pm.me', { year: Number(ym.slice(0, 4)) }, { retry: true });
+  if (!r.ok || !r.data.ok) return '';
+  const ids = new Set(machineIds);
+  const rows = [];
+  for (const pl of r.data.plans) {
+    if (!ids.has(pl.machine_id)) continue;
+    for (const o of pl.occ) {
+      if (String(o.date).slice(0, 7) !== ym && String(o.done || '').slice(0, 7) !== ym) continue;
+      rows.push({ pl, o });
+    }
+  }
+  if (!rows.length) return '';
+  const multi = ids.size > 1;
+  const tone = (s) => (s === 'DONE' ? 't-green' : s === 'LATE' || s === 'DUE' ? 't-amber' : s === 'MISSED' || s === 'OVERDUE' ? 't-red' : 't-grey');
+  return `<h3 class="paper-sec">${bi('rpt.me_title')}</h3>
+    <div class="table-wrap"><table class="tbl paper-tbl rp-me-tbl"><thead><tr>${multi ? `<th>${bi('rpt.col_unit')}</th>` : ''}<th>${bi('rpt.col_item')}</th><th>${bi('rpt.me_cycle')}</th><th>${bi('rpt.me_plan_date')}</th><th>${bi('rpt.col_status')}</th><th>${bi('rpt.me_done_date')}</th><th>${bi('rpt.me_by')}</th><th>${bi('rpt.me_wo')}</th></tr></thead>
+    <tbody>${rows.map(({ pl, o }) => `<tr>${multi ? `<td>${esc(pl.machine_code)}</td>` : ''}<td>${esc(pl.title_vi || pl.title_zh)}</td><td>${pl.cycle ? bi('cycle.' + pl.cycle) : ''}</td>
+      <td>${esc(fmtDate(o.date))}${o.extra ? ' (+)' : ''}</td><td><span class="badge ${tone(o.status)}">${bi('pm_st.' + o.status)}</span></td><td>${o.done ? esc(fmtDate(o.done)) : ''}</td><td>${esc(o.by || '')}</td><td>${esc(o.wo || '')}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small">${bi('rp.me_in_pdf')}</p>`;
+}
+
+/**
+ * Biểu theo hệ (d1.41): xem trước từng máy (bảng tháng của biểu này) + việc M&E; PDF máy chủ gộp một biểu (report.pdf system).
+ * Excel chưa có cho biểu theo hệ (tải Excel từng máy).
+ */
+async function renderSystem(view, { tabs, macSelect, sys, again }) {
+  const head = `${tabs}<div class="toolbar rp-filters">
+      ${macSelect}
+      <div class="month-nav"><button type="button" class="icon-btn" id="rp-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
+        <strong>${bi('period.month', { M: ymLabel(f.ym) })}</strong>
+        <button type="button" class="icon-btn" id="rp-next" aria-label="${esc(biText('month.next'))}"${f.ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>
+      <div class="row"><button type="button" class="btn small primary" id="rp-pdf">${ICON.file}<span>${bi('rp.pdf_system')}</span></button></div>
+    </div>`;
+  const wire = () => {
+    $('#rp-m', view).addEventListener('change', (e) => { f.m = e.target.value; f.t = ''; again(); });
+    $('#rp-prev', view).addEventListener('click', () => { f.ym = addMonths(f.ym, -1); again(); });
+    $('#rp-next', view).addEventListener('click', () => { f.ym = addMonths(f.ym, 1); again(); });
+    $('#rp-pdf', view).addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      if (!navigator.onLine) { toast(bi('sync.need_network'), 'err'); return; }
+      busy(btn, true);
+      const payload = { system: true, template_id: sys.tid, ym: f.ym };
+      if (sys.area_id) payload.area_id = sys.area_id;
+      const r = await api('report.pdf', payload, { retry: true, timeoutMs: 170000 });
+      busy(btn, false);
+      if (!r.ok) {
+        const e = r.errors && r.errors[0];
+        toast(esc(e && e.message_vi ? `${e.message_vi} · ${e.message_zh || ''}` : resMsg(r)), 'err');
+        return;
+      }
+      const file = new File([b64ToBytes(r.data.content_b64)], r.data.file_name, { type: r.data.mime_type || 'application/pdf' });
+      offerFile(file, bi('rp.pdf_ready', { C: r.data.report_code }));
+    });
+  };
+  view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
+  wire();
+  const um = await users();
+  const parts = [];
+  for (const m of sys.macs) {
+    const d = await monthData(m.machine_id, f.ym);
+    if (!d.ok) { parts.push({ m, err: d }); continue; }
+    markBy(d, um);
+    parts.push({ m, model: monthModel(d, f.ym, { templateId: sys.tid }) });
+  }
+  if (!document.body.contains(view)) return;
+  const logo = await reportLogo().catch(() => null);
+  const areas = await mapOf('AREA');
+  const ar = areas.get(sys.area_id);
+  view.innerHTML = head + `
+    <p class="muted small">${bi('rp.sys_hint')}</p>
+    <div class="paper rp-paper rp-sys">
+      <div class="paper-head">${logo ? `<img class="paper-logo" src="${esc(logo.url)}" alt="">` : ''}
+        <div class="paper-title"><div class="pt-vi">${esc(String(sys.tpl.name_vi || sys.tpl.name_zh || sys.tpl.template_code).toUpperCase())}</div>${sys.tpl.name_vi && sys.tpl.name_zh ? `<div class="pt-zh">${esc(sys.tpl.name_zh)}</div>` : ''}</div>
+        <div class="paper-meta-r small">${sys.tpl.form_code ? `${bi('rpt.form_code')}: <strong>${esc(sys.tpl.form_code)}</strong><br>` : ''}${bi('rpt.month')}: <strong>${esc(ymLabel(f.ym))}</strong></div></div>
+      <div class="paper-meta small"><span>${bi('rpt.system')}: <strong>${esc(biText('rpt.n_machines', { N: sys.macs.length }))}</strong></span>
+        <span>${bi('rpt.area')}: <strong>${esc(nameText(ar) || '—')}</strong></span></div>
+      ${parts.map((p) => `<h3 class="paper-sec">${esc(p.m.machine_code)} · ${esc(nameText(p.m))}</h3>
+        ${p.err ? `<p class="muted small">${p.err.code === 'NETWORK_ERROR' ? bi('month.need_network') : esc(resMsg(p.err))}</p>`
+          : p.model.map((g) => `${g.shift ? `<p class="muted small">${bi('shift.name' + g.shift)}</p>` : ''}${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted small">${bi('month.no_data')}</p>`}`).join('')}
+      <p class="muted small">${bi('rpt.legend')}</p>
+      <div id="rp-me"></div>
+    </div>`;
+  wire();
+  scrollGridsToToday(view);
+  meMonthHtml(sys.macs.map((m) => m.machine_id), f.ym).then((html) => { const box = $('#rp-me', view); if (box && html) box.innerHTML = html; }).catch(() => {});
 }
 
 /** Tệp đã sẵn sàng: iPhone chỉ mở bảng Chia sẻ trong một lần chạm mới, nên đưa nút "Mở / lưu tệp" */

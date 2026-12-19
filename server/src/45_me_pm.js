@@ -221,3 +221,59 @@ function pmMe_(ctx) {
   list.sort(function (a, b) { return String(a.machine_code).localeCompare(String(b.machine_code)) || String(a.plan_code).localeCompare(String(b.plan_code)); });
   return Object.assign(base, { ok: okAny, code: code, stale: stale, fetched_at: at ? isoVN_(new Date(at)) : '', plans: list });
 }
+
+/**
+ * Việc M&E của tháng ym theo máy (d1.41 — biểu đầy đủ: phần B có cả việc làm ở M&E): {linked, ok, code, by: {machine_id: [{plan_id,
+ * plan_code, title_vi/zh, cycle, occ}]}}. occ giữ đợt có ngày KH hoặc ngày làm trong tháng. Chưa nối / M&E cũ (FORBIDDEN) / lỗi → by rỗng.
+ */
+function mePmMonth_(ym) {
+  var out = { linked: meLinked_(), ok: false, code: '', by: {} };
+  if (!out.linked) return out;
+  var r;
+  try { r = mePmFeed_(ym.slice(0, 4), false); } catch (e) { r = { ok: false, code: mePmErrCode_(e) }; }
+  if (!r.ok) { out.code = r.code || 'ERROR'; return out; }
+  out.ok = true;
+  if (r.stale) out.code = r.code || '';
+  var today = todayVN_();
+  var macs = {}, byCode = {};
+  readRows_('Machines').forEach(function (m) { macs[m.machine_id] = m; if (m.machine_code) byCode[m.machine_code] = m; });
+  (r.data.plans || []).forEach(function (pl) {
+    var mac = macs[pl.equipment_id] || (pl.equipment_code && byCode[pl.equipment_code]) || null;
+    if (!mac) return;
+    var occ = (pl.occurrences || []).filter(function (o) { return isDateStr_(String(o.date || '')); }).map(function (o) { return mePmOcc_(o, today); })
+      .filter(function (o) { return o.date.slice(0, 7) === ym || String(o.done || '').slice(0, 7) === ym; });
+    if (!occ.length) return;
+    occ.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    (out.by[mac.machine_id] = out.by[mac.machine_id] || []).push({
+      plan_id: String(pl.plan_id), plan_code: String(pl.plan_code || ''), title_vi: String(pl.title_vi || ''), title_zh: String(pl.title_zh || ''), cycle: mePmCycle_(pl), occ: occ
+    });
+  });
+  Object.keys(out.by).forEach(function (id) { out.by[id].sort(function (a, b) { return a.plan_code.localeCompare(b.plan_code); }); });
+  return out;
+}
+
+/** Dòng ghi chú trên phiếu khi đã nối M&E mà không đọc được lịch (lỗi mạng…); M&E cũ chưa có cửa đọc (FORBIDDEN) thì không ghi */
+function mePmNoteLine_(meM) {
+  if (!meM || !meM.linked || meM.code === 'FORBIDDEN') return '';
+  if (!meM.ok) return lab_('rpt.me_unread', { E: meM.code });
+  return meM.code ? lab_('rpt.me_stale') : '';
+}
+
+/**
+ * Biểu chính của máy (việc M&E in vào phần B của biểu này): biểu theo ngày/ca đầu tiên trong các biểu của máy trong tháng (theo mã biểu),
+ * không có thì biểu đầu tiên. md từ monthData_.
+ */
+function meHolderTid_(md) {
+  var tplById = {}, runsTpl = {};
+  md.templates.forEach(function (t) { tplById[t.template_id] = t; });
+  md.runs.forEach(function (r) { runsTpl[r.template_id] = true; });
+  var tpls = dossierTplsOf_(md.machine, md.assignments, tplById, runsTpl, md.ym, '');
+  var day = tpls.filter(function (t) { return t.frequency === 'DAY' || t.frequency === 'SHIFT'; })[0];
+  return day ? day.template_id : (tpls[0] ? tpls[0].template_id : '');
+}
+
+/** Việc M&E của máy để in kèm phiếu có biểu tpls: {tid, plans} hoặc null */
+function meFor_(meM, md) {
+  var plans = meM && meM.by ? meM.by[md.machine.machine_id] : null;
+  return plans && plans.length ? { tid: meHolderTid_(md), plans: plans } : null;
+}

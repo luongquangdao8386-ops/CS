@@ -67,6 +67,10 @@ test('web: Trưởng BP in hồ sơ tháng 11 — xem trước 2 thiết bị kh
     await page.click('#rpt-tab-ds');
     await page.waitForSelector('#ds-print');
     assert.equal(await page.getAttribute('#rpt-tab-ds', 'aria-selected'), 'true');
+    // d1.41: mặc định mỗi hệ một biểu; bài này giữ cách cũ (mỗi máy một mục) — xem tests/ui/system_sheet.test.mjs
+    assert.equal(await page.isChecked('#ds-group'), true);
+    await page.uncheck('#ds-group');
+    await page.waitForFunction(() => !document.querySelector('.ds-preview summary').textContent.includes('in thành'));
     const card = await page.textContent('.ds-card');
     assert.ok(card.includes('11/2026'), 'mặc định tháng vừa xong');
     assert.ok(card.includes('2 thiết bị · 2 biểu'), card);

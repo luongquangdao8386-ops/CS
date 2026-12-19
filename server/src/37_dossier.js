@@ -143,6 +143,7 @@ function dossierPlan_(ctx, p) {
     (runsBy[r.machine_id] = runsBy[r.machine_id] || {})[r.template_id] = true;
   });
   var locks = activeLocks_();
+  var tplsOf = {}; // machine_id → [template_id] vào tập (biểu theo hệ gom theo biểu)
   var macs = readRows_('Machines').filter(function (m) {
     if (!dossierAreaOk_(ctx, inArea, m.area_id)) return false;
     var asgs = asgBy[m.machine_id] || [], rt = runsBy[m.machine_id] || {};
@@ -153,18 +154,71 @@ function dossierPlan_(ctx, p) {
     var md = frozenMonth_({ ym: ym, machine: m, assignments: asgs, templates: Object.keys(ids).map(function (id) { return tplById[id]; }).filter(Boolean) }, locks, areas);
     var tb = {};
     md.templates.forEach(function (t) { tb[t.template_id] = t; });
-    return dossierTplsOf_(md.machine, md.assignments, tb, rt, ym, templateId).length > 0;
+    var list = dossierTplsOf_(md.machine, md.assignments, tb, rt, ym, templateId);
+    tplsOf[m.machine_id] = list.map(function (t) { return t.template_id; });
+    return list.length > 0;
   });
   var acode = function (m) { var a = areas[m.area_id]; return a ? String(a.area_code || a.name_vi || '') : '￿'; };
   macs.sort(function (a, b) { return acode(a).localeCompare(acode(b)) || macCmp_(a, b); });
-  var sections = macs.map(function (m) { return { k: 'M', id: m.machine_id }; });
+  var sections;
+  if (p.group === true) {
+    // Mỗi hệ thống một biểu (d1.41): máy cùng khu vực, cùng biểu gộp một mục, theo thứ tự máy đầu tiên của hệ; > 40 máy chia phần
+    var groups = {}, order = [];
+    macs.forEach(function (m) {
+      tplsOf[m.machine_id].forEach(function (tid) {
+        var key = (m.area_id || '') + '|' + tid;
+        if (!groups[key]) { groups[key] = { t: tid, ids: [] }; order.push(key); }
+        groups[key].ids.push(m.machine_id);
+      });
+    });
+    sections = [];
+    order.forEach(function (key) {
+      var gr = groups[key];
+      for (var i = 0; i < gr.ids.length; i += SYS_MAX_MACHINES_) sections.push({ k: 'S', t: gr.t, ids: gr.ids.slice(i, i + SYS_MAX_MACHINES_) });
+    });
+  } else sections = macs.map(function (m) { return { k: 'M', id: m.machine_id }; });
   if (p.utilities === true && !templateId && meterReady_()) {
     var anyMeter = readRows_('Meters').some(function (m) { return !m.archived_at && dossierAreaOk_(ctx, inArea, m.area_id); });
     if (anyMeter) sections.push({ k: 'U' });
   }
   if (!sections.length) throw validationError_([fieldError_('ym', 'DOSSIER_EMPTY')]);
   if (sections.length > DOSSIER_MAX_SECTIONS_) throw validationError_([fieldError_('ym', 'DOSSIER_TOO_BIG')]);
-  return { ym: ym, area_id: areaId, template_id: templateId, area: areaId ? areas[areaId] : null, template: templateId ? tplById[templateId] : null, sections: sections };
+  return { ym: ym, area_id: areaId, template_id: templateId, area: areaId ? areas[areaId] : null, template: templateId ? tplById[templateId] : null, sections: sections,
+    group: p.group === true, tplById: tplById };
+}
+
+/* ---------------- Biểu theo hệ (d1.41) ---------------- */
+
+var SYS_MAX_MACHINES_ = 40; // một biểu gộp tối đa 40 máy (hồ sơ tháng chia phần, báo cáo báo SYS_TOO_BIG)
+
+/** Máy có biểu tid trong tháng (gán chưa bỏ hoặc có lượt kiểm), khu vực mình (lọc đúng khu vực areaId), theo thứ tự hệ (macCmp_) */
+function sysMachineIds_(ctx, ym, tid, areaId) {
+  var ids = {};
+  readRows_('Assignments').forEach(function (a) { if (!a.archived_at && a.template_id === tid) ids[a.machine_id] = true; });
+  readRowsWhere_('Runs', ['template_id', 'work_date'], function (r) { return r.template_id === tid && String(r.work_date || '').slice(0, 7) === ym; })
+    .forEach(function (r) { if (!r.archived_at) ids[r.machine_id] = true; });
+  return readRows_('Machines').filter(function (m) { return ids[m.machine_id] && areaAllowed_(ctx.user, m.area_id) && (!areaId || m.area_id === areaId); })
+    .sort(macCmp_).map(function (m) { return m.machine_id; });
+}
+
+/**
+ * Phần của biểu theo hệ: [{md, tpl (bản mẫu của máy đó), me (việc M&E khi biểu này là biểu chính của máy)}] — chỉ máy còn biểu này trong
+ * tháng (dossierTplsOf_, kể cả tháng đã chốt) và trong khu vực người in.
+ */
+function sysParts_(ctx, ym, tid, ids, meM) {
+  var out = [];
+  ids.forEach(function (id) {
+    var md = monthData_(id, ym);
+    if (!areaAllowed_(ctx.user, md.machine.area_id)) return;
+    var tplById = {}, runsTpl = {};
+    md.templates.forEach(function (t) { tplById[t.template_id] = t; });
+    md.runs.forEach(function (r) { runsTpl[r.template_id] = true; });
+    var t = dossierTplsOf_(md.machine, md.assignments, tplById, runsTpl, ym, tid)[0];
+    if (!t) return;
+    var me = meFor_(meM, md);
+    out.push({ md: md, tpl: t, me: me && me.tid === tid ? me.plans : null });
+  });
+  return out;
 }
 
 /* ---------------- Tài liệu ---------------- */
@@ -241,7 +295,7 @@ function dossierCover_(pd, job, logo) {
 }
 
 /** Một mục thiết bị: trang mới, khung chung; trả mục lục của mục (bỏ qua khi máy không còn biểu nào vào tập) */
-function dossierMachine_(ctx, pd, job, sec, i, logo, dir, lk) {
+function dossierMachine_(ctx, pd, job, sec, i, logo, dir, lk, meM) {
   var md = monthData_(sec.id, job.ym);
   if (!areaAllowed_(ctx.user, md.machine.area_id)) return { k: 'M', skip: 'AREA' };
   var tplById = {}, runsTpl = {};
@@ -253,13 +307,44 @@ function dossierMachine_(ctx, pd, job, sec, i, logo, dir, lk) {
   if (!tpls.length) { base.skip = 'NO_TEMPLATE'; return base; }
   dossierBreak_(pd);
   pd.t0 = Date.now();
+  pd.budgetMs = DOSSIER_SECTION_MS_;
   base.grids = machineSheet_(pd, md, tpls, {
-    code: job.code, logo: logo, prepared: job.by_name, dir: dir, budgetAdj: 14,
+    code: job.code, logo: logo, prepared: job.by_name, dir: dir, budgetAdj: 14, me: meFor_(meM, md), meNote: mePmNoteLine_(meM),
     right: [lab_('ds.part', { N: i + 1, T: job.sections.length })].concat(dossierLockShort_(job, mac, lk))
-  }).map(function (g) {
-    return { f: g.form_code || g.template_code, s: g.shift, done: g.counts.done, due: g.counts.due, fail: g.counts.fail, miss: g.missed, exc: g.excused.length, open: g.open_fail,
-      pm: g.pm && g.pm.plan ? [g.pm.done, g.pm.plan, g.pm.open] : null };
-  });
+  }).map(dossierGridToc_);
+  return base;
+}
+
+function dossierGridToc_(g) {
+  return { f: g.form_code || g.template_code, s: g.shift, done: g.counts.done, due: g.counts.due, fail: g.counts.fail, miss: g.missed, exc: g.excused.length, open: g.open_fail,
+    pm: g.pm && g.pm.plan ? [g.pm.done, g.pm.plan, g.pm.open] : null };
+}
+
+/**
+ * Một mục biểu theo hệ (d1.41): các máy cùng khu vực có cùng biểu gộp một biểu (systemSheet_); hệ chỉ một máy thì phiếu một máy chỉ với biểu
+ * này. Mục lục: tên biểu + các máy.
+ */
+function dossierSystem_(ctx, pd, job, sec, i, logo, dir, lk, meM) {
+  var parts = sysParts_(ctx, job.ym, sec.t, sec.ids, meM);
+  var tpl = parts.length ? parts[0].tpl : findOne_('Templates', 'template_id', sec.t) || {};
+  var right = [lab_('ds.part', { N: i + 1, T: job.sections.length })];
+  if (!parts.length) return { k: 'M', code: '', vi: tpl.name_vi || '', zh: tpl.name_zh || '', area: '', skip: 'NO_TEMPLATE' };
+  var mac0 = parts[0].md.machine;
+  right = right.concat(dossierLockShort_(job, mac0, lk));
+  dossierBreak_(pd);
+  pd.t0 = Date.now();
+  pd.budgetMs = Math.min(90000, DOSSIER_SECTION_MS_ + 12000 * (parts.length - 1));
+  var o = { code: job.code, logo: logo, prepared: job.by_name, dir: dir, budgetAdj: 14, right: right, meNote: mePmNoteLine_(meM) };
+  var area = parts[0].md.area;
+  var areaTxt = area ? area.area_code || area.name_vi || '' : '';
+  var base;
+  if (parts.length === 1) {
+    base = { k: 'M', code: mac0.machine_code, vi: mac0.name_vi || '', zh: mac0.name_zh || '', area: areaTxt };
+    base.grids = machineSheet_(pd, parts[0].md, [parts[0].tpl], Object.assign(o, { me: parts[0].me ? { tid: sec.t, plans: parts[0].me } : null })).map(dossierGridToc_);
+  } else {
+    base = { k: 'M', code: '', vi: tpl.name_vi || '', zh: tpl.name_zh || '', area: areaTxt, sys: parts.map(function (x) { return x.md.machine.machine_code; }) };
+    base.grids = systemSheet_(pd, parts, o).map(dossierGridToc_);
+  }
   return base;
 }
 
@@ -312,7 +397,7 @@ function dossierStart_(ctx) {
     area_code: plan.area ? String(plan.area.area_code || '') : '',
     template_name: tpl ? (tpl.form_code ? tpl.form_code + ' · ' : '') + (tpl.name_vi || tpl.name_zh || '') : '',
     template_code: tpl ? String(tpl.form_code || tpl.template_code || '') : '',
-    scope: userAreas_(ctx.user), sections: plan.sections, next: 0, toc: [], lease: 0
+    scope: userAreas_(ctx.user), sections: plan.sections, next: 0, toc: [], lease: 0, group: plan.group
   };
   var lockKey = job.area_id || (job.scope.length === 1 ? job.scope[0] : '*');
   var ll = lockLine_(lockHistory_(job.ym, lockKey), userDirectory_());
@@ -334,7 +419,15 @@ function dossierStart_(ctx) {
   }
   return {
     job_id: job.id, code: code, ym: job.ym, total: job.sections.length, next: 0,
-    sections: job.sections.map(function (s) { var m = s.k === 'M' ? macById[s.id] : null; return m ? { k: 'M', code: m.machine_code, name_vi: m.name_vi || '', name_zh: m.name_zh || '' } : { k: s.k }; })
+    sections: job.sections.map(function (s) {
+      if (s.k === 'S') {
+        var t = plan.tplById[s.t] || {};
+        if (s.ids.length === 1 && macById[s.ids[0]]) { var m1 = macById[s.ids[0]]; return { k: 'S', code: m1.machine_code, name_vi: m1.name_vi || '', name_zh: m1.name_zh || '', n: 1, form: String(t.form_code || t.template_code || '') }; }
+        return { k: 'S', code: String(t.form_code || t.template_code || ''), name_vi: t.name_vi || '', name_zh: t.name_zh || '', n: s.ids.length };
+      }
+      var m = s.k === 'M' ? macById[s.id] : null;
+      return m ? { k: 'M', code: m.machine_code, name_vi: m.name_vi || '', name_zh: m.name_zh || '' } : { k: s.k };
+    })
   };
 }
 
@@ -353,9 +446,12 @@ function dossierStep_(ctx) {
     var lkRows = lockReady_() ? readRows_('MonthLocks').filter(function (l) { return l.ym === job.ym; }) : [];
     var lk = { rows: lkRows, areas: lkRows.length ? areasById_() : {}, dir: dir };
     var n = 0;
+    // Việc bảo dưỡng M&E của tháng (d1.41): đọc một lần mỗi bước (đệm 10 phút ở máy chủ)
+    var meM = job.sections.some(function (x) { return x.k !== 'U'; }) ? mePmMonth_(job.ym) : null;
     while (job.next < job.sections.length && (n === 0 || Date.now() - t0 < DOSSIER_STEP_MS_)) {
       var sec = job.sections[job.next];
-      var entry = sec.k === 'U' ? dossierUtil_(ctx, pd, job) : dossierMachine_(ctx, pd, job, sec, job.next, logo, dir, lk);
+      var entry = sec.k === 'U' ? dossierUtil_(ctx, pd, job)
+        : sec.k === 'S' ? dossierSystem_(ctx, pd, job, sec, job.next, logo, dir, lk, meM) : dossierMachine_(ctx, pd, job, sec, job.next, logo, dir, lk, meM);
       job.toc[job.next] = entry;
       job.next++;
       n++;
@@ -394,7 +490,9 @@ function dossierFillToc_(pd, job) {
         e.skip ? lab_('ds.skip_util') : lab_('ds.util_meters', { N: e.meters }), e.skip ? '' : (e.missing ? lab_('ds.util_missing', { N: e.missing }) : '—'),
         e.skip ? '' : (e.bal ? lab_('ds.util_bal', { N: e.bal }) : '—')];
     } else {
-      var name = (e.code || '') + ' · ' + (e.vi || e.zh || '') + (e.vi && e.zh ? '\n' + e.zh : '') + (e.area ? '  (' + e.area + ')' : '');
+      var name = e.sys
+        ? (e.vi || e.zh || '') + (e.vi && e.zh ? '\n' + e.zh : '') + (e.area ? '  (' + e.area + ')' : '') + '\n' + lab_('rpt.n_machines', { N: e.sys.length }) + ': ' + e.sys.join(', ')
+        : (e.code || '') + ' · ' + (e.vi || e.zh || '') + (e.vi && e.zh ? '\n' + e.zh : '') + (e.area ? '  (' + e.area + ')' : '');
       if (e.skip) cells = [String(i + 1), name, lab_('ds.skip_' + (e.skip === 'NO_TEMPLATE' ? 'tpl' : 'other')), '', '', ''];
       else {
         var g = e.grids || [];
@@ -474,7 +572,7 @@ function dossierFinish_(ctx) {
     var name = dossierFileName_(job);
     var fileId = '';
     var meta = { cs: 'dossier', v: 1, ym: job.ym, code: job.code, at: isoVN_(now_()), by: job.by, by_name: job.by_name, scope: job.scope,
-      area_id: job.area_id, area: job.area_name, template: job.template_name, sections: job.sections.length, totals: tot, locked: !!job.locked };
+      area_id: job.area_id, area: job.area_name, template: job.template_name, sections: job.sections.length, totals: tot, locked: !!job.locked, group: !!job.group };
     if (job.drive) {
       var folder = dossierSubFolder_(dossierSubFolder_(dossierSubFolder_(appFolder_(), DOSSIER_FOLDER_), job.ym.slice(0, 4)), job.ym.slice(5, 7));
       var f = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));

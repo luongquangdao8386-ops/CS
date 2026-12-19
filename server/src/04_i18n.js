@@ -90,6 +90,7 @@ var SUB_MSG = {
   JOB_GONE: ['Việc in đã hết hạn hoặc đã bị hủy — in lại từ đầu', '打印任务已过期或已取消，请重新打印'],
   JOB_BUSY: ['Máy chủ đang dựng phần trước, đợi vài giây', '服务器正在生成上一部分，请稍候'],
   JOB_NOT_DONE: ['Chưa dựng xong các mục của tập', '记录各项尚未生成完毕'],
+  SYS_TOO_BIG: ['Biểu này gán cho quá nhiều thiết bị để gộp một biểu (tối đa 40) — chọn khu vực hoặc in từng máy', '该表单分配的设备过多，无法合并为一张表（最多40台）——请选择区域或按设备打印'],
   ME_LINK_FAILED: ['Không kết nối được M&E (kiểm tra link /exec và mã kết nối)', '无法连接 M&E（请检查 /exec 链接和连接密钥）'],
   KEY_FORMAT: ['Mã kết nối phải dài ít nhất 24 ký tự', '连接密钥至少24个字符'],
   // Điện nước (d1.7)
