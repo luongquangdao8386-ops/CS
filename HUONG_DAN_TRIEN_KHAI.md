@@ -1408,3 +1408,20 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Báo cáo → chọn TB-0014 → tháng 12/2026: chỉ còn bảng Bình tích khí.
 
+## Phần BA — Bản 1.0.0-d1.45: Biểu mẫu trống — bảng to hơn, chữ ký sát cuối trang, lề trên/dưới sát mép
+
+**Vì sao:** anh gửi ảnh biểu trống KB-02 Máy sấy hấp thụ: bảng nhỏ, dưới khối ký còn trống gần 1/4 trang. Anh muốn ưu tiên phần bảng to ra, chữ ký sát mép dưới, lề trên/dưới sát mép nhất — cho **tất cả các biểu** (Báo cáo → Biểu mẫu trống).
+
+**Đã sửa (chỉ biểu mẫu trống; báo cáo tháng, Hồ sơ tháng không đổi):**
+- Lề trên và lề dưới **12 pt (≈ 4,2 mm)** thay 28 pt (≈ 1 cm). Lề trái/phải giữ nguyên.
+- Phần dành cho bảng tính lại theo số đo trên PDF thật của anh: bảng **giãn kín chỗ còn lại của trang**, hàng hạng mục cao hơn khoảng 25–30 % (KB-02: hàng ~15 pt → ~19 pt); biểu ít hạng mục thì chữ to hơn. Khối ký xuống sát cuối trang (chừa khoảng 12 pt dự phòng để không sang trang 2).
+- Đoạn trống Google tự thêm sau khối ký được thu nhỏ, để không đẩy ra một trang trắng.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. Mở `CS_MayChu_THAT` → **Sao lưu ngay** (Quản trị → Sao lưu).
+2. Apps Script → tệp `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/zen-carson-f3o3wg/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.45`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Báo cáo → Biểu mẫu trống → tải KB-02 (và một biểu theo ca nếu có): bảng to hơn, ô ký ở cuối trang, **vẫn một trang**. Nếu biểu nào sang trang 2 hoặc có trang trắng: chụp ảnh gửi Claude (chỉnh số dự phòng).
+

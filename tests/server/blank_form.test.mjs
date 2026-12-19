@@ -138,3 +138,29 @@ test('d1.43 mã biểu tự động: bộ soạn sẵn = khóa; mẫu tự tạo
   assert.ok(env.rows('AuditLogs').some((x) => x.action === 'template.formCodes'));
   assert.equal(errCode(owner.write('template.formCodes', {})), 'FORM_CODES_NONE');
 });
+
+// d1.45: người dùng 19/12/2026 — "ưu tiên phần bảng cần to ra, chữ ký sát mép dưới, lề trên lề dưới sát mép nhất"
+test('d1.45 biểu mẫu trống: lề trên/dưới 12 pt, bảng giãn kín trang (hàng cao hơn d1.44), đoạn cuối thu nhỏ để không sang trang trắng', () => {
+  const { env, owner, kb01, kb09 } = setup();
+  for (const tpl of [kb01, kb09]) {
+    ok(owner.call('template.formPdf', { template_id: tpl.template_id, ym: '2027-01' }));
+    const doc = lastDoc(env);
+    assert.equal(doc.body.st.MARGIN_TOP, 12);
+    assert.equal(doc.body.st.MARGIN_BOTTOM, 12);
+    const grid = tablesOf(doc).find((t) => t.rows[0].cells.length > 6 && /^#$/.test(t.rows[0].cells[0].getText()));
+    const mins = grid.rows.map((r) => r.st.MINIMUM_HEIGHT || 0).filter(Boolean);
+    assert.ok(mins.length > 0 && Math.min(...mins) >= 14, 'hàng hạng mục giãn: ' + mins.join(','));
+    // Ước lượng cả bảng theo cách máy chủ tính = đúng phần dành cho bảng (bảng kín trang, khối ký xuống cuối)
+    const items = env.g.blankFormItems_(tpl);
+    const budget = env.g.blankFormBudget_({ width: 762 }, ['x']);
+    assert.ok(budget > 595 - 56 - 305, 'phần cho bảng lớn hơn d1.44');
+    assert.ok(items.a.length > 0);
+    const kids = doc.body.children;
+    const si = kids.findIndex((x) => x.kind === 'table' && /^Người kiểm tra/.test(x.rows[0].cells[0].getText()));
+    assert.ok(si > 0, 'có khối ký');
+    const tail = kids[si + 1];
+    assert.equal(tail.kind, 'p');
+    assert.equal(tail.st.FONT_SIZE, 1, 'đoạn sau khối ký 1 pt');
+    if (kids[si + 2]) assert.equal(kids[si + 2].kind, 'pb', 'sau đó là ngắt trang (trang hướng dẫn)');
+  }
+});

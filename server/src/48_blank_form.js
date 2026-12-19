@@ -10,6 +10,30 @@
 var BF_BLANK_ = '________________';
 var BF_APPLY_MAX_ = 30; // dòng "Áp dụng cho": tối đa 30 máy, còn lại ghi "+N"
 
+/*
+ * Bố cục một trang biểu trống (d1.45, người dùng 19/12/2026: "ưu tiên phần bảng cần to ra, chữ ký sát mép dưới, lề trên lề dưới sát mép").
+ * Số đo từ PDF thật của Google (KB-02, d1.44, lề 28): khối tiêu đề + dòng Thiết bị/Khu vực/Tháng ≈ 68 pt; từ cuối bảng tới hết khối ký
+ * (không kể dòng chú giải) ≈ 152 pt; mỗi dòng chú giải 7 pt ≈ 9,8 pt + 2 pt trước đoạn. Bảng được phần còn lại trừ 12 pt dự phòng.
+ */
+var BF_MARGIN_V_ = 12; // lề trên/dưới (pt) ≈ 4,2 mm — sát mép nhưng máy in văn phòng vẫn in hết
+var BF_TOP_PT_ = 68, BF_BOTTOM_PT_ = 152, BF_SAFE_PT_ = 12;
+
+/** Chiều cao dành cho cả bảng hạng mục (pt): trang trừ lề, khối tiêu đề, dòng chú giải (ước lượng số dòng), bất thường + khối ký, dự phòng */
+function blankFormBudget_(pd, notes) {
+  var noteH = notes.reduce(function (a, t) { return a + 2 + pdfEstLines_(t, pd.width, 7) * 9.8; }, 0);
+  return Math.floor(595 - 2 * BF_MARGIN_V_ - BF_TOP_PT_ - BF_BOTTOM_PT_ - noteH - BF_SAFE_PT_);
+}
+
+/** Đoạn trống cuối trang (Google tự thêm sau bảng ký, cỡ 11 pt): thu nhỏ để không đẩy sang trang trắng khi bảng đã kín trang */
+function blankFormTail_(pd) {
+  pdfTry_('bf.tail', function () {
+    var n = pd.body.getNumChildren();
+    var last = n ? pd.body.getChild(n - 1) : null;
+    var p = last && last.getType() === DocumentApp.ElementType.PARAGRAPH ? last.asParagraph() : pd.body.appendParagraph('');
+    p.setAttributes(pdfAttrs_({ FONT_SIZE: 1, SPACING_BEFORE: 0, SPACING_AFTER: 0, LINE_SPACING: 1 }));
+  });
+}
+
 /** Cột kỳ của biểu trống: [{label, date?}] — theo ngày 1–31 (hoặc ngày của tháng chọn), tuần 1–5, tháng T1–T12 */
 function blankFormCols_(tpl, ym, shift) {
   var f = tpl.frequency;
@@ -85,7 +109,7 @@ function blankFormGrid_(tpl, items, ym, shift) {
       if (c && c.sym && !syms.some(function (x) { return x.sym === c.sym; })) syms.push({ sym: String(c.sym), vi: c.vi || '', zh: c.zh || '' });
     });
   });
-  return { head: head, rows: rows, colors: colors, nCols: head.length, sun: sun, extra: extra, syms: syms, tight: true };
+  return { head: head, rows: rows, colors: colors, nCols: head.length, sun: sun, extra: extra, syms: syms, tight: true, fitAll: true };
 }
 
 /** Máy đang gán mẫu này (gán còn dùng, máy còn dùng, khu vực người in) theo thứ tự máy */
@@ -112,15 +136,13 @@ function blankFormSheet_(pd, tpl, items, o) {
       : { label: lab_('rpt.month'), value: ym ? ym.slice(5, 7) + '/' + ym.slice(0, 4) : '_____/________' }
   ]);
   var g = blankFormGrid_(tpl, items, ym, o.shift);
-  // Phần dành cho các hàng hạng mục = trang (595 − lề 2 × 28) − phần còn lại (tiêu đề, dòng ô ghi, chú giải, Áp dụng cho, bảng bất thường
-  // 2 dòng, khối ký 3 hàng). d1.42 để 250 pt: Google giãn hàng cho kín chỗ nên ô ký sang trang 2 (người dùng báo 19/12/2026) → 305 pt,
-  // thêm 8 pt khi tiêu đề cột 2 dòng (có tháng: thứ dưới số ngày)
-  var twoLine = !!(ym && (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT'));
-  pdfGrid_(pd, g, 595 - 56 - 305 - (o.applies ? 10 : 0) - (twoLine ? 8 : 0));
   var sym = symLegend_([g]);
-  pdfText_(pdfNote_(pd, lab_('bf.legend') + (sym ? ' · ' + sym : '') + (items.b.length ? ' · ' + lab_(ym ? 'bf.legend_pm_plan' : 'bf.legend_pm') : '') +
-    (ym && tpl.off_days === true && (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') ? ' · ' + lab_('bf.legend_off') : '')), 7);
-  if (o.applies) pdfText_(pdfNote_(pd, lab_('bf.applies') + ': ' + o.applies), 7);
+  var notes = [lab_('bf.legend') + (sym ? ' · ' + sym : '') + (items.b.length ? ' · ' + lab_(ym ? 'bf.legend_pm_plan' : 'bf.legend_pm') : '') +
+    (ym && tpl.off_days === true && (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') ? ' · ' + lab_('bf.legend_off') : '')];
+  if (o.applies) notes.push(lab_('bf.applies') + ': ' + o.applies);
+  // d1.45: bảng chiếm hết phần còn lại của trang (budget = cả bảng), khối ký xuống sát cuối trang
+  pdfGrid_(pd, g, blankFormBudget_(pd, notes));
+  notes.forEach(function (n) { pdfText_(pdfNote_(pd, n), 7); });
   pdfHeading_(pd, lab_('rpt.abnormals'), 4, 8);
   var t = pdfPlain_(pd.body.appendTable([[lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_by')]]
     .concat([0, 1].map(function () { return ['', '', '', '', '']; }))));
@@ -135,6 +157,7 @@ function blankFormSheet_(pd, tpl, items, o) {
     for (var r = 1; r < 3; r++) t.getRow(r).setMinimumHeight(16);
   });
   pdfSign_(pd, '', true, 'bf.checked_by', true);
+  blankFormTail_(pd);
   return g;
 }
 
@@ -144,7 +167,7 @@ function blankFormGuide_(pd, tpl, items) {
     .concat(items.b.map(function (k, i) { return { no: 'B' + (i + 1), k: k }; }));
   var need = all.some(function (x) { return x.k.howVi || x.k.howZh || (x.k.stdZh && x.k.stdZh !== x.k.stdVi); });
   if (!need) return false;
-  pdfTry_('bf.break', function () { pd.body.appendPageBreak(); });
+  dossierBreak_(pd);
   pdfHeading_(pd, lab_('bf.guide_title'), 0, 11);
   pdfTable_(pd, ['#', lab_('rpt.col_item'), lab_('rpt.col_std'), lab_('bf.col_how'), lab_('rpt.me_cycle')], all.map(function (x) {
     var k = x.k;
@@ -175,10 +198,10 @@ function templateFormPdf_(ctx) {
   var shiftsAll = shiftsCfg_();
   var pd = pdfStart_({ wide: true, logo: null });
   pd.budgetMs = 30000;
-  pdfTry_('margins', function () { pd.body.setMarginTop(28).setMarginBottom(28); });
+  pdfTry_('margins', function () { pd.body.setMarginTop(BF_MARGIN_V_).setMarginBottom(BF_MARGIN_V_); });
   var logo = reportLogoBlob_();
   shifts.forEach(function (sh, i) {
-    if (i) pdfTry_('bf.break', function () { pd.body.appendPageBreak(); });
+    if (i) dossierBreak_(pd);
     var sc = sh ? shiftsAll.filter(function (x) { return String(x.no) === sh; })[0] : null;
     pd.t0 = Date.now();
     blankFormSheet_(pd, tpl, items, { logo: logo, ym: ym, shift: sh, applies: applies,

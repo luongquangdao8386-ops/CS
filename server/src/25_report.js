@@ -720,7 +720,8 @@ function pdfEstLines_(text, widthPt, size) {
  * fs = chữ hạng mục/tiêu chuẩn, mark = ký hiệu ô kiểm (✓ ✗ △ …), markLong = số đo ≥ 4 ký tự (cột ngày ~17 pt: số > 8 pt xuống dòng),
  * padV = đệm trên/dưới. Phiếu nhiều bảng (mẫu theo ca in cả 3 ca) hoặc không có budget: mức nhỏ nhất, không giãn.
  */
-function pdfGridScale_(g, many, rest, budget) {
+function pdfGridScale_(g, many, rest, budget, wPer) {
+  if (g.fitAll && budget) return pdfGridFit_(g, many, rest, budget, wPer);
   var levels = many
     ? [{ fs: 9, mark: 11, markLong: 8, padV: 2 }, { fs: 8, mark: 10, markLong: 8, padV: 2 }, { fs: 8, mark: 9, markLong: 8, padV: 1 }, { fs: 7, mark: 8, markLong: 8, padV: 1 }]
     : [{ fs: 10, mark: 12, markLong: 12, padV: 3 }, { fs: 9, mark: 11, markLong: 11, padV: 2 }, { fs: 8, mark: 10, markLong: 10, padV: 1 }];
@@ -759,6 +760,51 @@ function pdfGridScale_(g, many, rest, budget) {
   }
 }
 
+/**
+ * Biểu mẫu trống (d1.45, người dùng 19/12/2026: "ưu tiên phần bảng to ra, chữ ký sát mép dưới"): budget = chiều cao CẢ bảng (tiêu đề cột,
+ * hàng hạng mục, hàng Người kiểm / Người bảo dưỡng / Trưởng BP). Ước lượng tiêu đề cột và hàng cuối theo từng cỡ chữ (không trừ cố định
+ * như pdfGridScale_ cũ), chọn cỡ to nhất mà tổng hàng hạng mục (cộng 8 % dự phòng xuống dòng) vừa phần còn lại, rồi giãn hàng hạng mục
+ * cho kín đúng phần đó (minH không trừ 1) — bảng chiếm hết chỗ, khối ký xuống sát cuối trang.
+ */
+function pdfGridFit_(g, many, rest, budget, wPer) {
+  var levels = many
+    ? [{ fs: 10, mark: 11, markLong: 8, padV: 2 }, { fs: 9, mark: 11, markLong: 8, padV: 2 }, { fs: 8, mark: 10, markLong: 8, padV: 2 },
+      { fs: 8, mark: 9, markLong: 8, padV: 1 }, { fs: 7, mark: 8, markLong: 8, padV: 1 }, { fs: 7, mark: 8, markLong: 7, padV: 0 }, { fs: 6, mark: 7, markLong: 6, padV: 0 }]
+    : [{ fs: 11, mark: 12, markLong: 12, padV: 3 }, { fs: 10, mark: 12, markLong: 12, padV: 3 }, { fs: 9, mark: 11, markLong: 11, padV: 2 },
+      { fs: 8, mark: 10, markLong: 10, padV: 1 }, { fs: 7, mark: 8, markLong: 7, padV: 0 }, { fs: 6, mark: 7, markLong: 6, padV: 0 }];
+  var ex = g.extra || [g.rows.length - 2, g.rows.length - 1];
+  var F = 3;
+  var pick = null;
+  for (var k = 0; k < levels.length; k++) {
+    var L = levels[k];
+    var lh = L.fs * 1.15, markH = L.mark * 1.15 * (many ? 1.15 : 1);
+    var headLines = 1;
+    g.head.forEach(function (h, c) { if (c >= F) headLines = Math.max(headLines, pdfEstLines_(h, Math.max(1, (wPer || 18) - 2), L.fs)); });
+    var best = null;
+    [0.5, 0.55, 0.6, 0.65, 0.7, 0.75].forEach(function (ratio) {
+      var wI = Math.round(rest * ratio), wS = rest - wI;
+      var hl = Math.max(headLines, pdfEstLines_(g.head[1], wI - 2, L.fs), pdfEstLines_(g.head[2], wS - 2, L.fs));
+      var fixed = hl * lh + 4.5, hs = [];
+      g.rows.forEach(function (row, i) {
+        var lines = Math.max(pdfEstLines_(row[1], wI - 4, L.fs), pdfEstLines_(row[2], wS - 4, L.fs));
+        if (ex.indexOf(i) >= 0) fixed += lines * lh + 2 * L.padV + 2.5;
+        else hs.push(Math.max(lines * lh, markH) + 2 * L.padV + 1);
+      });
+      var tot = fixed + hs.reduce(function (a, x) { return a + x; }, 0);
+      if (!best || tot < best.tot - 0.01) best = { tot: tot, fixed: fixed, hs: hs, wItem: wI, wStd: wS };
+    });
+    var b = budget - best.fixed;
+    var sum = best.hs.reduce(function (a, x) { return a + x; }, 0);
+    pick = { L: L, best: best, b: b };
+    if (sum * 1.08 <= b) break;
+  }
+  var minH = 0;
+  for (var m = 120; m > 0; m--) {
+    if (pick.best.hs.reduce(function (a, x) { return a + Math.max(x, m); }, 0) <= pick.b) { minH = m; break; }
+  }
+  return { fs: pick.L.fs, mark: pick.L.mark, markLong: pick.L.markLong, padV: pick.L.padV, minH: minH, wItem: pick.best.wItem, wStd: pick.best.wStd };
+}
+
 function pdfGrid_(pd, g, budget) {
   var t = pd.body.appendTable([g.head].concat(g.rows));
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
@@ -769,7 +815,7 @@ function pdfGrid_(pd, g, budget) {
   var wPer = many ? Math.max(14, Math.floor((avail - 218) / nPer)) : Math.min(64, Math.floor((avail - 240) / Math.max(1, nPer)));
   var rest = avail - wPer * nPer;
   // Cỡ chữ, đệm, chiều cao hàng, chia cột Hạng mục/Tiêu chuẩn theo nội dung (pdfGridScale_); ô kiểm chữ đậm, căn giữa cả dọc
-  var sc = pdfGridScale_(g, many, rest, budget);
+  var sc = pdfGridScale_(g, many, rest, budget, wPer);
   t.setColumnWidth(0, wNo).setColumnWidth(1, sc.wItem).setColumnWidth(2, sc.wStd);
   for (var c = F; c < g.nCols; c++) t.setColumnWidth(c, wPer);
   var fs = sc.fs, fsMark = sc.mark, padV = sc.padV;
