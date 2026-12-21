@@ -1,0 +1,127 @@
+# Lộ trình rà soát lỗi Checksheet (lập 21/12/2026, trên bản 1.0.0-d1.45)
+
+Mỗi phiên rà một phần của app. Anh mở phiên mới, chọn kho `luongquangdao8386-ops/CS`, dán **câu mở** của phiên đó. Làm lần lượt, không mở hai phiên cùng lúc.
+
+## Hiện trạng ngày 21/12/2026
+- 145 test máy chủ, 68 test giao diện, lint, quét bí mật: đều đạt.
+- Đã đọc: phần lõi ghi dữ liệu, đồng bộ, lượt kiểm, xử lý bất thường, lấy thiết bị từ M&E. **Chưa đọc:** điện nước, đăng nhập/quyền, phần lớn báo cáo, lưu trữ năm.
+- Thấy **6 lỗi có thật** mà bộ test chưa bắt được (bảng dưới). Chưa sửa lỗi nào.
+
+## Lỗi đã tái hiện — sửa ở phiên 1
+
+| Mã | Mức | Anh sẽ gặp gì | Vì sao | Chỗ trong mã |
+| --- | --- | --- | --- | --- |
+| L1 | Cao | Biểu theo tuần (KB-09 máy phát chạy thử) kiểm ngày 29/12 thì tháng 01/2027 vẫn in tuần W53 là **bỏ sót "–"**. Bảng tháng, PDF, Hồ sơ tháng đều sai. Xảy ra ở mọi tuần nằm vắt hai tháng | Tháng chỉ lấy lượt kiểm có *ngày kiểm* trong tháng, còn cột tuần thì hiện ở cả hai tháng. Lý do bỏ sót lọc cùng cách | `server/src/18_checks.js:269-271`, `js/pages/month.js:56`, `server/src/37_dossier.js` |
+| L2 | Cao | Mục Không đạt **đã xử lý** rồi, ai đó lưu lại phiếu (ví dụ ghi thêm việc bảo dưỡng) thì Chờ xử lý hiện **thêm một bất thường mới** của chính mục đó | Khi lưu lại, máy chủ chỉ đối chiếu bất thường đang mở, không thấy dòng đã xử lý nên tạo dòng mới | `server/src/18_checks.js:219` |
+| L3 | Cao | Nếu M&E trả danh sách rỗng (ví dụ xóa sạch dữ liệu thử bên M&E) thì Checksheet **ngừng toàn bộ máy và khu vực** ngay trong lần lấy tự động mỗi giờ | Không có chốt an toàn khi danh sách rỗng hoặc hụt quá nhiều máy | `server/src/10_machines.js:98` |
+| L4 | Vừa | Đổi tần suất mẫu đang dùng (ví dụ theo ngày → theo tuần) thì **các lượt đã kiểm biến mất** khỏi Bảng tháng và PDF của tháng chưa chốt. Dữ liệu gốc vẫn còn | Lượt cũ mang khóa kỳ kiểu cũ, bảng tìm theo khóa kiểu mới | `server/src/14_templates.js:52` |
+| L5 | Vừa | Hai người cùng ghi lý do cho một kỳ bỏ sót thì có **hai dòng lý do** | Không kiểm trùng gán mẫu + kỳ | `server/src/19_review.js:55` |
+| L6 | Thấp | Mẫu rất dài (thử với 60 hạng mục có cách kiểm) lưu xong báo **"Lỗi máy chủ"** dù đã lưu. 30 hạng mục thì bình thường | Phản hồi lưu vào một ô quá 50 000 ký tự, lỗi sau khi dữ liệu đã ghi | `server/src/08_ops.js:148` |
+
+Hướng sửa đề xuất:
+- **L1:** biểu tuần lấy lượt kiểm và lý do theo *khóa tuần* ở cả hai tháng. Sửa cùng lúc máy chủ và app.
+- **L2:** mục đã xử lý mà kết quả và ghi chú không đổi thì giữ nguyên. Người dùng đổi kết quả/ghi chú thì mới tạo bất thường mới.
+- **L3:** danh sách rỗng, hoặc mất quá nửa số máy đang dùng, thì không ghi và báo lỗi ở Trạng thái hệ thống. Bấm tay *Cập nhật từ M&E* vẫn chạy được nhưng phải xác nhận.
+- **L4:** mẫu đã có lượt kiểm thì không cho đổi tần suất, nhắc tạo mẫu mới.
+- **L5:** trả lỗi trùng, app hiện lý do đã có.
+- **L6:** thu gọn phản hồi lưu lại trong nhật ký thao tác.
+
+Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
+- **L1:** mẫu WEEK, kiểm 2026-12-29, xem tháng 2027-01 ngày 2027-01-08 → cột W53 đang là "–".
+- **L2:** mẫu 2 mục, lưu mục 1 Không đạt → `abnormal.resolve` → `check.submit` lại cùng `run_id`, chỉ thêm mục 2 → bảng Abnormals có RESOLVED + OPEN cùng mục.
+- **L3:** `linkMe` rồi đổi feed thành `{rev:'r9', locations:[], equipment:[]}` → `syncMachines_(false)` → mọi máy `active=false`.
+- **L4:** mẫu DAY có 3 lượt → `template.edit` chỉ đổi `frequency: 'WEEK'` → `monthGrid_` đếm 0 lượt.
+- **L5:** gọi `missed.reason` hai lần, khác `missed_id`, cùng gán + ngày → 2 dòng.
+- **L6:** `template.edit` 60 mục, mỗi mục `how_vi`/`how_zh` 20 ký tự → INTERNAL_ERROR "JSON cell too large" nhưng mẫu đã có trong sheet.
+
+## Các phiên
+
+| Phiên | Câu mở | Rà phần nào | Anh gửi kèm |
+| --- | --- | --- | --- |
+| 1 | `Checksheet – Rà soát phiên 1` | **Sửa 6 lỗi L1–L6** và thêm test. Phát hành ngay sau phiên | Không cần |
+| 2 | `Checksheet – Rà soát phiên 2` | **Lưu và đồng bộ**: ghi sheet, chống ghi trùng, mất mạng, hàng chờ, ảnh, nhiều máy cùng sửa, nâng bản app | Ảnh Tài khoản → Nhật ký kết nối (nếu còn thấy chậm) |
+| 3 | `Checksheet – Rà soát phiên 3` | **Phiếu kiểm hằng ngày**: ca/ngày/tuần/tháng, ngày nghỉ, chấm Đạt/Không đạt, mẫu và phiên bản mẫu, gán máy, bảo dưỡng trong biểu, quét QR | Không cần |
+| 4 | `Checksheet – Rà soát phiên 4` | **Việc của Trưởng bộ phận**: Chờ xử lý, xác nhận ngày, chốt/mở khóa tháng, chuẩn bị năm, lưu trữ năm | Không cần |
+| 5 | `Checksheet – Rà soát phiên 5` | **Báo cáo và bản in**: báo cáo máy, Hồ sơ tháng, biểu mẫu trống, Kế hoạch – Thực hiện, Excel | PDF thật từ app: một báo cáo máy, một Hồ sơ tháng, một biểu mẫu trống |
+| 6 | `Checksheet – Rà soát phiên 6` | **Điện nước – nhập số**: đồng hồ, chỉ số, số ước lượng, bảng nhập, thay đồng hồ, Excel | Không cần |
+| 7 | `Checksheet – Rà soát phiên 7` | **Điện nước – báo cáo**: chốt kỳ, tháng, năm, thất thoát, biểu đồ. Tính tay đối chiếu | PDF điện nước tháng gần nhất + ảnh sổ giấy cùng tháng |
+| 8 | `Checksheet – Rà soát phiên 8` | **Đăng nhập, quyền, bảo mật**: PIN, phiên, 4 cấp, khu vực, cửa đọc cho app khác | Không cần |
+| 9 | `Checksheet – Rà soát phiên 9` | **Vận hành và tổng kết**: nối M&E/ISO, sao lưu và thử khôi phục, dịch, dọn dữ liệu, tốc độ khi dữ liệu nhiều; dọn lại tài liệu hướng dẫn | Ảnh Quản trị → Trạng thái hệ thống |
+
+**Phát hành:** sau các phiên 1, 3, 5, 7, 9 để anh đỡ phải dán Code.gs nhiều lần. Phiên nào thấy lỗi nặng thì phát hành ngay.
+
+## Theo dõi
+
+| Phiên | Trạng thái | Nhánh | Bản | Kết quả |
+| --- | --- | --- | --- | --- |
+| Lập lộ trình | ✅ 21/12/2026 | `claude/amazing-ride-rjnhhq` | d1.45 (không đổi mã) | 6 lỗi L1–L6 |
+| 1 | Chưa làm | | | |
+| 2 | Chưa làm | | | |
+| 3 | Chưa làm | | | |
+| 4 | Chưa làm | | | |
+| 5 | Chưa làm | | | |
+| 6 | Chưa làm | | | |
+| 7 | Chưa làm | | | |
+| 8 | Chưa làm | | | |
+| 9 | Chưa làm | | | |
+
+---
+
+## Dành cho Claude — cách làm mỗi phiên
+
+1. Nạp skill `checksheet-cs`. `git fetch`, xem bảng **Theo dõi**: làm tiếp từ nhánh của phiên gần nhất nếu nhánh đó chưa vào `main`, không thì từ `origin/main`.
+2. Chạy `npm run check`, `npm run lint`, `npm run test:ui` (liên kết `node_modules/playwright` tới bản cài sẵn) để có mốc trước khi sửa.
+3. Đọc **hết** các tệp của phiên theo danh sách dưới. Nghi vấn nào cũng viết test tái hiện, không báo lỗi chỉ từ đọc mã.
+4. Sửa lỗi đã tái hiện, kèm test. Không làm tính năng mới, không đổi bố cục. Việc phải đổi cách dùng thì hỏi người dùng.
+5. Lỗi thuộc phần của phiên khác: ghi vào **Nghi vấn** của phiên đó, không sửa lan.
+6. Có sửa thì lên bản (4 chỗ số bản), viết phần HUONG_DAN, chạy lại toàn bộ test. Không có lỗi thì ghi "không thấy lỗi" và liệt kê đã kiểm gì.
+7. Cập nhật bảng Theo dõi, đẩy nhánh, cập nhật skill, kết thúc bằng mục **Phiên sau** có câu mở kèm tên nhánh. Không đẩy `main` khi người dùng chưa nói "phát hành Checksheet".
+
+### Phiên 1 — Sửa L1–L6
+- Tệp: như bảng lỗi. `17_judge` và `js/judge.js` phải sửa cùng nhau.
+- L1: kiểm cả tháng đã chốt (`frozenMonth_`), Hồ sơ tháng (`dossierPlan_`, mục lục đếm kỳ thiếu), Excel, và tuần vắt năm khi năm cũ đã lưu trữ.
+
+### Phiên 2 — Lưu và đồng bộ
+- Máy chủ: `00_config 01_util 02_schema 03_db 04_i18n 05_lock 08_ops 09_api 12_docs 13_sync`
+- App: `core sync sync-rules app main router drafts media dict` + `sw.js index.html config.js`
+- Nghi vấn (chưa tái hiện):
+  - `08_ops.js:135`: thao tác > 40 000 ký tự bị ngắt giữa chừng thì không chạy lại được, kẹt RECOVERY_REQUIRED.
+  - `replayPrepared_` ghi dòng với `sync_revision` cũ: máy khác đã qua mốc đó có thể không bao giờ nhận.
+  - Bootstrap chia trang theo vị trí dòng: dòng bị xóa giữa hai trang có thể làm sót bản ghi.
+
+### Phiên 3 — Phiếu kiểm hằng ngày
+- Máy chủ: `11_library 14_templates 16_assign 17_judge 18_checks 27_iso 28_daily 29_purge 36_forms 40_pm_data 41_pm`
+- App: `data judge form std-edit scan qr-worker ui shell` + `pages/home today check history machines templates`
+- Nghi vấn: sửa mẫu hoặc đổi giờ ca khi điện thoại khác còn phiếu chưa gửi; ca qua nửa đêm ở ngày cuối tháng; bảo dưỡng quá hạn khi máy ngừng rồi dùng lại.
+
+### Phiên 4 — Việc của Trưởng bộ phận
+- Máy chủ: `19_review 38_month_lock 43_archive 46_year_prep`
+- App: `pages/pending month archive`
+- Nghi vấn: tuần vắt tháng khi tháng trước đã chốt; máy chuyển khu vực sau khi xác nhận/chốt; ghi lý do bỏ sót rồi mới có lượt kiểm gửi muộn.
+
+### Phiên 5 — Báo cáo và bản in
+- Máy chủ: `25_report 37_dossier 48_blank_form`
+- App: `report-logo xlsx labels` + `pages/reports dossier blank-forms pm-report`
+- Nghi vấn: `25_report.js:511` lấy gán mẫu đầu tiên, app lại ưu tiên gán đang dùng → PDF có thể thiếu "bỏ sót". Đã tái hiện khi gọi thẳng máy chủ; các màn trong app dùng lại gán cũ nên người dùng chưa gặp.
+- Chưa từng đo trên Google thật: thời gian dựng Hồ sơ tháng, số trang biểu mẫu trống.
+
+### Phiên 6 — Điện nước: nhập số
+- Máy chủ: `31_meters 33_meter_events 34_meter_import`
+- App: `meters` + `pages/meters meter-events meter-excel meter-grid`
+- Chưa đọc. Kiểm: thay đồng hồ giữa kỳ, đổi hệ số, số ước lượng cạnh số thật, sửa số cũ, tháng đã chốt.
+
+### Phiên 7 — Điện nước: báo cáo
+- Máy chủ: `32_meter_period 35_meter_report 42_meter_loss 47_meter_year`
+- App: `chart meter-balance` + `pages/meter-report meter-year`
+- Chưa đọc. Kiểm: tính tay từ chỉ số thật; tổng 12 tháng = cả năm; app, PDF, Excel cùng một số.
+
+### Phiên 8 — Đăng nhập, quyền, bảo mật
+- Máy chủ: `06_auth 07_perm 20_users 39_ui_bg 44_iso_feed`
+- App: `auth bg` + `pages/account admin`
+- Chưa đọc. Kiểm: gọi thẳng máy chủ bằng từng cấp và ngoài khu vực cho mọi action; chữ người dùng nhập có được `esc()` khi hiện; khóa/đổi quyền có hiệu lực ngay.
+
+### Phiên 9 — Vận hành và tổng kết
+- Máy chủ: `10_machines 15_admin 21_i18n 23_backup 24_system 26_sample 30_cleanup 45_me_pm`
+- App: `me-pm` + `css/app.css i18n/labels.json tools/`
+- Kiểm: sao lưu khi đang có người ghi, viết và thử cách khôi phục; dữ liệu 2 năm × 40 máy; chạy lại toàn bộ test; viết tổng kết.
+- Đầu `HUONG_DAN_TRIEN_KHAI.md` còn ghi bản d1.35 → cập nhật.
