@@ -229,7 +229,11 @@ function installTriggers() {
  */
 function adminSyncMachinesNow() {
   dbReset_();
-  var out = syncMachines_(true);
+  var out;
+  try { out = syncMachines_(true); } catch (e) {
+    log_('Không lấy được danh sách từ M&E: ' + ((e.apiErrors && e.apiErrors[0] && e.apiErrors[0].message_vi) || e.message || e));
+    throw e;
+  }
   log_('Đã lấy danh sách từ M&E: ' + JSON.stringify(out));
 }
 

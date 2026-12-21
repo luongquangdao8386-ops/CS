@@ -56,6 +56,9 @@ function missedReason_(ctx) {
       else {
         var hasRun = findAllWhere2_('Runs', 'period_key', periodKey, 'assignment_id', asg.assignment_id).some(function (r) { return !r.archived_at; });
         if (hasRun) throw validationError_([fieldError_('period_key', 'STATUS_INVALID')]);
+        // Mỗi kỳ một lý do (d1.46): người khác đã ghi trước → trả lý do đó để app hiện, không thêm dòng thứ hai
+        var dup = findAllWhere2_('MissedReasons', 'period_key', periodKey, 'assignment_id', asg.assignment_id).filter(function (r) { return !r.archived_at; })[0];
+        if (dup) throw apiError_('VALIDATION_ERROR', { existing: projectRow_(ctx, dup) }, [fieldError_('period_key', 'MISSED_EXISTS')]);
       }
       var row = Object.assign({}, now || {}, tr.values, {
         missed_id: p.missed_id, assignment_id: asg.assignment_id, machine_id: asg.machine_id, template_id: asg.template_id,

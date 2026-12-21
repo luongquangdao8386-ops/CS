@@ -5,7 +5,7 @@ Mỗi phiên rà một phần của app. Anh mở phiên mới, chọn kho `luon
 ## Hiện trạng ngày 21/12/2026
 - 145 test máy chủ, 68 test giao diện, lint, quét bí mật: đều đạt.
 - Đã đọc: phần lõi ghi dữ liệu, đồng bộ, lượt kiểm, xử lý bất thường, lấy thiết bị từ M&E. **Chưa đọc:** điện nước, đăng nhập/quyền, phần lớn báo cáo, lưu trữ năm.
-- Thấy **6 lỗi có thật** mà bộ test chưa bắt được (bảng dưới). Chưa sửa lỗi nào.
+- Thấy **6 lỗi có thật** mà bộ test chưa bắt được (bảng dưới). **Đã sửa cả 6 ở phiên 1 (d1.46).**
 
 ## Lỗi đã tái hiện — sửa ở phiên 1
 
@@ -55,7 +55,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | Phiên | Trạng thái | Nhánh | Bản | Kết quả |
 | --- | --- | --- | --- | --- |
 | Lập lộ trình | ✅ 21/12/2026 | `claude/amazing-ride-rjnhhq` | d1.45 (không đổi mã) | 6 lỗi L1–L6 |
-| 1 | Chưa làm | | | |
+| 1 | ✅ 21/12/2026, chờ phát hành | `claude/quirky-bell-3uooio` | d1.46 | Sửa đủ L1–L6; thêm 12 test máy chủ + 3 test giao diện; HUONG_DAN Phần BB |
 | 2 | Chưa làm | | | |
 | 3 | Chưa làm | | | |
 | 4 | Chưa làm | | | |
@@ -97,7 +97,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 4 — Việc của Trưởng bộ phận
 - Máy chủ: `19_review 38_month_lock 43_archive 46_year_prep`
 - App: `pages/pending month archive`
-- Nghi vấn: tuần vắt tháng khi tháng trước đã chốt; máy chuyển khu vực sau khi xác nhận/chốt; ghi lý do bỏ sót rồi mới có lượt kiểm gửi muộn.
+- Nghi vấn: tuần vắt tháng khi một trong hai tháng đã chốt (từ d1.46 lượt của tuần đó in ở cả hai tháng nhưng khóa chỉ xét tháng của *ngày kiểm*: tháng 12 đã chốt, kiểm W53 ngày 02/01 thì bản in lại tháng 12 đổi từ "–" thành có kết quả; Không đạt chưa xử lý của tuần đó đếm ở mục lục cả hai tháng); máy chuyển khu vực sau khi xác nhận/chốt; ghi lý do bỏ sót rồi mới có lượt kiểm gửi muộn.
 
 ### Phiên 5 — Báo cáo và bản in
 - Máy chủ: `25_report 37_dossier 48_blank_form`
@@ -128,4 +128,11 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 
 ## Ghi chú cho phiên sau
 - **Không gửi thẻ skill, không nhắc người dùng lưu skill** (21/12/2026: người dùng làm trên điện thoại, đã thử cả `.skill` và `.plugin` đều không lưu được). Quy tắc này thay phần "đóng gói skill gửi người dùng bấm Lưu" trong skill `checksheet-cs`. Skill trong tài khoản dừng ở d1.45; điều gì mới thì ghi vào mục này.
+- **d1.46 (phiên 1):**
+  - `inMonthPer_` (`17_judge`) = `inMonthPer` (`js/judge.js`): bản ghi tuần nối hai tháng thuộc cả hai tháng. Chỗ nào lọc lượt kiểm, bất thường, lý do theo tháng để **hiện bảng** thì dùng hàm này; đếm khi chốt tháng và `dossierPlan_` vẫn theo ngày kiểm.
+  - `dropSpill_` (`18_checks`): bản ghi có ngày ở tháng kia chỉ giữ khi biểu tuần đó có bảng trong tháng đang xem.
+  - App đọc tháng từ dữ liệu trên máy khi **Thứ Hai của tuần đầu tháng** còn trong `runs_sync_days` (chỉ với máy có biểu tuần), không thì hỏi `check.month`.
+  - Mã lỗi mới: `ME_MASS_DEACTIVATE` (`data` có số máy, khu vực thiếu; gửi lại kèm `confirm: true`), `FREQ_HAS_RUNS`, `MISSED_EXISTS` (`data.existing`). App: `fieldErr(res, code)` ở `form.js`, `confirmMassGone` ở `machines.js`.
+  - `opResultJson_` (`08_ops`): kết quả > 45 000 ký tự lưu bản rút gọn có `trimmed`. Trả lời ngay vẫn đủ, chỉ lần gửi lại mới nhận bản rút gọn.
+  - L4 chỉ xét kỳ ghi theo tần suất **đang dùng**, nên biểu lỡ đổi trước d1.46 vẫn đổi lại được.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

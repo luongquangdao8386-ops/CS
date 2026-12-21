@@ -4,8 +4,9 @@ import { bi, esc, fmtDate, fmtDateTime, nameText, uuid } from '../core.js';
 import { ICON, dialog, toast, $, $$ } from '../ui.js';
 import { openAbnormals, missedPeriods, unconfirmedDays, dueList, mapOf, recs, roleLevel, myAreas, inMyAreas, monthLock, today, users, userName, weekday, backdateDays, yearPrepGaps, can } from '../data.js';
 import { addDaysIso } from '../judge.js';
-import { writeOnline, writeWithPin, writeFail, oneLang, busy } from '../form.js';
+import { writeOnline, writeWithPin, writeFail, oneLang, busy, fieldErr } from '../form.js';
 import { app, afterCommit } from '../app.js';
+import { upsertLocal } from '../sync.js';
 import { periodLabel } from './check.js';
 import { pendingMeterEvents } from '../meters.js';
 import { approveRole, pendingEventHtml, wireEventButtons } from './meter-events.js';
@@ -170,6 +171,19 @@ export async function renderPending(view, { shell }) {
     if (!text) return;
     busy(b, true);
     const res = await writeOnline('missed.reason', { missed_id: uuid(), assignment_id: aid, work_date: wd, shift: s, ...oneLang('reason', text) });
+    // Người khác đã ghi lý do cho kỳ này (d1.46): hiện lý do đó, kỳ này hết trong danh sách
+    if (fieldErr(res, 'MISSED_EXISTS') && res.data && res.data.existing) {
+      const x = res.data.existing;
+      await upsertLocal('MISSED', x);
+      await dialog({
+        title: bi('pend.reason_exists'),
+        body: `<p><strong>${esc([x.reason_vi, x.reason_zh].filter(Boolean).join(' · '))}</strong></p><p class="muted small">${esc(x.recorded_by_name || userName(await users(), x.recorded_by))} · ${esc(fmtDateTime(x.recorded_at))}</p>`,
+        actions: [{ label: bi('btn.close'), kind: 'primary', value: true }]
+      });
+      await afterCommit();
+      again();
+      return;
+    }
     if (res.ok) { toast(bi('form.saved'), 'ok'); await afterCommit(); again(); return; }
     busy(b, false);
     writeFail(res);

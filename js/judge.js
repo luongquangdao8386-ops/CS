@@ -204,6 +204,17 @@ export function isoWeekKey(iso) {
   return y + '-W' + (w < 10 ? '0' : '') + w;
 }
 
+/** Bản ghi thuộc bảng tháng ym? — như inMonthPer_ của máy chủ: theo ngày làm việc; tuần nối hai tháng thuộc cả hai tháng (d1.46) */
+export function inMonthPer(r, ym) {
+  const wd = String(r.work_date || '').slice(0, 10);
+  if (wd.slice(0, 7) === ym) return true;
+  if (!wd || !/^\d{4}-W\d{2}$/.test(String(r.period_key || ''))) return false;
+  const mon = weekMonday(wd);
+  return mon.slice(0, 7) === ym || addDaysIso(mon, 6).slice(0, 7) === ym;
+}
+/** Thứ Hai của tuần có ngày iso */
+export function weekMonday(iso) { return addDaysIso(iso, 1 - (new Date(iso + 'T00:00:00Z').getUTCDay() || 7)); }
+
 /* Lịch ngày nghỉ (d1.11) — như offCal_/offDayKind_/tplOffDay_ của máy chủ. settings: off_weekdays "7" (1 = Thứ Hai … 7 = Chủ nhật),
  * off_dates_json [{d:'2027-01-01', t:'HOLIDAY'|'TET'}]. Thiếu cài đặt (máy chủ cũ) = không có ngày nghỉ. */
 export const OFF_DATE_KINDS = ['HOLIDAY', 'TET'];

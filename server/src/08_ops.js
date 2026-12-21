@@ -76,6 +76,28 @@ function applyWrites_(writes, replay) {
   Object.keys(inserts).forEach(function (s) { insertRows_(s, inserts[s]); });
 }
 
+var OP_RESULT_MAX_ = 45000; // một ô Google Sheets tối đa 50 000 ký tự
+
+/**
+ * Kết quả ghi vào Operations.result_json để trả lại khi app gửi lại cùng thao tác. Dài quá một ô (mẫu nhiều hạng mục, cách kiểm dài) thì bỏ
+ * phần lớn nhất trước (vd items), giữ mã và record_version, đánh dấu trimmed — trước d1.46 lỗi ở đây làm app báo lỗi dù đã lưu xong.
+ */
+function opResultJson_(result) {
+  var s = JSON.stringify(result || null);
+  if (s.length <= OP_RESULT_MAX_) return s;
+  var o = Object.assign({}, result), cut = [];
+  while (s.length > OP_RESULT_MAX_) {
+    var big = '', n = 0;
+    Object.keys(o).forEach(function (k) { var l = k === 'trimmed' ? 0 : (JSON.stringify(o[k]) || '').length; if (l > n) { n = l; big = k; } });
+    if (!big) return 'null';
+    delete o[big];
+    cut.push(big);
+    o.trimmed = cut;
+    s = JSON.stringify(o);
+  }
+  return s;
+}
+
 function replayPrepared_(ctx, ex) {
   var intent = ex.intent_json;
   if (!intent || !intent.writes) throw apiError_('RECOVERY_REQUIRED', { operation_state: 'PREPARED' });
@@ -90,7 +112,7 @@ function replayPrepared_(ctx, ex) {
   if (Object.keys(su).length) stateWrite_(st, su, ctx.user.user_id);
   if (intent.audit) writeAudit_(intent.audit);
   writeCells_('Operations', ex.__row, {
-    state: 'COMMITTED', result_code: 'OK', committed_at: isoVN_(now_()), result_json: JSON.stringify(intent.result || null)
+    state: 'COMMITTED', result_code: 'OK', committed_at: isoVN_(now_()), result_json: opResultJson_(intent.result)
   });
   return { ok: true, code: 'DUPLICATE_OPERATION', state: 'COMMITTED', data: intent.result || null, record_version: intent.result ? intent.result.record_version : null };
 }
@@ -145,7 +167,7 @@ function executeWrite_(ctx, opts) {
     stateWrite_(st, su, ctx.user.user_id);
     if (audit) writeAudit_(audit);
     writeCells_('Operations', opRow.__row, {
-      state: 'COMMITTED', result_code: 'OK', committed_at: isoVN_(now_()), result_json: JSON.stringify(plan.result || null)
+      state: 'COMMITTED', result_code: 'OK', committed_at: isoVN_(now_()), result_json: opResultJson_(plan.result)
     });
     return { ok: true, code: 'OK', state: 'COMMITTED', data: plan.result || null, record_version: plan.record_version };
   });

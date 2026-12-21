@@ -1425,3 +1425,24 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Báo cáo → Biểu mẫu trống → tải KB-02 (và một biểu theo ca nếu có): bảng to hơn, ô ký ở cuối trang, **vẫn một trang**. Nếu biểu nào sang trang 2 hoặc có trang trắng: chụp ảnh gửi Claude (chỉnh số dự phòng).
 
+## Phần BB — Bản 1.0.0-d1.46: Rà soát phiên 1 — sửa 6 lỗi
+
+**Vì sao:** rà soát cả app theo `LO_TRINH_RA_SOAT.md`, thấy 6 lỗi mà bộ test cũ chưa bắt được. Mỗi lỗi nay có test riêng.
+
+**Đã sửa:**
+- **Tuần nối hai tháng** (KB-09 máy phát chạy thử kiểm 29/12 = tuần W53): Bảng tháng, báo cáo PDF/Excel, Hồ sơ tháng của **cả hai tháng** đều thấy lượt kiểm, dòng Không đạt và lý do bỏ sót của tuần đó. Trước đây tháng kia báo bỏ sót "–".
+- **Không đạt đã xử lý** không hiện lại ở Chờ xử lý khi người khác ghi thêm mục vào phiếu. Sửa kết quả hoặc ghi chú của chính mục đó thì vẫn báo mới.
+- **M&E trả danh sách trống hoặc thiếu quá nửa** số máy (hay khu vực) đang dùng: không ngừng máy nào, Trạng thái hệ thống → Kết nối M&E báo đỏ kèm số máy thiếu, giờ sau thử lại. Bấm tay *Cập nhật từ M&E* thì app hỏi lại; chọn **Vẫn cập nhật** mới ngừng.
+- **Đổi tần suất** biểu đã có lượt kiểm hoặc lý do bỏ sót: không cho, báo ngay dưới ô Tần suất. Cần tần suất khác thì tạo biểu mới, gán biểu mới rồi ngừng gán biểu cũ. Biểu chưa kiểm lần nào vẫn đổi được.
+- **Hai người ghi lý do cho cùng một kỳ:** người sau thấy lý do đã có, không thành hai dòng.
+- **Mẫu rất dài** (khoảng 60 hạng mục có cách kiểm): lưu xong không còn báo "Lỗi máy chủ".
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/quirky-bell-3uooio/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.46`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh: Mẫu → mở một biểu đang dùng → đổi Tần suất → Lưu → phải báo *Biểu đã có lượt kiểm theo tần suất cũ…* (chưa lưu gì).
+
+**Lưu ý:** lý do trùng hoặc bất thường trùng đã sinh ra trước bản này vẫn còn trong dữ liệu. Bất thường trùng thì xử lý ở Chờ xử lý như thường.

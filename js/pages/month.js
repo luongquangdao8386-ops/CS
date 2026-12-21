@@ -4,7 +4,7 @@ import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } f
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
 import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, macCmp } from '../data.js';
-import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay } from '../judge.js';
+import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay, inMonthPer, weekMonday } from '../judge.js';
 import { stateBadge } from './today.js';
 
 const state = { m: '', ym: '', t: '', shift: '', item: '', day: '' };
@@ -33,7 +33,11 @@ export async function monthData(machineId, ym) {
   const first = ym + '-01';
   // Tháng có ngày cũ hơn số ngày lượt kiểm giữ trên máy (runs_sync_days < 31): hỏi máy chủ, kẻo ngày đầu tháng thành "bỏ sót";
   // mất mạng thì tháng đang chạy vẫn xem phần còn trên máy
-  let local = first >= localFrom() || (ym === ymOf(today()) && !navigator.onLine);
+  // Máy có biểu tuần (d1.46): tuần đầu tháng có thể kiểm từ cuối tháng trước → tính từ Thứ Hai của tuần đó
+  const tplFreq = new Map((await recs('TEMPLATE')).map((t) => [t.template_id, t.frequency]));
+  const assignments = (await recs('ASSIGNMENT')).filter((a) => a.machine_id === machineId);
+  const from = assignments.some((a) => tplFreq.get(a.template_id) === 'WEEK') ? weekMonday(first) : first;
+  let local = from >= localFrom() || (ym === ymOf(today()) && !navigator.onLine);
   // Tháng đã chốt có ảnh chụp lúc chốt (d1.33): hỏi máy chủ khi có mạng — mẫu, gán, lịch nghỉ như bản đã ký
   if (local && navigator.onLine) {
     const m0 = await byId('MACHINE', machineId);
@@ -53,9 +57,15 @@ export async function monthData(machineId, ym) {
   }
   const mac = await byId('MACHINE', machineId);
   if (!mac) return { ok: false, code: 'NOT_FOUND' };
-  const inM = (r) => String(r.work_date || '').slice(0, 7) === ym;
-  const assignments = (await recs('ASSIGNMENT')).filter((a) => a.machine_id === machineId);
-  const runs = (await recs('RUN')).filter((r) => r.machine_id === machineId && inM(r));
+  const own = (r) => String(r.work_date || '').slice(0, 7) === ym;
+  const inPer = (await recs('RUN')).filter((r) => r.machine_id === machineId && inMonthPer(r, ym));
+  // Tuần nối hai tháng thuộc cả hai tháng (d1.46); bản ghi có ngày ở tháng kia chỉ giữ khi biểu tuần đó có bảng trong tháng này (dropSpill_ của máy chủ)
+  const tplOn = new Set((await recs('TEMPLATE')).filter((t) => t.active).map((t) => t.template_id));
+  const weekly = new Set([...inPer.filter(own).map((r) => r.template_id),
+    ...(mac.active ? assignments.filter((a) => a.active && tplOn.has(a.template_id) && (!a.start_date || String(a.start_date) <= ym + '-31')).map((a) => a.template_id) : [])]
+    .filter((id) => tplFreq.get(id) === 'WEEK'));
+  const inM = (r) => own(r) || (weekly.has(r.template_id) && inMonthPer(r, ym));
+  const runs = inPer.filter(inM);
   const tplIds = new Set([...assignments.map((a) => a.template_id), ...runs.map((r) => r.template_id)]);
   const items = new Map();
   for (const ti of await recs('TEMPLATE_ITEM')) if (tplIds.has(ti.template_id)) (items.get(ti.template_id) || items.set(ti.template_id, []).get(ti.template_id)).push(ti);
@@ -63,7 +73,7 @@ export async function monthData(machineId, ym) {
     ok: true, source: 'local', machine: mac, area: await byId('AREA', mac.area_id), runs,
     abnormals: (await recs('ABNORMAL')).filter((a) => a.machine_id === machineId && inM(a) && a.status !== 'CANCELLED'),
     missed: (await recs('MISSED')).filter((x) => x.machine_id === machineId && inM(x)),
-    confirms: (await recs('DAY_CONFIRM')).filter((c) => inM(c) && (c.area_id === '*' || c.area_id === mac.area_id)),
+    confirms: (await recs('DAY_CONFIRM')).filter((c) => own(c) && (c.area_id === '*' || c.area_id === mac.area_id)),
     assignments, templates: (await recs('TEMPLATE')).filter((t) => tplIds.has(t.template_id)), items
   };
 }

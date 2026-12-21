@@ -216,9 +216,13 @@ function checkSubmit_(ctx) {
       if (now) cUpdate_(ctx, row); else cNew_(ctx, row);
       var writes = [{ sheet: 'Runs', mode: now ? 'update' : 'insert', row: row }];
       // Bất thường: một dòng mỗi mục Không đạt; mục hết Không đạt khi sửa lượt → Đã hủy; mục đã xử lý giữ nguyên
-      var olds = now ? findAll_('Abnormals', 'run_id', p.run_id).filter(function (a) { return a.status === 'OPEN' && !a.archived_at; }) : [];
-      var openByKey = {};
-      olds.forEach(function (a) { openByKey[a.item_key] = a; });
+      var olds = now ? findAll_('Abnormals', 'run_id', p.run_id).filter(function (a) { return !a.archived_at; }) : [];
+      var openByKey = {}, doneByKey = {}, prevSig = {};
+      olds.forEach(function (a) {
+        if (a.status === 'OPEN') openByKey[a.item_key] = a;
+        else if (a.status === 'RESOLVED') doneByKey[a.item_key] = true;
+      });
+      (now && Array.isArray(now.results_json) ? now.results_json : []).forEach(function (o) { if (o.result === 'FAIL') prevSig[o.item_key] = resultSig_(o); });
       var abn = [];
       ev.results.forEach(function (r) {
         if (r.result !== 'FAIL') return;
@@ -235,6 +239,9 @@ function checkSubmit_(ctx) {
           cUpdate_(ctx, u);
           writes.push({ sheet: 'Abnormals', mode: 'update', row: u });
           abn.push(u);
+        } else if (doneByKey[r.item_key] && prevSig[r.item_key] === resultSig_(r)) {
+          // Đã xử lý và kết quả mục này không đổi (d1.46): người khác ghi thêm mục / thêm ảnh vào phiếu không báo lại lần nữa
+          return;
         } else {
           var n = cNew_(ctx, Object.assign({ abnormal_id: uuid_(), reported_by: r.by || row.checked_by, reported_at: isoVN_(now_()), status: 'OPEN', resolution_vi: '', resolution_zh: '', resolved_by: '', resolved_at: '' }, fields));
           writes.push({ sheet: 'Abnormals', mode: 'insert', row: n });
@@ -266,12 +273,14 @@ function monthData_(machineId, ym) {
   assertNotArchived_(ym, 'ym');
   var mac = findOne_('Machines', 'machine_id', machineId);
   if (!mac) throw apiError_('NOT_FOUND');
-  var inMonth = function (r) { return String(r.work_date || '').slice(0, 7) === ym && !r.archived_at; };
+  var inMonth = function (r) { return inMonthPer_(r, ym) && !r.archived_at; };
   // Lọc theo máy + tháng trên hai cột trước, chỉ đọc trọn các dòng của tháng (không đọc mọi lượt kiểm từ trước tới nay của máy)
-  var macMonth = function (r) { return r.machine_id === mac.machine_id && String(r.work_date || '').slice(0, 7) === ym; };
-  var runs = readRowsWhere_('Runs', ['machine_id', 'work_date'], macMonth).filter(inMonth);
-  var abn = readRowsWhere_('Abnormals', ['machine_id', 'work_date'], macMonth).filter(function (a) { return inMonth(a) && a.status !== 'CANCELLED'; });
-  var missed = readRowsWhere_('MissedReasons', ['machine_id', 'work_date'], macMonth).filter(inMonth);
+  // Tuần nối hai tháng (d1.46): lượt kiểm, bất thường, lý do của tuần đó thuộc cả hai tháng (inMonthPer_)
+  var macMonth = function (r) { return r.machine_id === mac.machine_id && inMonthPer_(r, ym); };
+  var perCols = ['machine_id', 'work_date', 'period_key'];
+  var runs = readRowsWhere_('Runs', perCols, macMonth).filter(inMonth);
+  var abn = readRowsWhere_('Abnormals', perCols, macMonth).filter(function (a) { return inMonth(a) && a.status !== 'CANCELLED'; });
+  var missed = readRowsWhere_('MissedReasons', perCols, macMonth).filter(inMonth);
   var confirms = readRows_('DayConfirms').filter(function (c) { return inMonth(c) && (c.area_id === '*' || c.area_id === mac.area_id); });
   var asg = findAll_('Assignments', 'machine_id', mac.machine_id).filter(function (a) { return !a.archived_at; });
   var tplIds = {};
@@ -280,7 +289,22 @@ function monthData_(machineId, ym) {
   var templates = readRows_('Templates').filter(function (t) { return tplIds[t.template_id]; });
   var area = mac.area_id ? findOne_('Areas', 'area_id', mac.area_id) : null;
   // Tháng đang chốt có ảnh chụp lúc chốt (d1.33): mẫu, gán, lịch nghỉ như bản đã ký
-  return frozenMonth_({ machine: mac, area: area, ym: ym, runs: runs, abnormals: abn, missed: missed, confirms: confirms, assignments: asg, templates: templates });
+  return dropSpill_(frozenMonth_({ machine: mac, area: area, ym: ym, runs: runs, abnormals: abn, missed: missed, confirms: confirms, assignments: asg, templates: templates }));
+}
+
+/**
+ * Bản ghi của tuần nối hai tháng mà ngày làm việc ở tháng kia (d1.46) chỉ giữ khi biểu tuần đó có bảng trong tháng này
+ * (theo lượt kiểm trong tháng và gán — dossierTplsOf_, như kế hoạch Hồ sơ tháng): biểu đã ngừng gán không ra bảng chỉ vì tuần chung.
+ */
+function dropSpill_(md) {
+  var own = function (r) { return String(r.work_date || '').slice(0, 7) === md.ym; };
+  if (md.runs.every(own) && md.abnormals.every(own) && md.missed.every(own)) return md;
+  var tplById = {}, runsTpl = {}, keep = {};
+  md.templates.forEach(function (t) { tplById[t.template_id] = t; });
+  md.runs.filter(own).forEach(function (r) { runsTpl[r.template_id] = true; });
+  dossierTplsOf_(md.machine, md.assignments, tplById, runsTpl, md.ym, '').forEach(function (t) { if (t.frequency === 'WEEK') keep[t.template_id] = true; });
+  var f = function (r) { return own(r) || !!keep[r.template_id]; };
+  return Object.assign({}, md, { runs: md.runs.filter(f), abnormals: md.abnormals.filter(f), missed: md.missed.filter(f) });
 }
 
 /** check.month {machine_id, ym} — lượt kiểm, bất thường, lý do bỏ sót, xác nhận ngày của một máy trong một tháng */

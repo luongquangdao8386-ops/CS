@@ -4,7 +4,7 @@ import { bi, biText, esc, uuid, nameText, fmtDateTime } from '../core.js';
 import { ICON, dialog, toast, h, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
 import { recs, byId, mapOf, roleLevel, boot, dueList, inMyAreas, templateItems, macCmp } from '../data.js';
-import { writeOnline, writeFail, showErrors, busy } from '../form.js';
+import { writeOnline, writeFail, showErrors, busy, fieldErr } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { overrideEditorHtml, wireOverrides, readOverride, hasOverride } from '../std-edit.js';
 import { stateBadge, freqText } from './today.js';
@@ -20,9 +20,26 @@ async function meSyncInfo() {
   return l.linked ? `${bi('mac.me_last')}: ${esc(fmtDateTime(l.last_sync_at) || '—')}${l.last_sync_status && l.last_sync_status !== 'OK' ? ` · <span class="t-red-text">${esc(l.last_sync_status)}</span>` : ''}` : `<span class="t-amber-text">${bi('mac.me_not_linked')}</span>`;
 }
 
+/**
+ * M&E trả danh sách thiếu quá nửa số máy / khu vực đang dùng (d1.46): máy chủ chưa ngừng máy nào, hỏi lại trước khi ngừng.
+ * Trả true khi người dùng chọn vẫn cập nhật.
+ */
+export async function confirmMassGone(res) {
+  const d = res.data || {};
+  return (await dialog({
+    title: bi('mac.mass_title'),
+    body: `<p class="banner warn">${bi('mac.mass_body', { N: d.machines, T: d.machines_total, A: d.areas, B: d.areas_total })}</p><p>${bi('mac.mass_hint')}</p>`,
+    actions: [{ label: bi('btn.cancel'), value: false }, { label: bi('mac.mass_go'), kind: 'danger', value: true }]
+  })) === true;
+}
+
 async function syncFromMe(btn) {
   busy(btn, true);
-  const res = await writeOnline('machine.sync', {});
+  let res = await writeOnline('machine.sync', {});
+  if (fieldErr(res, 'ME_MASS_DEACTIVATE')) {
+    if (!await confirmMassGone(res)) { busy(btn, false); return false; }
+    res = await writeOnline('machine.sync', { confirm: true });
+  }
   busy(btn, false);
   if (res.ok) {
     const d = res.data || {};

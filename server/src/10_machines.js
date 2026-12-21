@@ -115,8 +115,32 @@ function noteMeSync_(status, error, rev) {
   });
 }
 
-/** Lấy danh sách từ M&E và ghi thay đổi. force: bỏ qua mốc phiên bản nguồn (lấy đủ). */
-function syncMachines_(force, link) {
+/** Số dòng đang dùng ở đây mà danh sách mới không còn (máy Ngừng sử dụng / lưu trữ bên M&E vẫn có trong danh sách nên không tính) */
+function goneRows_(sheet, key, incoming) {
+  var has = {};
+  incoming.forEach(function (n) { has[n[key]] = true; });
+  var act = readRows_(sheet).filter(function (r) { return r.active; });
+  return { gone: act.filter(function (r) { return !has[r[key]]; }).length, total: act.length };
+}
+
+/**
+ * Danh sách M&E trả về trống hoặc thiếu quá nửa số máy / khu vực đang dùng (d1.46): coi là M&E đọc lỗi, không ngừng hàng loạt — máy ngừng
+ * thì mất khỏi Hôm nay, quét tem báo ngừng. Người bấm Cập nhật từ M&E / Kết nối M&E xác nhận (confirm) thì mới ghi.
+ */
+function assertNotMassGone_(areas, machines) {
+  var m = goneRows_('Machines', 'machine_id', machines), a = goneRows_('Areas', 'area_id', areas);
+  if (m.gone * 2 <= m.total && a.gone * 2 <= a.total) return;
+  var e = fieldError_('exec_url', 'ME_MASS_DEACTIVATE');
+  e.message_vi = 'Danh sách M&E trả về thiếu ' + m.gone + '/' + m.total + ' máy, ' + a.gone + '/' + a.total + ' khu vực đang dùng — chưa ngừng máy nào';
+  e.message_zh = 'M&E 返回的清单缺少 ' + m.gone + '/' + m.total + ' 台在用设备、' + a.gone + '/' + a.total + ' 个在用区域——未停用任何设备';
+  throw apiError_('VALIDATION_ERROR', { machines: m.gone, machines_total: m.total, areas: a.gone, areas_total: a.total }, [e]);
+}
+
+/**
+ * Lấy danh sách từ M&E và ghi thay đổi. force: bỏ qua mốc phiên bản nguồn (lấy đủ). confirm: đã xác nhận ngừng nhiều máy.
+ * Bị chặn vì thiếu quá nửa: không lưu mốc phiên bản nguồn → giờ sau hỏi lại đủ danh sách, còn thiếu thì vẫn báo lỗi.
+ */
+function syncMachines_(force, link, confirm) {
   var url = link ? link.url : prop_('ME_EXEC_URL'), key = link ? link.key : prop_('ME_FEED_KEY');
   if (!url || !key) throw apiError_('ME_LINK_FAILED', { reason: 'NOT_LINKED' }, [fieldError_('exec_url', 'REQUIRED')]);
   var since = force ? '' : String(stateGet_(readState_(), 'me_source_rev', '') || '');
@@ -132,6 +156,12 @@ function syncMachines_(force, link) {
   var ca = { added: 0, updated: 0, deactivated: 0 }, cm = { added: 0, updated: 0, deactivated: 0 };
   var areas = (data.locations || []).map(function (l) { return areaRowFrom_(l, nowIso); });
   var machines = (data.equipment || []).map(function (q) { return machineRowFrom_(q, nowIso); });
+  if (!confirm) {
+    try { assertNotMassGone_(areas, machines); } catch (e3) {
+      noteMeSync_('FAILED', e3.apiErrors ? e3.apiErrors[0].message_vi + ' · ' + e3.apiErrors[0].message_zh : String(e3.message || e3).slice(0, 120));
+      throw e3;
+    }
+  }
   var writes = withWriteLock_(function () {
     return diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
       .concat(diffRows_('Machines', 'machine_id', machines,
@@ -162,15 +192,15 @@ function syncMachinesHourly() {
   }
 }
 
-/** machine.sync: Trưởng bộ phận/Quản trị bấm "Cập nhật từ M&E" */
+/** machine.sync {confirm?}: Trưởng bộ phận/Quản trị bấm "Cập nhật từ M&E"; confirm = đã xác nhận ngừng nhiều máy (ME_MASS_DEACTIVATE) */
 function machineSyncAction_(ctx) {
-  var out = syncMachines_(true);
+  var out = syncMachines_(true, null, (ctx.req.payload || {}).confirm === true);
   mePmForget_(); // lịch bảo dưỡng M&E cũng đọc lại ở lần xem sau
   out.last_sync_at = isoVN_(now_());
   return out;
 }
 
-/** me.link.set {exec_url, key}: lưu link /exec M&E và mã kết nối (Quản trị + PIN); thử kết nối trước khi lưu */
+/** me.link.set {exec_url, key, confirm?}: lưu link /exec M&E và mã kết nối (Quản trị + PIN); thử kết nối trước khi lưu */
 function meLinkSet_(ctx) {
   var p = ctx.req.payload || {};
   var url = trimStr_(p.exec_url), key = trimStr_(p.key);
@@ -178,7 +208,7 @@ function meLinkSet_(ctx) {
   if (!ME_EXEC_RE_.test(url)) errs.push(fieldError_('exec_url', 'URL_INVALID'));
   if (key.length < 24 || key.length > 200) errs.push(fieldError_('key', 'KEY_FORMAT'));
   if (errs.length) throw validationError_(errs);
-  var out = syncMachines_(true, { url: url, key: key });
+  var out = syncMachines_(true, { url: url, key: key }, p.confirm === true);
   setProp_('ME_EXEC_URL', url);
   setProp_('ME_FEED_KEY', key);
   withWriteLock_(function () {

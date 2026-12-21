@@ -200,6 +200,18 @@ function isoWeekKey_(iso) {
   return y + '-W' + (w < 10 ? '0' : '') + w;
 }
 
+/**
+ * Bản ghi (lượt kiểm, bất thường, lý do bỏ sót) thuộc bảng tháng ym? Theo ngày làm việc; riêng kỳ tuần nối hai tháng thuộc cả hai tháng
+ * (kiểm 29/12 = tuần 2026-W53 cũng là cột W53 của tháng 01) — như cột của monthPeriods_. Cùng quy tắc với inMonthPer (js/judge.js).
+ */
+function inMonthPer_(r, ym) {
+  var wd = String(r.work_date || '').slice(0, 10);
+  if (wd.slice(0, 7) === ym) return true;
+  if (!wd || !/^\d{4}-W\d{2}$/.test(String(r.period_key || ''))) return false;
+  var mon = addDaysIso_(wd, 1 - (new Date(wd + 'T00:00:00Z').getUTCDay() || 7));
+  return mon.slice(0, 7) === ym || addDaysIso_(mon, 6).slice(0, 7) === ym;
+}
+
 /* ---------------- Lịch ngày nghỉ (d1.11) ---------------- */
 
 /**

@@ -4,11 +4,12 @@ import { api, bi, biText, esc, badge, fmtDateTime, fmtNumber, session, uuid, res
 import { $, $$, h, ICON, dialog, toast } from '../ui.js';
 import { isWide } from '../shell.js';
 import { roleLevel, isOwner, recs, boot, activeLocks } from '../data.js';
-import { textInput, selectInput, dateInput, wireForm, readField, showErrors, writeWithPin, writeFail, busy } from '../form.js';
+import { textInput, selectInput, dateInput, wireForm, readField, showErrors, writeWithPin, writeFail, busy, fieldErr } from '../form.js';
 import { rememberReportLogo } from '../report-logo.js';
 import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
 import { shiftsFrom, shiftsOk } from '../judge.js';
 import { afterCommit } from '../app.js';
+import { confirmMassGone } from './machines.js';
 
 const errBox = (r) => `<div class="card">${esc(resMsg(r))}</div>`;
 const spinner = '<div class="spinner" role="status"></div>';
@@ -356,7 +357,11 @@ export async function renderMeLink(view, { shell }) {
     if (!key || key.length < 24) errs.push({ field: 'key', key: 'melink.key_bad' });
     if (errs.length) { showErrors(view, errs); return; }
     busy(ev.target, true);
-    const res = await writeWithPin('me.link.set', { exec_url: url, key });
+    let res = await writeWithPin('me.link.set', { exec_url: url, key });
+    if (fieldErr(res, 'ME_MASS_DEACTIVATE')) {
+      if (!await confirmMassGone(res)) { busy(ev.target, false); return; }
+      res = await writeWithPin('me.link.set', { exec_url: url, key, confirm: true });
+    }
     busy(ev.target, false);
     if (res.ok) {
       const s = (res.data && res.data.sync) || {};

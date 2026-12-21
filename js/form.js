@@ -233,6 +233,11 @@ export async function writeWithPin(action, payload, opts = {}) {
   return r;
 }
 
+/** Lỗi trường có mã code trong trả lời của máy chủ (VALIDATION_ERROR) hoặc null */
+export function fieldErr(res, code) {
+  return res && res.code === 'VALIDATION_ERROR' ? (res.errors || []).find((e) => e.code === code) || null : null;
+}
+
 /** Báo lỗi của một lần ghi (không báo khi người dùng bỏ nhập PIN) */
 export function writeFail(res) {
   if (!res || res.ok || res.code === 'REAUTH_REQUIRED') return;

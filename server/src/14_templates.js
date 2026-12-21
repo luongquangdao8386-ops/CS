@@ -37,6 +37,25 @@ function formMigrated_() {
   return hdr_('Templates').cols.indexOf('off_days') >= 0 && hdr_('TemplateItems').cols.indexOf('cycle') >= 0;
 }
 
+/** Tần suất ghi trong khóa kỳ: 2026-12-21#1 → SHIFT, 2026-12-21 → DAY, 2026-W52 → WEEK, 2026-12 → MONTH */
+function periodFreq_(key) {
+  var k = String(key || '');
+  return /#/.test(k) ? 'SHIFT' : /^\d{4}-W\d{2}$/.test(k) ? 'WEEK' : /^\d{4}-\d{2}-\d{2}$/.test(k) ? 'DAY' : /^\d{4}-\d{2}$/.test(k) ? 'MONTH' : '';
+}
+
+/**
+ * Biểu đã có lượt kiểm hoặc lý do bỏ sót ghi theo tần suất freq? Đổi tần suất lúc đó thì các kỳ cũ không khớp cột nào của Bảng tháng, PDF
+ * → số liệu cũ biến mất khỏi báo cáo (d1.46: không cho đổi, tạo biểu mới). Chỉ xét kỳ theo tần suất đang dùng nên biểu lỡ đổi trước đây
+ * vẫn đổi lại được.
+ */
+function tplFreqUsed_(templateId, freq) {
+  return ['Runs', 'MissedReasons'].some(function (sh) {
+    return readCols_(sh, ['template_id', 'period_key', 'archived_at']).some(function (r) {
+      return r.template_id === templateId && !r.archived_at && periodFreq_(r.period_key) === freq;
+    });
+  });
+}
+
 /**
  * template.edit {template_id, name_vi|name_zh, frequency, shifts, note_vi|note_zh, form_code, off_days, items:[…]} (expected_version khi sửa)
  * off_days (d1.11): mẫu theo ca/ngày nghỉ theo lịch công ty; không gửi = giữ. Hạng mục có cycle (chu kỳ in trên biểu); không gửi = giữ.
@@ -108,6 +127,7 @@ function templateEdit_(ctx) {
       var now = cur ? findOne_('Templates', 'template_id', id) : null;
       if (cur && !now) throw apiError_('NOT_FOUND');
       if (now) assertVersion_(ctx, now, 'TEMPLATE', 'Templates');
+      if (now && freq !== now.frequency && tplFreqUsed_(id, now.frequency)) throw validationError_([fieldError_('frequency', 'FREQ_HAS_RUNS')]);
       if (!now && findRowNums_('Templates', 'template_id', id).length) throw validationError_([fieldError_('template_id', 'ID_EXISTS')]);
       var su = {};
       var nowItems = now ? templateItems_(id, now.revision) : [];
