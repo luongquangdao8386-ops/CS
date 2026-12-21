@@ -75,7 +75,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 4. Sửa lỗi đã tái hiện, kèm test. Không làm tính năng mới, không đổi bố cục. Việc phải đổi cách dùng thì hỏi người dùng.
 5. Lỗi thuộc phần của phiên khác: ghi vào **Nghi vấn** của phiên đó, không sửa lan.
 6. Có sửa thì lên bản (4 chỗ số bản), viết phần HUONG_DAN, chạy lại toàn bộ test. Không có lỗi thì ghi "không thấy lỗi" và liệt kê đã kiểm gì.
-7. Cập nhật bảng Theo dõi, đẩy nhánh, cập nhật skill, kết thúc bằng mục **Phiên sau** có câu mở kèm tên nhánh. Không đẩy `main` khi người dùng chưa nói "phát hành Checksheet".
+7. Cập nhật bảng Theo dõi và mục **Ghi chú cho phiên sau** ở cuối tệp này, đẩy nhánh, kết thúc bằng mục **Phiên sau** có câu mở kèm tên nhánh. Không đẩy `main` khi người dùng chưa nói "phát hành Checksheet".
 
 ### Phiên 1 — Sửa L1–L6
 - Tệp: như bảng lỗi. `17_judge` và `js/judge.js` phải sửa cùng nhau.
@@ -125,3 +125,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 - App: `me-pm` + `css/app.css i18n/labels.json tools/`
 - Kiểm: sao lưu khi đang có người ghi, viết và thử cách khôi phục; dữ liệu 2 năm × 40 máy; chạy lại toàn bộ test; viết tổng kết.
 - Đầu `HUONG_DAN_TRIEN_KHAI.md` còn ghi bản d1.35 → cập nhật.
+
+## Ghi chú cho phiên sau
+- **Không gửi thẻ skill, không nhắc người dùng lưu skill** (21/12/2026: người dùng làm trên điện thoại, đã thử cả `.skill` và `.plugin` đều không lưu được). Quy tắc này thay phần "đóng gói skill gửi người dùng bấm Lưu" trong skill `checksheet-cs`. Skill trong tài khoản dừng ở d1.45; điều gì mới thì ghi vào mục này.
+- Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.
