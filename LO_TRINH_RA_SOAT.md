@@ -55,7 +55,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | Phiên | Trạng thái | Nhánh | Bản | Kết quả |
 | --- | --- | --- | --- | --- |
 | Lập lộ trình | ✅ 21/12/2026 | `claude/amazing-ride-rjnhhq` | d1.45 (không đổi mã) | 6 lỗi L1–L6 |
-| 1 | ✅ 21/12/2026, chờ phát hành | `claude/quirky-bell-3uooio` | d1.46 | Sửa đủ L1–L6; thêm 12 test máy chủ + 3 test giao diện; HUONG_DAN Phần BB |
+| 1 | ✅ 21/12/2026, đã phát hành THẬT | `claude/quirky-bell-3uooio` | d1.46 | Sửa đủ L1–L6; thêm 12 test máy chủ + 3 test giao diện; HUONG_DAN Phần BB |
 | 2 | Chưa làm | | | |
 | 3 | Chưa làm | | | |
 | 4 | Chưa làm | | | |
