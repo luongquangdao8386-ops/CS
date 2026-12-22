@@ -1,0 +1,42 @@
+# Cài máy chủ THẬT (Apps Script CS_MayChu_THAT) khi phát hành: main có Code.gs mới thì tự chạy.
+# Khóa nằm trong Settings → Environments → THAT, chỉ nhánh main dùng được. Cách lấy khóa: HUONG_DAN_TRIEN_KHAI.md Phần BJ.
+# Không dùng action của bên ngoài, không cấp quyền gì cho GITHUB_TOKEN.
+name: Cài máy chủ THẬT
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps-script/Code.gs']
+  workflow_dispatch:
+    inputs:
+      viec:
+        description: 'kiem-tra: chỉ xem, không đổi gì · cai: cài bản mới · cai-sau-migrate: cài sau khi đã chạy migrateSchema'
+        type: choice
+        options: [kiem-tra, cai, cai-sau-migrate]
+        default: kiem-tra
+
+permissions: {}
+
+concurrency:
+  group: cai-may-chu-that
+  cancel-in-progress: false
+
+jobs:
+  cai:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: THAT
+    timeout-minutes: 15
+    steps:
+      # Luôn lấy main mới nhất: bấm chạy lại một lượt cũ cũng không cài lùi bản
+      - name: Lấy mã từ nhánh main
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/heads/main
+          git checkout -q FETCH_HEAD
+      - name: Kiểm tra hoặc cài
+        env:
+          KHOA_GOOGLE: ${{ secrets.KHOA_GOOGLE }}
+          ID_TAP_LENH: ${{ secrets.ID_TAP_LENH }}
+          VIEC: ${{ inputs.viec || 'cai' }}
+        run: node tools/deploy-server.mjs

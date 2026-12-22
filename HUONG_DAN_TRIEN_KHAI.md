@@ -1682,3 +1682,51 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.53`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Xem lại một lần: Quản trị → **Người dùng**, cột *Khu vực phụ trách*. Ai đang ghi *mọi khu vực* mà đáng ra chỉ phụ trách một khu vực thì chọn lại.
+
+## Phần BJ — Cài máy chủ tự động từ GitHub (không còn dán Code.gs)
+
+**Kết quả:** anh nói "phát hành Checksheet", Claude đưa bản mới lên `main`, GitHub tự đưa `Code.gs` lên `CS_MayChu_THAT` và tạo phiên bản mới. Link /exec giữ nguyên. Không cần bật máy tính.
+
+**Tự bảo vệ:** trước khi cài thì kiểm đúng dự án Checksheet và đúng link THẬT; cài xong thì hỏi lại máy chủ xem đã đúng số bản chưa; không đúng thì tự quay lại bản cũ.
+
+### Chuẩn bị một lần (làm trên máy tính, Chrome đăng nhập đúng tài khoản Google giữ `CS_MayChu_THAT`)
+
+**Không gửi khóa, mật khẩu, link có chữ `code=` cho ai, kể cả qua chat với Claude.**
+
+**Bước 1 — Cho phép sửa Apps Script từ ngoài:** mở `https://script.google.com/home/usersettings` → bấm **API Google Apps Script** (Google Apps Script API) → **Bật**.
+
+**Bước 2 — Lấy khóa Google:**
+1. Mở `https://shell.cloud.google.com/?show=terminal` (cửa sổ dòng lệnh của Google, miễn phí). Lần đầu thì đồng ý điều khoản, bấm **Continue / Authorize**, đợi hiện dòng có dấu `$`.
+2. Dán cả dòng này rồi Enter (hỏi gì thì gõ `y`):
+```bash
+mkdir -p ~/cs && cd ~/cs && echo '{"scriptId":"x"}' > .clasp.json && echo '{"oauthScopes":["https://www.googleapis.com/auth/script.projects","https://www.googleapis.com/auth/script.deployments","https://www.googleapis.com/auth/userinfo.email"]}' > appsscript.json && npx -y @google/clasp@3.4.1 login --no-localhost --use-project-scopes
+```
+3. Bấm vào link dài vừa hiện → chọn tài khoản → tick hết các ô quyền → **Cho phép**.
+4. Trình duyệt báo *không truy cập được localhost*: **đúng như vậy**. Bấm vào thanh địa chỉ, chép cả địa chỉ, quay lại cửa sổ dòng lệnh, dán vào rồi Enter. Hiện *You are logged in as…* đúng tài khoản là được.
+5. Dán dòng này để hiện khóa. Chép cả dòng kết quả, từ dấu `{` đầu tới dấu `}` cuối:
+```bash
+node -p "JSON.stringify(JSON.parse(fs.readFileSync(os.homedir()+'/.clasprc.json')))"
+```
+
+**Bước 3 — Lưu vào GitHub:**
+1. Mở `https://github.com/luongquangdao8386-ops/CS/settings/environments/new`, tên gõ đúng `THAT` → **Configure environment**.
+2. Mục **Deployment branches and tags** → chọn **Selected branches and tags** → **Add deployment branch or tag rule** → gõ `main` → **Add rule**. Nhờ vậy chỉ bản đã phát hành mới dùng được khóa.
+3. Mục **Environment secrets** → **Add environment secret**, thêm hai mục:
+   - Tên `KHOA_GOOGLE`, nội dung là dòng vừa chép ở Bước 2.
+   - Tên `ID_TAP_LENH`, nội dung lấy ở `CS_MayChu_THAT` → Apps Script → **Cài đặt dự án** (bánh răng) → **ID tập lệnh** → **Sao chép**.
+4. Quay lại cửa sổ dòng lệnh, xóa khóa khỏi đó:
+```bash
+rm -rf ~/.clasprc.json ~/cs; clear
+```
+
+**Bước 4:** nhắn Claude "đã lưu khóa". Claude chạy lượt **kiem-tra** (chỉ xem, không đổi gì) để chắc là nối được.
+
+### Từ đó về sau
+- **Phát hành:** bấm **Sao lưu ngay** trong app, đợi *Đã kiểm chứng*, rồi nói "phát hành Checksheet". Claude đọc kết quả và báo lại.
+- **Bản cần `migrateSchema`:** GitHub đưa mã lên rồi dừng, app vẫn chạy bản cũ. Anh mở Apps Script, chạy `migrateSchema`, rồi nói "đã migrate".
+- **Tự chạy bằng điện thoại:** GitHub → repo CS → **Actions** → **Cài máy chủ THẬT** → **Run workflow** → chọn việc.
+- **Dán tay như cũ vẫn được** bất cứ lúc nào.
+- **Quay lại bản cũ bằng tay:** Apps Script → Triển khai → Quản lý bản triển khai → Sửa → chọn phiên bản trước → Triển khai.
+- **Thu hồi khóa:** `https://myaccount.google.com/connections` → *clasp* → xóa quyền. Sau đó GitHub không cài được nữa, app vẫn chạy bình thường.
+
+**Giữ khóa này như mật khẩu.** Nó không mở thẳng Drive hay Gmail, nhưng sửa và triển khai được **mọi** dự án Apps Script của tài khoản đó (cả M&E, ISO). Ai có khóa thì thay được mã máy chủ, tức là xem được dữ liệu trong app. Nghi bị lộ thì thu hồi ngay như trên.

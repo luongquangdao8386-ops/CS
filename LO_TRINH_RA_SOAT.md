@@ -206,3 +206,9 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - App `login()` (`js/auth.js`): chủ của dữ liệu trên máy lấy cả từ `cs_data/meta/bootstrap.user`, vì máy dùng chung giữ phiên trong tab và không có verifier.
   - `showTempPin(code, res)` nhận cả phản hồi; không có `temp_pin` nghĩa là mất phản hồi đầu, phải cấp lại.
   - Biết mà không sửa: yêu cầu đang đợi khóa ghi lúc Quản trị khóa người đó thì vẫn ghi xong (coi như gửi trước khi bị khóa); Trưởng bộ phận, Quản trị có khu vực vẫn sửa được mẫu và thư viện dùng chung; Quản trị có khu vực vẫn tạo được người phụ trách mọi khu vực; danh sách mã và tên người dùng gửi cho mọi cấp; *Xuất dự phòng* gồm nháp của mọi người trên máy đó.
+- **Cài máy chủ tự động (22/12/2026, HUONG_DAN Phần BJ):**
+  - `.github/workflows/cai-may-chu.yml` + `tools/deploy-server.mjs`: `main` có `Code.gs` mới thì tự cài lên THẬT, hỏi lại số bản, hỏng thì quay lại bản cũ. Khóa ở GitHub → Environments → `THAT` (chỉ nhánh `main`): `KHOA_GOOGLE`, `ID_TAP_LENH`.
+  - **Chỉ bỏ bước dán Code.gs khi lượt `kiem-tra` đã đạt một lần.** Trước đó vẫn hướng dẫn dán tay như cũ.
+  - Phát hành: nhắc người dùng *Sao lưu ngay* → đẩy `main` → đợi lượt chạy *Cài máy chủ THẬT* xong (`gh api repos/{owner}/{repo}/actions/runs`) → báo kết quả. Lượt chạy đỏ thì đọc lời báo, không nói là đã cài.
+  - Đổi schema: lượt chạy tự dừng sau khi đưa mã lên; người dùng chạy `migrateSchema` rồi chạy lại với việc `cai-sau-migrate`.
+  - Nhật ký Actions của repo công khai ai cũng đọc được: không in thêm gì ngoài số bản; lời của Google phải qua `clean()`.
