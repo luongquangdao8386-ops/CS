@@ -59,7 +59,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 2 | ✅ 21/12/2026, đã phát hành THẬT 22/12/2026 | `claude/focused-tesla-d9gwba` | d1.47 | Sửa 8 lỗi máy chủ + 12 lỗi app về lưu và đồng bộ; thêm 14 test máy chủ + 12 test giao diện; HUONG_DAN Phần BC |
 | 3 | ✅ 22/12/2026, đã phát hành THẬT | `claude/vigilant-shannon-wn6kw8` | d1.48 | Sửa 15 lỗi về phiếu kiểm, mẫu, ca, bảo dưỡng trong biểu; thêm 13 test máy chủ + 13 test giao diện; HUONG_DAN Phần BD |
 | 4 | ✅ 22/12/2026, đã phát hành THẬT | `claude/amazing-brown-s1p3j4` | d1.49 | Sửa 15 lỗi về chốt tháng, xác nhận ngày, Chờ xử lý, lưu trữ năm; thêm 16 test máy chủ + 9 test giao diện; HUONG_DAN Phần BE |
-| 5 | ✅ 22/12/2026, chưa phát hành | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
+| 5 | ✅ 22/12/2026, đã phát hành THẬT | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
 | 6 | Chưa làm | | | |
 | 7 | Chưa làm | | | |
 | 8 | Chưa làm | | | |
