@@ -41,7 +41,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 20 ✅ | Checksheet | `Checksheet – Biểu trống bảng to` | **Xong 19/12/2026 (bản d1.45, sửa theo ý anh).** Biểu mẫu trống mọi biểu: lề trên/dưới 12 pt, bảng giãn kín trang (hàng cao hơn ~25–30 %), khối ký sát cuối trang, vẫn một trang | **Đã phát hành 19/12/2026.** Nếu chưa làm: HUONG_DAN **Phần BA** (Sao lưu → dán Code.gs → Phiên bản mới, không migrate) rồi tải lại app |
 
 Ghi chú:
-- **21/12/2026:** anh yêu cầu rà soát lỗi toàn app, chia 9 phiên — xem **`LO_TRINH_RA_SOAT.md`** (câu mở `Checksheet – Rà soát phiên N`). Phiên 1 ✅ xong 21/12/2026 (d1.46, sửa 6 lỗi), **đã phát hành 21/12/2026**; nếu chưa cài máy chủ: HUONG_DAN **Phần BB**. Phiên 2 ✅ xong 21/12/2026 (d1.47, lưu và đồng bộ), **chưa phát hành**: HUONG_DAN **Phần BC**.
+- **21/12/2026:** anh yêu cầu rà soát lỗi toàn app, chia 9 phiên — xem **`LO_TRINH_RA_SOAT.md`** (câu mở `Checksheet – Rà soát phiên N`). Phiên 1 ✅ xong 21/12/2026 (d1.46, sửa 6 lỗi), **đã phát hành 21/12/2026**; nếu chưa cài máy chủ: HUONG_DAN **Phần BB**. Phiên 2 ✅ xong 21/12/2026 (d1.47, lưu và đồng bộ), **đã phát hành 22/12/2026**; nếu chưa cài máy chủ: HUONG_DAN **Phần BC**.
 - **19/12/2026:** thêm phiên 20 `Checksheet – Biểu trống bảng to` (d1.45) — anh muốn biểu mẫu trống bảng to hơn, chữ ký sát mép dưới, lề trên/dưới sát mép.
 - **19/12/2026:** thêm phiên 19 `Checksheet – Báo cáo lệch biểu` (d1.44) — anh báo báo cáo TB-0014 Bình tích khí hiện biểu Máy phát dự phòng.
 - **19/12/2026:** thêm phiên 18 `Checksheet – Mã biểu tự động` (d1.43) — anh báo biểu mẫu trống sang 2 trang, muốn thêm mã biểu và mã tự động khi thêm biểu.
