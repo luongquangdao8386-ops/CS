@@ -66,23 +66,28 @@ function balReady_(st) {
   } catch (e) { return false; }
 }
 
-/** Ngưỡng của một đồng hồ tổng: riêng (Meters.loss_tol_pct) nếu có, không thì ngưỡng chung của loại → {pct, own} */
+/** Ngưỡng của một đồng hồ tổng: riêng (Meters.loss_tol_pct) nếu có, không thì ngưỡng chung của loại (tháng đã chốt: lúc chốt) → {pct, own} */
 function lossTolOf_(m, tolCfg) {
   var own = lossTolNum_(m.loss_tol_pct);
-  return own !== null ? { pct: own, own: true } : { pct: tolCfg[m.utility_type], own: false };
+  return own !== null ? { pct: own, own: true } : { pct: ((m.__fz && m.__fz.tol) || tolCfg)[m.utility_type], own: false };
 }
 
-/** Nhánh trực tiếp của mỗi đồng hồ trong danh sách (đồng hồ ngừng dùng mà không có số nào trong khoảng thì bỏ) */
-function meterKids_(meters, d) {
+/** Nhánh trực tiếp của mỗi đồng hồ trong danh sách */
+function meterKids_(meters) {
   var kids = {};
   meters.forEach(function (m) {
     if (!m.parent_meter_id || m.parent_meter_id === m.meter_id) return;
-    if (m.active === false && d.firstMs[m.meter_id] === undefined) return;
     (kids[m.parent_meter_id] = kids[m.parent_meter_id] || []).push(m);
   });
   Object.keys(kids).forEach(function (k) { kids[k].sort(function (a, b) { return String(a.meter_code).localeCompare(String(b.meter_code)); }); });
   return kids;
 }
+
+/**
+ * Nhánh c (kết quả kỳ r) có mặt trong cân bằng của kỳ không: nhánh lắp sau kỳ hoặc đã ngừng trước kỳ thì không (không phải thiếu số, d1.52);
+ * nhánh đang dùng mà chưa đọc lần nào thì vẫn tính (thiếu số — chưa biết nó dùng bao nhiêu).
+ */
+function kidIn_(d, c, r) { return !meterOut_(r) || (c.active !== false && d.firstMs[c.meter_id] === undefined); }
 
 function r3_(x) { return Math.round(x * 1000) / 1000; }
 
@@ -101,7 +106,7 @@ function balanceVerdict_(P, S, tol) {
  * children: [{meter_id, meter_code, name_vi, name_zh, consumption, status}]}
  */
 function meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg) {
-  var kids = meterKids_(calc, d);
+  var kids = meterKids_(calc);
   var byId = {};
   calc.forEach(function (m) { byId[m.meter_id] = m; });
   var memo = {};
@@ -117,7 +122,8 @@ function meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg) {
   scope.forEach(function (m) {
     if (!kids[m.meter_id] || rows[m.meter_id]) return;
     var p = per(m);
-    var ch = kids[m.meter_id].map(function (c) { return { m: c, r: per(c) }; });
+    var ch = kids[m.meter_id].map(function (c) { return { m: c, r: per(c) }; }).filter(function (x) { return kidIn_(d, x.m, x.r); });
+    if (!ch.length || meterOut_(p)) return;
     var tol = lossTolOf_(m, tolCfg);
     var row = {
       meter_id: m.meter_id, meter_code: m.meter_code, name_vi: m.name_vi || '', name_zh: m.name_zh || '', utility_type: m.utility_type,
@@ -158,28 +164,43 @@ function meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg) {
   return out;
 }
 
+/** Cân bằng một kỳ [a, b] của đồng hồ tổng m với các nhánh ch: {v (tổng), c (cộng nhánh), loss, pct, st: ok|over|under|none|open} */
+function balancePoint_(d, m, ch, a, b, W, nowMs, tol) {
+  var p = meterPeriod_(d, m, a, b, W, nowMs);
+  var rs = ch.map(function (c) { return { m: c, r: meterPeriod_(d, c, a, b, W, nowMs) }; }).filter(function (x) { return kidIn_(d, x.m, x.r); });
+  var out = { v: p.status === 'OK' ? p.consumption : null, c: null, loss: null, pct: null, st: 'none' };
+  if (!rs.length) return out;
+  if (p.status === 'OPEN_PERIOD' || rs.some(function (x) { return x.r.status === 'OPEN_PERIOD'; })) { out.st = 'open'; return out; }
+  if (p.status !== 'OK' || rs.some(function (x) { return x.r.status !== 'OK'; })) return out;
+  var S = 0;
+  rs.forEach(function (x) { S += x.r.consumption; });
+  var v = balanceVerdict_(p.consumption, S, tol);
+  out.c = r3_(S); out.loss = v.loss; out.pct = v.pct; out.st = v.status === 'OK' ? 'ok' : v.status.toLowerCase();
+  return out;
+}
+
+/** Cân bằng của m qua các kỳ [{k (nhãn: ngày | tháng), a, b}]: {<key>: [k], v, c, loss, pct, st}; kỳ sau hôm nay → future; không có nhánh → null */
+function balanceSeries_(d, calc, m, key, periods, W, nowMs, tol, today) {
+  var ch = meterKids_(calc)[m.meter_id] || [];
+  if (!ch.length) return null;
+  var out = { meter_id: m.meter_id, v: [], c: [], loss: [], pct: [], st: [] };
+  out[key] = [];
+  periods.forEach(function (x) {
+    var o = x.a > today ? { v: null, c: null, loss: null, pct: null, st: 'future' } : balancePoint_(d, m, ch, x.a, x.b, W, nowMs, tol);
+    out[key].push(x.k);
+    ['v', 'c', 'loss', 'pct', 'st'].forEach(function (f) { out[f].push(o[f]); });
+  });
+  return out;
+}
+
 /**
  * Cân bằng từng ngày của một đồng hồ tổng (báo cáo lọc một đồng hồ có nhánh): mỗi ngày = kỳ [d, d] theo B1. Chỉ tham khảo (tổng và nhánh
  * thường đọc lệch giờ nhau) — kết luận dựa trên số cả tháng. {meter_id, days, v: [tổng], c: [cộng nhánh], loss, pct, st: ok|over|under|none|open|future}
  */
 function meterBalanceDaily_(d, calc, m, a, b, W, nowMs, tol) {
-  var ch = meterKids_(calc, d)[m.meter_id] || [];
-  if (!ch.length) return null;
-  var today = todayVN_();
-  var out = { meter_id: m.meter_id, days: [], v: [], c: [], loss: [], pct: [], st: [] };
-  for (var day = a; day <= b && out.days.length < METER_DAILY_MAX_DAYS_; day = addDaysIso_(day, 1)) {
-    out.days.push(day);
-    if (day > today) { out.v.push(null); out.c.push(null); out.loss.push(null); out.pct.push(null); out.st.push('future'); continue; }
-    var rs = [m].concat(ch).map(function (x) { return meterPeriod_(d, x, day, day, W, nowMs); });
-    out.v.push(rs[0].status === 'OK' ? rs[0].consumption : null);
-    if (rs.some(function (r) { return r.status === 'OPEN_PERIOD'; })) { out.c.push(null); out.loss.push(null); out.pct.push(null); out.st.push('open'); continue; }
-    if (rs.some(function (r) { return r.status !== 'OK'; })) { out.c.push(null); out.loss.push(null); out.pct.push(null); out.st.push('none'); continue; }
-    var S = 0;
-    for (var i = 1; i < rs.length; i++) S += rs[i].consumption;
-    var v = balanceVerdict_(rs[0].consumption, S, tol);
-    out.c.push(r3_(S)); out.loss.push(v.loss); out.pct.push(v.pct); out.st.push(v.status === 'OK' ? 'ok' : v.status.toLowerCase());
-  }
-  return out;
+  var days = [];
+  for (var day = a; day <= b && days.length < METER_DAILY_MAX_DAYS_; day = addDaysIso_(day, 1)) days.push({ k: day, a: day, b: day });
+  return balanceSeries_(d, calc, m, 'days', days, W, nowMs, tol, todayVN_());
 }
 
 /* ---------------- Dữ liệu báo cáo tháng ---------------- */
@@ -194,7 +215,7 @@ function meterTotals_(rows) {
     list.forEach(function (r) {
       if (r.status === 'OK') { sum += r.consumption; ok++; if (r.estimated) est++; }
       else if (r.status === 'OPEN_PERIOD') open++;
-      else if (r.status !== 'NO_READING') missing++;
+      else if (!meterOut_(r)) missing++;
     });
     totals[ut] = { consumption: r3_(sum), unit: UTILITY_UNIT_[ut], meters: list.length, ok: ok, missing: missing, open: open, partial: missing > 0, est: est };
   });
@@ -213,24 +234,54 @@ function meterReportFilters_(p) {
   return { ym: ym, a: pr[0], b: pr[1], utility_type: p.utility_type || '', area_id: trimStr_(p.area_id), meter_id: trimStr_(p.meter_id) };
 }
 
+/** Mọi đồng hồ (chưa lưu trữ) */
+function metersAll_() { return readRows_('Meters').filter(function (m) { return !m.archived_at; }); }
+
+/**
+ * Đồng hồ như trong tháng ym (d1.52): tháng đã chốt thì theo ảnh chụp lúc chốt (MonthLocks.summary_json.frz.ut, lockMeters_): đồng hồ tổng,
+ * ngưỡng, đang dùng, cửa sổ W (m.__fz) — sửa đồng hồ sau khi chốt không đổi báo cáo đã ký; đồng hồ thêm sau khi chốt không có trong tháng đó.
+ * Đồng hồ chuyển khu vực sau khi chốt: khu vực cũ (mv, d1.51), khu vực hiện tại ở m.__now. Dòng chốt trước d1.52 không có ảnh chụp đồng hồ.
+ */
+function metersInYm_(all, ym) {
+  var rows = lockReady_() ? readRows_('MonthLocks').filter(function (l) { return l.ym === ym && !l.archived_at; }) : [];
+  if (!rows.length) return all;
+  var areasBy = areasById_();
+  var locks = rows.filter(function (l) { return l.status === 'LOCKED' && l.summary_json && l.summary_json.frz && l.summary_json.frz.ut; });
+  var out = [];
+  all.forEach(function (m) {
+    var a = mvAreaYm_(m.meter_id, ym, rows);
+    var x = a === null || a === String(m.area_id || '') ? m : Object.assign({}, m, { area_id: a, __now: String(m.area_id || '') });
+    var l = lockFrozenFor_(ym, x.area_id, locks, areasBy);
+    if (l) {
+      var ut = l.summary_json.frz.ut, z = ut.mt[m.meter_id];
+      if (!z) return;
+      x = Object.assign({}, x, { parent_meter_id: z[0], loss_tol_pct: z[1], active: z[2] === 1, __fz: ut });
+    }
+    out.push(x);
+  });
+  return out;
+}
+
 /**
  * Phạm vi báo cáo (tháng d1.10, năm d1.39): đồng hồ khu vực phụ trách theo loại / khu vực (gồm khu vực con) / một đồng hồ (đồng hồ đó + nhánh
- * trực tiếp). calc = phạm vi + nhánh trực tiếp ngoài phạm vi (cần số để cân bằng). → {byId, focus, scope, calc}
+ * trực tiếp). all: metersAll_ | metersInYm_. calc = phạm vi + nhánh trực tiếp ngoài phạm vi (cần số để cân bằng). → {byId, focus, scope, calc}
  */
-function meterScope_(ctx, f) {
-  var all = readRows_('Meters').filter(function (m) { return !m.archived_at; });
+function meterScope_(ctx, f, all) {
   var byId = {};
   all.forEach(function (m) { byId[m.meter_id] = m; });
+  // Xem riêng một đồng hồ đã chuyển khu vực: người khu vực cũ và mới đều xem được tháng cũ
+  var see = function (m) { return areaAllowed_(ctx.user, m.area_id) || (!!f.meter_id && m.__now !== undefined && areaAllowed_(ctx.user, m.__now)); };
   var focus = null;
   if (f.meter_id) {
     focus = byId[f.meter_id];
-    if (!focus) throw apiError_('NOT_FOUND');
-    if (!areaAllowed_(ctx.user, focus.area_id)) throw apiError_('FORBIDDEN');
+    if (!focus && !findOne_('Meters', 'meter_id', f.meter_id)) throw apiError_('NOT_FOUND');
+    if (focus && !see(focus)) throw apiError_('FORBIDDEN');
   }
   var inArea = f.area_id ? areaDescendants_(f.area_id) : null;
   var scope = all.filter(function (m) {
-    if (!areaAllowed_(ctx.user, m.area_id)) return false;
+    if (!see(m)) return false;
     if (f.utility_type && m.utility_type !== f.utility_type) return false;
+    if (f.meter_id && !focus) return false;
     if (focus) return m.meter_id === focus.meter_id || m.parent_meter_id === focus.meter_id;
     return !inArea || inArea[m.area_id];
   });
@@ -240,12 +291,10 @@ function meterScope_(ctx, f) {
   return { byId: byId, focus: focus, scope: scope, calc: calc };
 }
 
-/** Thứ tự cây: đồng hồ tổng rồi các nhánh của nó (theo mã), trong từng loại; ids = đồng hồ có trong báo cáo */
+/** Thứ tự cây: đồng hồ tổng rồi các nhánh của nó (theo mã), trong từng loại; ids = đồng hồ có trong báo cáo (cấp giữa vắng mặt thì bỏ qua) */
 function meterTreeOrder_(byId, ids) {
   var pathKey = function (m) {
-    var parts = [String(m.meter_code)], x = m, n = 0;
-    while (x.parent_meter_id && ids[x.parent_meter_id] && byId[x.parent_meter_id] && n < 10) { x = byId[x.parent_meter_id]; parts.unshift(String(x.meter_code)); n++; }
-    return parts.join('\u0001');
+    return meterUps_(m, byId, ids).reverse().map(function (id) { return String(byId[id].meter_code); }).concat([String(m.meter_code)]).join('\u0001');
   };
   return function (x, y) {
     var kx = pathKey(x), ky = pathKey(y);  // so sánh từng ký tự (localeCompare bỏ qua ký tự ngăn \u0001)
@@ -254,8 +303,37 @@ function meterTreeOrder_(byId, ids) {
 }
 
 /**
- * Dữ liệu báo cáo tháng điện nước (dùng chung cho meter.report và meter.reportPdf). Chỉ đồng hồ khu vực phụ trách; đồng hồ đã ngừng vẫn có
- * nếu có chỉ số trong hai tháng (tháng báo cáo và tháng trước). Lọc một đồng hồ: đồng hồ đó + các nhánh trực tiếp của nó.
+ * Các dòng của một kỳ [a, b] trong phạm vi sc (meterScope_): bỏ đồng hồ không thuộc kỳ (meterOut_: chưa bắt đầu, đã ngừng trước kỳ), xếp theo
+ * cây. → {rows: [kết quả kỳ + mã, tên, loại, khu vực, in_total], scope (đồng hồ của các dòng), ids, ups (cấp trên có trong báo cáo)}
+ */
+function meterRowsOf_(d, sc, areas, a, b, W, nowMs) {
+  var byId = sc.byId, ids = {}, ups = {}, rowBy = {};
+  var scope = sc.scope.filter(function (m) {
+    var r = meterPeriod_(d, m, a, b, W, nowMs);
+    if (meterOut_(r)) return false;
+    ids[m.meter_id] = true;
+    rowBy[m.meter_id] = meterRowInfo_(d, r, m, byId, areas);
+    return true;
+  });
+  scope.sort(meterTreeOrder_(byId, ids));
+  scope.forEach(function (m) { ups[m.meter_id] = meterUps_(m, byId, ids); rowBy[m.meter_id].in_total = !ups[m.meter_id].length; });
+  return { rows: scope.map(function (m) { return rowBy[m.meter_id]; }), scope: scope, ids: ids, ups: ups };
+}
+
+/** Thêm mã, tên, loại, khu vực, đồng hồ tổng, hệ số vào kết quả kỳ r của đồng hồ m */
+function meterRowInfo_(d, r, m, byId, areas) {
+  var segs = d.segsBy[m.meter_id] || [], ar = areas[m.area_id];
+  r.meter_code = m.meter_code; r.name_vi = m.name_vi || ''; r.name_zh = m.name_zh || ''; r.utility_type = m.utility_type;
+  r.area_id = m.area_id || ''; r.parent_meter_id = m.parent_meter_id || ''; r.active = m.active !== false;
+  if (r.multiplier === null) r.multiplier = segs.length ? Number(segs[segs.length - 1].multiplier) : Number(m.multiplier);
+  r.area_code = ar ? ar.area_code || '' : ''; r.area_vi = ar ? ar.name_vi || '' : ''; r.area_zh = ar ? ar.name_zh || '' : '';
+  r.parent_code = m.parent_meter_id && byId[m.parent_meter_id] ? byId[m.parent_meter_id].meter_code : '';
+  return r;
+}
+
+/**
+ * Dữ liệu báo cáo tháng điện nước (dùng chung cho meter.report và meter.reportPdf). Chỉ đồng hồ khu vực phụ trách; đồng hồ đã ngừng có trong
+ * các tháng nó còn được đọc. Lọc một đồng hồ: đồng hồ đó + các nhánh trực tiếp của nó. Tháng trước tính như báo cáo của chính tháng đó.
  */
 function meterReportData_(ctx, p) {
   assertMeterReady_();
@@ -263,43 +341,19 @@ function meterReportData_(ctx, p) {
   var a = f.a, b = f.b;
   var W = windowHours_();
   var nowMs = nowEffMs_();
-  var sc = meterScope_(ctx, f);
-  var byId = sc.byId, focus = sc.focus, scope = sc.scope, calc = sc.calc;
   var pa = meterPeriodOf_('MONTH', addDaysIso_(a, -1));
-  var d = meterDataRange_(calc, boundaryMs_(pa[0]), boundaryMs_(addDaysIso_(b, 1)) + W * 3600000);
-  var aMs = boundaryMs_(pa[0]), endMs = boundaryMs_(addDaysIso_(b, 1)) + W * 3600000;
-  var hasData = function (m) { var r = d.readsBy[m.meter_id] || []; return r.some(function (x) { var t = tms_(x.measured_at); return t >= aMs && t < endMs; }); };
-  scope = scope.filter(function (m) { return m.active !== false || hasData(m); });
-  var ids = {};
-  scope.forEach(function (m) { ids[m.meter_id] = true; });
-  var top = function (m) { return !m.parent_meter_id || !ids[m.parent_meter_id]; };
+  var all = metersAll_();
+  var sc = meterScope_(ctx, f, metersInYm_(all, f.ym)), sp = meterScope_(ctx, f, metersInYm_(all, pa[0].slice(0, 7)));
+  var focus = sc.focus, calc = sc.calc;
+  var d = meterDataRange_(calc.concat(sp.scope), boundaryMs_(pa[0]), boundaryMs_(addDaysIso_(b, 1)) + 86400000);
   var areas = {};
   readRows_('Areas').forEach(function (x) { areas[x.area_id] = x; });
-  var rowOf = function (m, x, y) {
-    var r = meterPeriod_(d, m, x, y, W, nowMs);
-    r.meter_code = m.meter_code; r.name_vi = m.name_vi || ''; r.name_zh = m.name_zh || ''; r.utility_type = m.utility_type;
-    r.area_id = m.area_id || ''; r.parent_meter_id = m.parent_meter_id || ''; r.in_total = top(m); r.active = m.active !== false;
-    var segs = d.segsBy[m.meter_id] || [];
-    if (r.multiplier === null) r.multiplier = segs.length ? Number(segs[segs.length - 1].multiplier) : Number(m.multiplier);
-    return r;
-  };
-  // Đồng hồ chưa có số nào tới hết tháng (NO_READING): không đưa vào báo cáo
-  var rows = [];
-  scope = scope.filter(function (m) {
-    var r = rowOf(m, a, b);
-    if (r.status === 'NO_READING') { delete ids[m.meter_id]; return false; }
-    var ar = areas[m.area_id];
-    r.area_code = ar ? ar.area_code || '' : ''; r.area_vi = ar ? ar.name_vi || '' : ''; r.area_zh = ar ? ar.name_zh || '' : '';
-    r.parent_code = m.parent_meter_id && byId[m.parent_meter_id] ? byId[m.parent_meter_id].meter_code : '';
-    rows.push(r);
-    return true;
-  });
-  rows.forEach(function (r) { r.in_total = !r.parent_meter_id || !ids[r.parent_meter_id]; });
-  var order = meterTreeOrder_(byId, ids);
-  rows.sort(function (x, y) { return order(byId[x.meter_id], byId[y.meter_id]); });
-  scope.sort(order);
-  var prevRows = scope.map(function (m) { return rowOf(m, pa[0], pa[1]); });
-  var tolCfg = lossTolCfg_();
+  var cur = meterRowsOf_(d, sc, areas, a, b, W, nowMs);
+  var rows = cur.rows, scope = cur.scope, ids = cur.ids;
+  var prevRows = meterRowsOf_(d, sp, areas, pa[0], pa[1], W, nowMs).rows;
+  // Mọi đồng hồ theo ảnh chụp lúc chốt: cửa sổ chốt kỳ, mã biểu mẫu của tháng đó
+  var fz = scope.length && scope.every(function (m) { return m.__fz; }) ? scope[0].__fz : null;
+  var tolCfg = fz ? fz.tol : lossTolCfg_();
   var balance = meterBalance_(d, calc, scope, a, b, W, nowMs, tolCfg);
   var bd = null;
   if (focus && ids[focus.meter_id]) bd = meterBalanceDaily_(d, calc, focus, a, b, W, nowMs, lossTolOf_(focus, tolCfg).pct);
@@ -309,16 +363,16 @@ function meterReportData_(ctx, p) {
   });
   var area = f.area_id ? areas[f.area_id] : null;
   return {
-    ym: f.ym, period_start: a, period_end: b, prev_start: pa[0], prev_end: pa[1], window_hours: W, today: todayVN_(),
+    ym: f.ym, period_start: a, period_end: b, prev_start: pa[0], prev_end: pa[1], window_hours: fz ? fz.w : W, today: todayVN_(),
     generated_at: isoVN_(now_()), generated_by_name: ctx.user.display_name || '',
-    form_code: trimStr_(setting_('utility_form_code')), logo_rev: reportLogoRev_(),
+    form_code: fz ? fz.c : trimStr_(setting_('utility_form_code')), logo_rev: reportLogoRev_(),
     filters: {
       utility_type: f.utility_type, area_id: f.area_id, meter_id: f.meter_id,
       area: area ? { area_code: area.area_code || '', name_vi: area.name_vi || '', name_zh: area.name_zh || '' } : null,
       meter: focus ? { meter_code: focus.meter_code, name_vi: focus.name_vi || '', name_zh: focus.name_zh || '', utility_type: focus.utility_type } : null
     },
     types: types, tol: tolCfg, rows: rows, totals: meterTotals_(rows), prev_totals: meterTotals_(prevRows),
-    daily: meterDaily_(d, scope, top, a, b, W, nowMs), balance: balance, balance_daily: bd
+    daily: meterDaily_(d, scope, cur.ups, a, b, W, nowMs), balance: balance, balance_daily: bd
   };
 }
 
@@ -600,7 +654,7 @@ function utilTiles_(data, ut) {
   var bal = (data.balance || []).filter(function (r) { return r.utility_type === ut; });
   if (bal.length === 1) {
     var b0 = bal[0];
-    tiles.push({ label: lab_('bal.tile'), value: b0.loss === null ? lab_('balance_status.' + b0.status) : fmtQty_(b0.loss) + ' ' + unit + ' · ' + fmtQty_(b0.pct, 2) + ' %',
+    tiles.push({ label: lab_('bal.tile'), value: b0.loss === null ? lab_('balance_status.' + b0.status) : fmtQty_(b0.loss) + ' ' + unit + (b0.pct === null ? '' : ' · ' + fmtQty_(b0.pct, 2) + ' %'),
       note: b0.loss === null ? '' : lab_('balance_status.' + b0.status) + ' (' + lab_('bal.col.tol') + ' ' + fmtQty_(b0.tol, 1) + ' %)' });
   }
   return tiles;

@@ -69,8 +69,8 @@ test('báo cáo tháng 10: tổng chỉ cộng đồng hồ tổng (không cộn
   // Tổng điện = E-TONG + E-B1 (nhánh không cộng), nước = W-01
   assert.deepEqual([d.totals.ELECTRICITY.consumption, d.totals.ELECTRICITY.meters, d.totals.ELECTRICITY.partial], [3100 + 310, 2, false]);
   assert.equal(d.totals.WATER.consumption, 155);
-  // Tháng trước (tháng 9) chưa có số: mốc gốc → không đủ số
-  assert.equal(d.prev_totals.ELECTRICITY.ok, 0);
+  // Tháng trước (tháng 9): đồng hồ đọc lần đầu 01/10 nên chưa thuộc tháng 9 → không có tổng (d1.52; trước đó là dòng "Mốc gốc" thiếu số)
+  assert.deepEqual(d.prev_totals, {});
   // Theo ngày: 31 ngày; điện mỗi ngày 100 + 10; nước thiếu lần đọc 10/10 → ngày 9/10 và 10/10 không có số
   assert.equal(d.daily.days.length, 31);
   assert.deepEqual(d.daily.totals.ELECTRICITY.v.slice(0, 3), [110, 110, 110]);

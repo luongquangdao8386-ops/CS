@@ -8,7 +8,7 @@ import { loadXlsx, workbookFile } from '../xlsx.js';
 import { logoBytes, logoSize } from '../report-logo.js';
 import { columnChartHtml } from '../chart.js';
 import { UNIT } from '../meters.js';
-import { TONE, lossText, areaText, EST, chartStateKey, tilesHtml, balanceHtml, metersHtml, tableSheet } from './meter-report.js';
+import { TONE, lossText, areaText, EST, chartStateKey, tilesHtml, balanceHtml, metersHtml, tableSheet, estText } from './meter-report.js';
 
 const mShort = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 const r3 = (x) => Math.round(x * 1000) / 1000;
@@ -55,7 +55,7 @@ function yearTiles(d, t) {
   if (!st) return [];
   const out = [
     { label: biText('my.year_use'), value: st.ok ? `${fmtNumber(st.sum)} ${unit}` : biText('mr.no_valid'), note: biText('my.months_ok', { N: st.ok, M: st.past }),
-      tone: st.ok && st.ok < st.past - (d.mtot[t].st[11] === 'open' ? 1 : 0) ? 'amber' : '' },
+      tone: st.ok && st.ok < st.past - (d.mtot[t].st.includes('open') ? 1 : 0) ? 'amber' : '' },
     { label: biText('my.month_avg'), value: st.avg === null ? '—' : `${fmtNumber(st.avg, 1)} ${unit}` },
     { label: biText('my.month_max'), value: st.max === null ? '—' : `${fmtNumber(st.max)} ${unit}`, note: st.maxI >= 0 ? mShort(d.months[st.maxI]) : '' }
   ];
@@ -173,6 +173,9 @@ export async function buildYearExcel(d, logo) {
     yearTiles(d, t).forEach((x) => sum.push([x.label, x.value, x.note || '']));
     sum.push([]);
   });
+  const mt = d.types.map((t) => d.mtot[t]).filter(Boolean);
+  if (mt.some((x) => x.st.includes('partial'))) sum.push([biText('my.note.partial')]);
+  if (mt.some((x) => x.e.includes(1)) || d.rows.some((r) => r.estimated)) sum.push([biText('mr.note.est')]);
   sum.push([biText('my.note.rule')], [biText('mr.note.rule')], [biText('mr.note.total')], [biText('ut.window_note', { W: d.window_hours })]);
   const ws1 = X.utils.aoa_to_sheet(sum);
   ws1['!cols'] = [{ wch: 40 }, { wch: 26 }, { wch: 36 }];
@@ -205,13 +208,13 @@ export async function buildYearExcel(d, logo) {
   X.utils.book_append_sheet(wb, tableSheet(X, head, mrows, types, head.map((h, i) => (i ? 18 : 10))), 'Theo tháng · 每月');
   // Đồng hồ: kỳ cả năm (tới hết tháng đã xong) + 12 tháng
   const mh = [biText('ut.col.code'), biText('ut.col.meter'), biText('ut.col.type'), biText('rpt.area'), biText('ut.parent_meter'), biText('mr.col.opening'), biText('ut.opening_at'),
-    biText('mr.col.closing'), biText('ut.opening_at'), biText('ut.multiplier'), biText('ut.col.use'), 'Đơn vị · 单位', biText('col.status'), ...d.months.map(mShort)];
+    biText('mr.col.closing'), biText('ut.opening_at'), biText('ut.multiplier'), biText('ut.col.use'), 'Đơn vị · 单位', biText('col.status'), biText('ut.x.estimated'), ...d.months.map(mShort)];
   const rows = d.rows.filter((r) => d.types.includes(r.utility_type)).map((r) => [r.meter_code, [r.name_vi, r.name_zh].filter(Boolean).join(' · '), biText('utility_type.' + r.utility_type),
     [r.area_code, r.area_vi].filter(Boolean).join(' · '), r.parent_code || '', r.opening_value, r.opening_at ? fmtDateTime(r.opening_at) : '', r.closing_value,
     r.closing_at ? fmtDateTime(r.closing_at) : '', r.multiplier, r.consumption, r.unit, biText('utility_status.' + r.status) + (r.missing_side ? ' — ' + biText('missing_side.' + r.missing_side) : ''),
-    ...r.m.v]);
-  X.utils.book_append_sheet(wb, tableSheet(X, mh, rows, ['code', 'text', 'text', 'text', 'code', 'num', 'text', 'num', 'text', 'num', 'num', 'code', 'text', ...d.months.map(() => 'num')],
-    [12, 30, 12, 22, 12, 16, 18, 16, 18, 10, 14, 8, 30, ...d.months.map(() => 12)]), 'Đồng hồ · 计量表');
+    estText(r), ...r.m.v]);
+  X.utils.book_append_sheet(wb, tableSheet(X, mh, rows, ['code', 'text', 'text', 'text', 'code', 'num', 'text', 'num', 'text', 'num', 'num', 'code', 'text', 'text', ...d.months.map(() => 'num')],
+    [12, 30, 12, 22, 12, 16, 18, 16, 18, 10, 14, 8, 30, 24, ...d.months.map(() => 12)]), 'Đồng hồ · 计量表');
   const bal = (d.balance || []).filter((r) => d.types.includes(r.utility_type));
   if (bal.length) {
     const bh = [biText('bal.col.main'), biText('ut.col.meter'), biText('ut.col.type'), biText('bal.col.total'), biText('bal.col.children'), biText('bal.col.loss'), '%',

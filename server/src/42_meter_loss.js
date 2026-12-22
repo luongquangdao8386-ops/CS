@@ -50,13 +50,13 @@ function balanceNotesAttach_(rows, ym) {
 
 /**
  * Cân bằng tháng ym của mọi đồng hồ tổng (mọi khu vực — lọc khu vực phụ trách sau). only: {meter_id: true} để tính vài đồng hồ.
- * Đồng hồ tổng đã ngừng dùng mà không có số trong tháng thì bỏ.
+ * Đồng hồ tổng chưa bắt đầu hoặc đã ngừng trước tháng đó thì bỏ (meterBalance_).
  */
-function balanceMonthAll_(ym, only) {
+function balanceMonthAll_(ym, only) { // đồng hồ như trong tháng ym (metersInYm_): khu vực, đồng hồ tổng, ngưỡng lúc chốt
   var pr = meterPeriodOf_('MONTH', ym + '-01');
   var a = pr[0], b = pr[1];
   var W = windowHours_();
-  var all = readRows_('Meters').filter(function (m) { return !m.archived_at; });
+  var all = metersInYm_(metersAll_(), ym);
   var hasKids = {};
   all.forEach(function (m) { if (m.parent_meter_id && m.parent_meter_id !== m.meter_id) hasKids[m.parent_meter_id] = true; });
   var mains = all.filter(function (m) { return hasKids[m.meter_id] && (!only || only[m.meter_id]); });
@@ -64,19 +64,14 @@ function balanceMonthAll_(ym, only) {
   var isMain = {};
   mains.forEach(function (m) { isMain[m.meter_id] = true; });
   var calc = all.filter(function (m) { return isMain[m.meter_id] || isMain[m.parent_meter_id]; });
-  var fromMs = boundaryMs_(a), toMs = boundaryMs_(addDaysIso_(b, 1)) + W * 3600000;
-  var d = meterDataRange_(calc, fromMs, toMs);
-  mains = mains.filter(function (m) {
-    if (m.active !== false) return true;
-    return (d.readsBy[m.meter_id] || []).some(function (x) { var t = tms_(x.measured_at); return t >= fromMs && t < toMs; });
-  });
+  var d = meterDataRange_(calc, boundaryMs_(a), boundaryMs_(addDaysIso_(b, 1)) + 86400000);
   return meterBalance_(d, calc, mains, a, b, W, nowEffMs_(), lossTolCfg_());
 }
 
 /** Khóa đệm kết quả: đổi khi đồng hồ / chỉ số / sự kiện / ghi chú / cài đặt đổi, sau 10 phút, khi lên bản máy chủ */
 function balAlertKey_(ym) {
   var sm = readState_().map;
-  var revs = ['Meters', 'MeterSegments', 'MeterReadings', 'MeterEvents', 'BalanceNotes', 'Settings'].map(function (n) { return Number(sm['table_rev.' + n] || 0); }).join('.');
+  var revs = ['Meters', 'MeterSegments', 'MeterReadings', 'MeterEvents', 'BalanceNotes', 'Settings', 'MonthLocks'].map(function (n) { return Number(sm['table_rev.' + n] || 0); }).join('.');
   return 'balal:' + ym + ':' + revs + ':' + (sm.schema_version || '') + ':' + Math.floor(now_().getTime() / (BAL_ALERT_TTL_S_ * 1000)) + ':' +
     SERVER_VERSION + ':' + String(sm.last_reset_at || '').slice(0, 19) + ':' + String(sm.last_restore_at || '').slice(0, 19);
 }
@@ -126,8 +121,9 @@ function meterBalanceNote_(ctx) {
   ['resolution_vi', 'resolution_zh'].forEach(function (f) { if (p[f] !== undefined && String(p[f] || '').length > BAL_NOTE_MAX_) errs.push(fieldError_(f, 'INVALID_VALUE')); });
   if (errs.length) throw validationError_(errs);
   var m = meterOrThrow_(p.meter_id);
-  assertMeterArea_(ctx, m);
-  assertMonthOpen_(ym + '-01', m.area_id, 'ym');
+  // Khu vực của đồng hồ trong tháng đó (chuyển khu vực sau khi chốt: khu vực cũ, d1.52) — khớp danh sách meter.balanceAlerts
+  assertMeterArea_(ctx, Object.assign({}, m, { area_id: meterAreaYm_(m, ym) }));
+  assertMonthOpen_(ym + '-01', meterAreaYm_(m, ym), 'ym');
   var only = {};
   only[m.meter_id] = true;
   var row = balanceMonthAll_(ym, only).filter(function (r) { return r.meter_id === m.meter_id; })[0];
@@ -138,7 +134,7 @@ function meterBalanceNote_(ctx) {
   return executeWrite_(ctx, {
     entity_type: 'BALANCE_NOTE', entity_id: noteId,
     build: function () {
-      assertMonthOpen_(ym + '-01', m.area_id, 'ym');
+      assertMonthOpen_(ym + '-01', meterAreaYm_(m, ym), 'ym');
       var cur = findOne_('BalanceNotes', 'note_id', noteId);
       var live = cur && !cur.archived_at;
       if (live || Number(ctx.req.expected_version || 0) !== 0) {

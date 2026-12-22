@@ -110,6 +110,12 @@ function mvAreaYm_(id, ym, rows) {
   return null;
 }
 
+/** Khu vực của đồng hồ trong tháng ym (chuyển khu vực sau khi chốt: khu vực cũ) */
+function meterAreaYm_(m, ym) {
+  var a = lockReady_() ? mvAreaYm_(m.meter_id, ym, readRows_('MonthLocks')) : null;
+  return a === null ? String(m.area_id || '') : a;
+}
+
 /** Bản sao của máy với khu vực trong tháng ym (cùng đối tượng khi không đổi) */
 function macInYm_(mac, ym, rows) {
   var a = macAreaYm_(mac, ym, rows);
@@ -301,8 +307,9 @@ var LOCK_FRZ_MAX_ = 45000;
  *  tpl: {template_id: {r revision, f frequency, s shifts, o off_days, a active, c form_code, n [name_vi, name_zh], p {item_key: [ngày KH trong tháng]}}}
  *  asg: {assignment_id: [start_date, on (gán + máy còn dùng lúc chốt: 1|0), overrides_json?]} — gán của máy thuộc khu vực
  *  sh: giờ ca lúc chốt (d1.49 — bớt ca sau đó không làm mất bảng của ca đó)
+ *  ut: đồng hồ điện nước lúc chốt (d1.52, lockMeters_) — báo cáo điện nước, cân bằng tổng – nhánh của tháng (metersInYm_)
  */
-function lockFreeze_(ym, areaId, areasBy, macs, asgs, tpls, runs) {
+function lockFreeze_(ym, areaId, areasBy, macs, asgs, tpls, runs, lockRows) {
   var macIn = {};
   macs.forEach(function (m) { if (areaId === '*' || areaChain_(m.area_id, areasBy).indexOf(areaId) >= 0) macIn[m.machine_id] = m; });
   var tplBy = {};
@@ -334,11 +341,31 @@ function lockFreeze_(ym, areaId, areasBy, macs, asgs, tpls, runs) {
     off_dates_json: (Array.isArray(od) ? od : []).filter(function (o) { return o && String(o.d).slice(0, 7) === ym; })
   };
   var frz = { v: 1, cal: cal, tpl: tpl, asg: asg, sh: shiftsCfg_().map(function (s) { return { no: Number(s.no), start: s.start, end: s.end }; }) };
+  var ut = lockMeters_(ym, areaId, areasBy, lockRows || []);
+  if (ut) frz.ut = ut;
+  if (JSON.stringify(frz).length <= LOCK_FRZ_MAX_) return frz;
+  delete frz.ut; // quá lớn: bỏ ảnh chụp đồng hồ trước (báo cáo điện nước theo đồng hồ hiện tại, như trước d1.52)
   if (JSON.stringify(frz).length <= LOCK_FRZ_MAX_) return frz;
   // Quá lớn: bỏ tiêu chuẩn riêng (bản in lại dùng tiêu chuẩn riêng hiện tại), vẫn quá thì không chụp (như trước d1.33)
   Object.keys(asg).forEach(function (k) { asg[k] = asg[k].slice(0, 2); });
   frz.nov = 1;
   return JSON.stringify(frz).length <= LOCK_FRZ_MAX_ ? frz : null;
+}
+
+/**
+ * Đồng hồ thuộc khu vực areaId trong tháng ym lúc chốt: {w (cửa sổ chốt kỳ, giờ), tol {loại: ngưỡng chung %}, c (mã biểu mẫu),
+ * mt: {meter_id: [đồng hồ tổng, ngưỡng riêng | null, đang dùng 1|0]}}; null khi không có đồng hồ
+ */
+function lockMeters_(ym, areaId, areasBy, lockRows) {
+  if (!meterReady_()) return null;
+  var mt = {}, n = 0;
+  metersAll_().forEach(function (m) {
+    var a = mvAreaYm_(m.meter_id, ym, lockRows);
+    if (areaId !== '*' && areaChain_(a === null ? m.area_id : a, areasBy).indexOf(areaId) < 0) return;
+    mt[m.meter_id] = [String(m.parent_meter_id || ''), lossTolNum_(m.loss_tol_pct), m.active === false ? 0 : 1];
+    n++;
+  });
+  return n ? { w: windowHours_(), tol: lossTolCfg_(), c: trimStr_(setting_('utility_form_code')), mt: mt } : null;
 }
 
 /** Dòng chốt gửi xuống app: bỏ ảnh chụp (nặng), chỉ để dấu fz: 1 */
@@ -519,7 +546,7 @@ function monthLock_(ctx) {
           open_fail: abn.filter(function (x) { return under(x.machine_id); }).length
         };
         // Ảnh chụp lúc chốt (d1.33): bản in lại của tháng giữ nguyên lịch nghỉ, gán máy, mẫu như bản đã ký
-        var frz = lockFreeze_(ym, a, areasBy, macs, asgs, tpls, runs);
+        var frz = lockFreeze_(ym, a, areasBy, macs, asgs, tpls, runs, lockRows);
         if (frz) summary.frz = frz; else summary.frz_skip = 'TOO_BIG';
         // Khu vực con đang có dòng chốt riêng: giữ nguyên (dòng mới phủ thêm), mở khóa khu vực cha không mở khu vực con đã chốt riêng
         return { sheet: 'MonthLocks', mode: 'insert', row: cNew_(ctx, {

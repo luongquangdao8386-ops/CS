@@ -1619,3 +1619,38 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.51`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Thử nhanh: Điện nước → Bảng nhập → gõ một số, đổi sang tháng khác rồi quay lại → số vừa gõ còn nguyên (bấm Xóa nếu không muốn ghi).
+
+## Phần BH — Bản 1.0.0-d1.52: Rà soát phiên 7 — Điện nước, báo cáo
+
+**Vì sao:** phiên 7 của `LO_TRINH_RA_SOAT.md` rà cách chốt kỳ, báo cáo tháng, báo cáo năm, thất thoát, biểu đồ và Excel điện nước. Lỗi nào cũng dựng lại được bằng test trước khi sửa. Số tháng, năm đã tính tay đối chiếu trong test (hệ số 40, thay đồng hồ, số ước lượng); app, PDF và Excel ra cùng một số.
+
+**Đã sửa — đồng hồ thêm mới hoặc đã tháo:**
+- **Đồng hồ đã ngừng dùng:** trước đây các tháng sau khi tháo vẫn bị báo *Thiếu số đo*, tổng tháng thành "thiếu một phần" và tổng năm mất các tháng đó. Đồng hồ tổng có một nhánh đã tháo thì cân bằng báo thiếu số mãi. Giờ đồng hồ đã tháo chỉ có mặt trong những tháng nó còn được đọc.
+- **Đồng hồ mới:** đọc lần đầu sáng 01/11 thì chỉ có từ tháng 11, không làm tháng 10 thành thiếu số. Thêm nhánh mới không làm hỏng cân bằng của các tháng trước.
+- **Đồng hồ tổng lắp sau các nhánh:** những tháng chưa có đồng hồ tổng thì tổng = cộng các nhánh.
+- **Đồng hồ cấp giữa nằm ở khu vực khác:** đồng hồ cấp dưới của nó không bị cộng hai lần.
+- Ô *Tháng trước*, cột *Năm trước* bằng đúng báo cáo của chính tháng đó, năm đó.
+
+**Đã sửa — tháng đã chốt:**
+- Sau khi chốt tháng, đổi đồng hồ tổng, ngưỡng thất thoát, cửa sổ chốt kỳ, mã biểu mẫu, ngừng dùng hoặc thêm đồng hồ **không làm đổi** báo cáo tháng đó. Chuyển đồng hồ sang khu vực khác thì tháng đã chốt vẫn in ở khu vực cũ.
+- Cách xử lý thất thoát của tháng đã chốt không sửa được nữa dù đồng hồ tổng đã chuyển khu vực.
+- Áp dụng cho tháng **chốt từ bản này trở đi**. Tháng đã chốt trước đó vẫn tính theo đồng hồ hiện tại; muốn giữ thì mở khóa rồi chốt lại.
+
+**Đã sửa — màn báo cáo, biểu đồ, Excel:**
+- Bấm lùi tháng nhanh: số của tháng trước về muộn không đè lên tháng đang chọn.
+- Vừa ghi hoặc sửa chỉ số rồi mở lại báo cáo: thấy số mới ngay, trước đây phải đợi 1 phút.
+- Xoay màn hình hoặc quay lại từ trang đồng hồ: giữ tháng và bộ lọc đang chọn.
+- Nhãn trục biểu đồ đúng với vạch (trước đây 0,25 triệu ghi thành 0.3M, 0,025 ghi thành 0.03).
+- Báo cáo năm đang chạy: ô *Tiêu thụ năm* không tô vàng khi các tháng đã qua đủ số. PDF năm: dòng *Cả năm* có ± %.
+- Excel: ngày thiếu một phần có dấu `*`, đồng hồ có số ước lượng trong báo cáo năm có dấu `≈`, như trên app.
+- Trang đồng hồ đã tháo: các kỳ sau khi tháo ghi *Ngừng dùng*, không ghi *Chưa có chỉ số*.
+
+**Mẹo khi tháo đồng hồ giữa tháng:** tháng đó vẫn báo *thiếu số cuối kỳ*, vì app không tự đoán. Muốn tháng đó đủ số thì **trước khi bấm Ngừng dùng**, đợi sang ngày 01 tháng sau và ghi thêm một chỉ số đúng bằng số lúc tháo.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/ecstatic-volta-f7mx96/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.52`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh: Báo cáo → Điện nước → bấm lùi hai tháng liền nhau → tiêu đề và số liệu cùng một tháng.

@@ -438,15 +438,15 @@ function arcSummary_(run, ss) {
       var months = arcMonths_(year);
       var rows2 = [[arcLb_('arc.col.meter_code'), arcLb_('arc.col.meter'), arcLb_('arc.col.utility'), arcLb_('arc.col.parent'), arcLb_('arc.col.unit')]
         .concat(mh).concat([arcLb_('arc.col.year_total')])];
-      var val = function (x) { return x.status === 'OK' ? x.consumption : (x.status === 'NO_READING' ? '' : '—'); };
+      var val = function (x) { return x.status === 'OK' ? x.consumption : (meterOut_(x) ? '' : '—'); };
       meters.forEach(function (m) {
         var r = [m.meter_code, [m.name_vi, m.name_zh].filter(Boolean).join(' · '), arcLb_('utility_type.' + m.utility_type),
           m.parent_meter_id && byId[m.parent_meter_id] ? byId[m.parent_meter_id].meter_code : '', m.unit || UTILITY_UNIT_[m.utility_type] || ''];
         var any = false;
-        months.forEach(function (p) { var x = meterPeriod_(d, m, p[0], p[1], W, nowMs); if (x.status !== 'NO_READING') any = true; r.push(val(x)); });
+        months.forEach(function (p) { var x = meterPeriod_(d, m, p[0], p[1], W, nowMs); if (!meterOut_(x)) any = true; r.push(val(x)); });
         var y = meterPeriod_(d, m, year + '-01-01', year + '-12-31', W, nowMs);
         r.push(val(y));
-        if (any || y.status !== 'NO_READING') rows2.push(r);
+        if (any || !meterOut_(y)) rows2.push(r);
       });
       if (rows2.length === 1) rows2.push([arcLb_('arc.none_meters')]);
       rows2.push([]);

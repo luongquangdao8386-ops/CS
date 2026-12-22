@@ -19,11 +19,11 @@ function niceScale(max) {
   return { top: Math.ceil(max / step - 1e-9) * step, step };
 }
 
-/** Nhãn trục: đầy đủ dưới 10 000, gọn từ 10 000 (10K, 2,5M) — một kiểu cho cả trục */
+/** Nhãn trục: đầy đủ dưới 10 000, gọn từ 10 000 (10K, 2,5M) — một kiểu cho cả trục; đủ số lẻ để nhãn đúng bằng vạch (0,25M; 0,025 — d1.52) */
 function tickText(n, top) {
-  if (top >= 1e6) return fmtNumber(n / 1e6, 1) + 'M';
+  if (top >= 1e6) return fmtNumber(n / 1e6, 2) + 'M';
   if (top >= 1e4) return fmtNumber(n / 1e3, 1) + 'K';
-  return fmtNumber(n, 2);
+  return fmtNumber(n, 4);
 }
 
 const has = (p) => p.value !== null && p.value !== undefined && p.state !== 'none' && p.state !== 'future';

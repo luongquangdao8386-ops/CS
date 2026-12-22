@@ -218,7 +218,7 @@ function periodsHtml(fd, m) {
       <td class="num">${r.opening_value === null ? '—' : fmtNumber(r.opening_value)}${r.opening_at ? `<div class="muted small">${esc(shortVn(timeMs(r.opening_at)))}</div>` : ''}</td>
       <td class="num">${r.closing_value === null ? '—' : fmtNumber(r.closing_value)}${r.closing_at ? `<div class="muted small">${esc(shortVn(timeMs(r.closing_at)))}</div>` : ''}</td>
       <td class="num"><strong>${r.status === 'OK' ? qty(r.consumption, r.unit || unitOf(m)) : '—'}</strong></td>
-      <td>${badge('utility_status.' + r.status)}${statusNote(r) ? `<div class="muted small">${statusNote(r)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      <td>${badge(r.ended ? 'ut.inactive' : 'utility_status.' + r.status)}${statusNote(r) ? `<div class="muted small">${statusNote(r)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted small">${bi('ut.window_note', { W: fd.window_hours || windowHours() })}</p>`;
 }
 

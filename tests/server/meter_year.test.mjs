@@ -78,8 +78,8 @@ test('thống kê năm (utilYearStats_): cộng tháng đủ số, trung bình, 
     [11, 12, 36300, 3300, 3300, 0, 11, 36300, 33000, 10, 12, 36000]);
   // Năm 2025: cả 12 tháng đủ số, năm trước (2024) không có số
   const p = year(owner, { year: 2025 });
-  // Nước có lần đọc đầu tiên 01/01/2026 07:00 (trong W giờ sau hết năm 2025) → có dòng mốc gốc như báo cáo tháng
-  assert.deepEqual([p.types, p.through, p.mtot.ELECTRICITY.v[11], p.mtot.ELECTRICITY.pv], [['ELECTRICITY', 'WATER'], '2025-12-31', 3000, undefined]);
+  // Nước có lần đọc đầu tiên 01/01/2026 07:00 = số mở của năm 2026 → không thuộc năm 2025, không in trang nước trống (d1.52)
+  assert.deepEqual([p.types, p.through, p.mtot.ELECTRICITY.v[11], p.mtot.ELECTRICITY.pv], [['ELECTRICITY'], '2025-12-31', 3000, undefined]);
   assert.equal(p.rows.find((r) => r.meter_code === 'E-TONG').consumption, 36000);
 });
 

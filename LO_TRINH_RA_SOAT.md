@@ -61,7 +61,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 4 | ✅ 22/12/2026, đã phát hành THẬT | `claude/amazing-brown-s1p3j4` | d1.49 | Sửa 15 lỗi về chốt tháng, xác nhận ngày, Chờ xử lý, lưu trữ năm; thêm 16 test máy chủ + 9 test giao diện; HUONG_DAN Phần BE |
 | 5 | ✅ 22/12/2026, đã phát hành THẬT | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
 | 6 | ✅ 22/12/2026, đã phát hành THẬT | `claude/youthful-heisenberg-707w2e` | d1.51 | Sửa 12 lỗi máy chủ + 14 lỗi app về chỉ số, số ước lượng, thay đồng hồ, bảng nhập, Excel, tháng đã chốt; thêm 13 test máy chủ + 15 test giao diện; HUONG_DAN Phần BG |
-| 7 | Chưa làm | | | |
+| 7 | ✅ 22/12/2026, **chưa phát hành** | `claude/ecstatic-volta-f7mx96` | d1.52 | Sửa 12 lỗi máy chủ + 9 lỗi app về đồng hồ thêm/tháo, tháng đã chốt, tổng – nhánh, báo cáo năm, biểu đồ, Excel; tính tay đối chiếu trong test (chưa có PDF, sổ giấy thật để so); thêm 14 test máy chủ + 9 test giao diện; HUONG_DAN Phần BH |
 | 8 | Chưa làm | | | |
 | 9 | Chưa làm | | | |
 
@@ -116,9 +116,9 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 7 — Điện nước: báo cáo
 - Máy chủ: `32_meter_period 35_meter_report 42_meter_loss 47_meter_year`
 - App: `chart meter-balance` + `pages/meter-report meter-year`
-- Nghi vấn (từ phiên 6, chưa tái hiện): đổi đồng hồ tổng hoặc khu vực của đồng hồ sau khi tháng đã chốt thì báo cáo, cân bằng của tháng đó tính lại theo quan hệ mới (báo cáo điện nước không đọc `mv` ở dòng chốt).
-- Nghi vấn (từ phiên 6, chưa tái hiện): `meter.balanceNote` (`42_meter_loss`) và Thất thoát ở app (`meter-balance.js`, `pending.js`) xét khóa tháng theo khu vực hiện tại của đồng hồ, chưa theo `mv`.
-- Chưa đọc. Kiểm: tính tay từ chỉ số thật; tổng 12 tháng = cả năm; app, PDF, Excel cùng một số.
+- Nghi vấn (từ phiên 6, **có lỗi, đã sửa d1.52**): đổi đồng hồ tổng hoặc khu vực của đồng hồ sau khi tháng đã chốt thì báo cáo, cân bằng của tháng đó tính lại theo quan hệ mới (báo cáo điện nước không đọc `mv` ở dòng chốt).
+- Nghi vấn (từ phiên 6, **có lỗi, đã sửa d1.52**): `meter.balanceNote` (`42_meter_loss`) và Thất thoát ở app (`meter-balance.js`, `pending.js`) xét khóa tháng theo khu vực hiện tại của đồng hồ, chưa theo `mv`.
+- Đã kiểm (d1.52): tính tay trong test; tổng 12 tháng = cả năm; app, PDF, Excel cùng một số. **Chưa so với PDF và sổ giấy thật** (người dùng chưa gửi).
 
 ### Phiên 8 — Đăng nhập, quyền, bảo mật
 - Máy chủ: `06_auth 07_perm 20_users 39_ui_bg 44_iso_feed`
@@ -185,4 +185,11 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - Bảng nhập (`meter-grid.js`): nháp ghi qua `draftLater` / `draftNow` (giữ khóa kỳ lúc gõ); bỏ số đã lưu qua `dropVals(keys)`, không gán `G.vals = {}`.
   - `unconfirmedAmbiguous` (`form.js`) bỏ qua ô đang khóa.
   - Biết mà không sửa: số *Cần xem lại* vẫn tính là chưa đọc; cửa sổ chốt W đặt dưới 24 giờ; bảng nhập hiểu `12,345` (dấu phẩy) là số lẻ; thay đồng hồ giữ hệ số lúc lập sự kiện.
+- **d1.52 (phiên 7):**
+  - Đồng hồ **không thuộc kỳ** (`meterOut_`, `32_meter_period`): chưa có số nào tới hết kỳ, đọc lần đầu từ lúc kết thúc kỳ trở đi (`before_first`), hoặc đã ngừng dùng và không còn số nào sau số mở kỳ (`ended`). Chỗ nào bỏ đồng hồ khỏi kỳ thì dùng hàm này, không so `status === 'NO_READING'`.
+  - Tổng từng ngày, từng tháng: `meterSeriesTotals_(list, ups, n)`; `ups` = `meterUps_` (cấp trên có trong báo cáo, bỏ qua cấp giữa vắng mặt). Kỳ nào cấp trên không thuộc kỳ thì nhánh được cộng thẳng vào tổng.
+  - Cân bằng xét nhánh theo từng kỳ (`kidIn_`): nhánh đang dùng mà chưa đọc lần nào vẫn báo thiếu số. Cân bằng ngày và tháng dùng chung `balanceSeries_`.
+  - Ảnh chụp lúc chốt thêm `frz.ut` (`lockMeters_`): đồng hồ tổng, ngưỡng, đang dùng, cửa sổ W, mã biểu. Đọc đồng hồ của một tháng qua `metersInYm_(all, ym)` (có `__fz`; `__now` = khu vực hiện tại). Ảnh chụp quá lớn thì bỏ `ut` trước tiên.
+  - `meter-report.js`: đệm 60 giây theo cả mốc đồng bộ (`cursor`) và người dùng; `urlQ` để chỉ lấy bộ lọc trên địa chỉ một lần.
+  - Biết mà không sửa: báo cáo **năm** dùng đồng hồ tổng, ngưỡng, khu vực hiện tại cho cả 12 tháng, kể cả tháng đã chốt; tháng tháo đồng hồ giữa chừng vẫn thiếu số cuối kỳ; dòng cả năm của đồng hồ lắp hoặc tháo giữa năm là *Mốc gốc* / *Thiếu số đo* (tổng năm vẫn cộng các tháng đủ số); cột Hệ số là hệ số đang dùng; nhãn cột cao nhất trên biểu đồ ngày tính cả ngày ước lượng.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

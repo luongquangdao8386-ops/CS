@@ -3,9 +3,10 @@
 // cân bằng đồng hồ tổng – nhánh, bảng theo ngày (hai nửa 1–16 | 17–31, kẻ khung từng ô), chi tiết đồng hồ, chú thích, khối ký.
 // Số liệu do máy chủ tính (meter.report, chốt kỳ B1) nên cần mạng. PDF máy chủ dựng (meter.reportPdf, app gửi kèm ảnh biểu đồ);
 // Excel dựng trên máy từ cùng số liệu, có logo công ty.
-import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, fmtNumber, nameText, b64ToBytes, badge, L } from '../core.js';
+import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, fmtNumber, nameText, b64ToBytes, badge, session, L } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
 import { mapOf, inMyAreas, today } from '../data.js';
+import { getMeta } from '../sync.js';
 import { busy } from '../form.js';
 import { app } from '../app.js';
 import { loadXlsx, workbookFile, cell } from '../xlsx.js';
@@ -18,7 +19,9 @@ import { yearPageHtml, buildYearExcel } from './meter-year.js';
 
 export const TONE = { ELECTRICITY: 'elec', WATER: 'water' };
 const F = { v: '', ym: '', y: 0, t: '', a: '', m: '' }; // v: '' = theo tháng, 'year' = theo năm (d1.39)
-let cache = null; // {key, at, data}: vẽ lại cùng bộ lọc trong 60 giây không hỏi lại máy chủ
+let cache = null; // {key, at, data}: vẽ lại cùng bộ lọc trong 60 giây không hỏi lại máy chủ; key có mốc đồng bộ → vừa ghi, sửa chỉ số thì hỏi lại (d1.52)
+let renderNo = 0; // đổi tháng / bộ lọc nhanh: lần vẽ trước trả lời muộn thì bỏ, kẻo màn hiện tháng này mà nút PDF tải tháng khác (d1.52)
+let urlQ = null; // bộ lọc trên địa chỉ đã lấy: vẽ lại (xoay màn hình) hay quay lại thì giữ bộ lọc đang chọn, không lấy lại từ địa chỉ (d1.52)
 const online = () => navigator.onLine && !app.offline;
 
 const weekday = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
@@ -84,7 +87,7 @@ function tiles(d, t) {
   if (bal.length === 1) {
     const b = bal[0];
     out.push(b.loss === null ? { label: biText('bal.tile'), value: biText('balance_status.' + b.status) }
-      : { label: biText('bal.tile'), value: `${fmtNumber(b.loss)} ${unit} · ${pctText(b.pct)}`, note: `${biText('balance_status.' + b.status)} (${biText('bal.col.tol')} ${fmtNumber(b.tol, 1)} %)`,
+      : { label: biText('bal.tile'), value: `${fmtNumber(b.loss)} ${unit}${b.pct === null ? '' : ' · ' + pctText(b.pct)}`, note: `${biText('balance_status.' + b.status)} (${biText('bal.col.tol')} ${fmtNumber(b.tol, 1)} %)`,
         tone: b.status === 'OK' ? 'green' : 'red' });
   }
   return out;
@@ -236,8 +239,12 @@ function pageHtml(d, t, logo) {
 
 const payloadOf = () => ({ ...(F.v === 'year' ? { year: F.y } : { ym: F.ym }), ...(F.t ? { utility_type: F.t } : {}), ...(F.a ? { area_id: F.a } : {}), ...(F.m ? { meter_id: F.m } : {}) });
 
-export async function renderMeterReport(view, { shell, query, isCurrent }) {
+export async function renderMeterReport(view, { shell, query: q0, isCurrent, entered = false }) {
+  const my = ++renderNo;
+  const stale = () => my !== renderNo || !view.isConnected || (isCurrent && !isCurrent());
   shell.setScreen({ title: 'mr.screen', wide: true });
+  let query = {};
+  if (q0 && (entered || urlQ !== JSON.stringify(q0))) { query = q0; urlQ = JSON.stringify(q0); }
   const tabs = await reportTabsFor('ut');
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) F.ym = query.ym;
   if (query.t !== undefined) F.t = UTILITY_TYPES.includes(query.t) ? query.t : '';
@@ -261,7 +268,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
   const usedAreas = [...new Set(mine.map((m) => m.area_id).filter(Boolean))].map((id) => areas.get(id)).filter(Boolean)
     .sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
   const meterOpts = focus && !mains.some((m) => m.meter_id === focus.meter_id) ? [focus, ...mains] : mains;
-  const again = () => renderMeterReport(view, { shell, query: {}, isCurrent });
+  const again = () => renderMeterReport(view, { shell, isCurrent });
   const head = `${tabs}
     <div class="toolbar rp-filters mr-filters">
       <div class="segs mr-view" role="group" aria-label="${esc(biText('rpt.period'))}">
@@ -296,19 +303,21 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
     const sm = $('#mr-m', view);
     if (sm) sm.addEventListener('change', (e) => { F.m = e.target.value; again(); });
   };
+  const cursor = await getMeta('cursor').catch(() => null);
+  if (stale()) return;
   if (!mine.length) {
     view.innerHTML = `${tabs}<div class="card empty-state">${ICON.utilities}<p class="muted">${bi('mr.no_meter_yet')}</p></div>`;
     return;
   }
   const payload = payloadOf();
-  const key = JSON.stringify(payload);
+  const key = JSON.stringify([payload, session.user && session.user.user_id, cursor]);
   let d = cache && cache.key === key && Date.now() - cache.at < 60000 ? cache.data : null;
   if (!d) {
     view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
     wire();
     if (!online()) { view.innerHTML = head + `<div class="card empty-state"><p class="muted">${bi('mr.need_network')}</p></div>`; wire(); return; }
     const r = await api(isYear ? 'meter.reportYear' : 'meter.report', payload, { retry: true });
-    if (isCurrent && !isCurrent()) return;
+    if (stale()) return;
     if (!r.ok) {
       view.innerHTML = head + `<div class="card empty-state"><p class="muted">${r.code === 'NETWORK_ERROR' ? bi('mr.need_network') : esc(resMsg(r))}</p></div>`;
       wire();
@@ -318,7 +327,7 @@ export async function renderMeterReport(view, { shell, query, isCurrent }) {
     cache = { key, at: Date.now(), data: d };
   }
   const logo = await reportLogo(d.logo_rev).catch(() => null);
-  if (isCurrent && !isCurrent()) return;
+  if (stale()) return;
   view.innerHTML = head + (d.types.length
     ? `${logo ? '' : `<p class="muted small">${bi('rp.no_logo')}</p>`}<div class="paper-set">${d.types.map((t) => (isYear ? yearPageHtml(d, t, logo) : pageHtml(d, t, logo))).join('')}</div>`
     : `<div class="card empty-state"><p class="muted">${bi(isYear ? 'my.no_data' : 'mr.no_data')}</p></div>`);
@@ -376,6 +385,9 @@ export function tableSheet(X, head, rows, types, widths) {
   return ws;
 }
 
+/** Cột Ước lượng của một đồng hồ: ≈ + số đầu / cuối kỳ nào là số ước lượng */
+export const estText = (r) => (r.estimated ? '≈ ' + [r.opening_est ? biText('mr.col.opening') : '', r.closing_est ? biText('mr.col.closing') : ''].filter(Boolean).join(', ') : '');
+
 /** Excel: Tóm tắt (logo, mã biểu mẫu, mỗi loại các số chính), Theo ngày, Đồng hồ, Cân bằng (nếu có), Cân bằng theo ngày (lọc một đồng hồ tổng) */
 async function buildExcel(d, logo) {
   const X = await loadXlsx();
@@ -393,6 +405,9 @@ async function buildExcel(d, logo) {
     tiles(d, t).forEach((x) => sum.push([x.label, x.value, x.note || '']));
     sum.push([]);
   });
+  const dt = d.types.map((t) => d.daily && d.daily.totals[t]).filter(Boolean);
+  if (dt.some((x) => x.st.includes('partial'))) sum.push([biText('mr.note.partial_day')]);
+  if (dt.some((x) => x.e && x.e.includes(1)) || d.rows.some((r) => r.estimated)) sum.push([biText('mr.note.est')]);
   sum.push([biText('mr.note.rule')], [biText('mr.note.daily')], [biText('mr.note.total')], [biText('ut.window_note', { W: d.window_hours })]);
   const ws1 = X.utils.aoa_to_sheet(sum);
   ws1['!cols'] = [{ wch: 40 }, { wch: 26 }, { wch: 36 }];
@@ -411,6 +426,12 @@ async function buildExcel(d, logo) {
         head.push(`${biText('mr.day_total')} — ${biText('utility_type.' + t)} (${tot.unit})`);
         types.push('num');
         get.push((i) => tot.v[i]);
+        // Ngày thiếu một phần: tổng chỉ cộng đồng hồ đủ số — đánh dấu * như app và PDF (d1.52)
+        if (tot.st.includes('partial')) {
+          head.push(`${biText('col.status')} — ${biText('utility_type.' + t)}`);
+          types.push('text');
+          get.push((i) => (tot.st[i] === 'partial' ? '*' : ''));
+        }
         // d1.36: ngày có số ước lượng
         if (tot.e && tot.e.includes(1)) {
           head.push(`${biText('ut.x.estimated')} — ${biText('utility_type.' + t)}`);
@@ -428,7 +449,7 @@ async function buildExcel(d, logo) {
   const mrows = d.rows.filter((r) => d.types.includes(r.utility_type)).map((r) => [r.meter_code, [r.name_vi, r.name_zh].filter(Boolean).join(' · '), biText('utility_type.' + r.utility_type),
     [r.area_code, r.area_vi].filter(Boolean).join(' · '), r.parent_code || '', r.opening_value, r.opening_at ? fmtDateTime(r.opening_at) : '', r.closing_value,
     r.closing_at ? fmtDateTime(r.closing_at) : '', r.multiplier, r.consumption, r.unit, biText('utility_status.' + r.status) + (r.missing_side ? ' — ' + biText('missing_side.' + r.missing_side) : ''),
-    r.estimated ? '≈ ' + [r.opening_est ? biText('mr.col.opening') : '', r.closing_est ? biText('mr.col.closing') : ''].filter(Boolean).join(', ') : '']);
+    estText(r)]);
   X.utils.book_append_sheet(wb, tableSheet(X, mh, mrows, ['code', 'text', 'text', 'text', 'code', 'num', 'text', 'num', 'text', 'num', 'num', 'code', 'text', 'text'],
     [12, 30, 12, 22, 12, 16, 18, 16, 18, 10, 14, 8, 30, 24]), 'Đồng hồ · 计量表');
   const bal = (d.balance || []).filter((r) => d.types.includes(r.utility_type));
