@@ -210,5 +210,6 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - `.github/workflows/cai-may-chu.yml` + `tools/deploy-server.mjs`: `main` có `Code.gs` mới thì tự cài lên THẬT, hỏi lại số bản, hỏng thì quay lại bản cũ. Khóa ở GitHub → Environments → `THAT` (chỉ nhánh `main`): `KHOA_GOOGLE`, `ID_TAP_LENH`.
   - **Chỉ bỏ bước dán Code.gs khi lượt `kiem-tra` đã đạt một lần.** Trước đó vẫn hướng dẫn dán tay như cũ.
   - Phát hành: nhắc người dùng *Sao lưu ngay* → đẩy `main` → đợi lượt chạy *Cài máy chủ THẬT* xong (`gh api repos/{owner}/{repo}/actions/runs`) → báo kết quả. Lượt chạy đỏ thì đọc lời báo, không nói là đã cài.
+  - Claude tự chạy được từ phiên trên web: `gh api -X POST repos/{owner}/{repo}/actions/workflows/cai-may-chu.yml/dispatches -f ref=main -f 'inputs[viec]=kiem-tra'`, đọc nhật ký ở `actions/jobs/{id}/logs`.
   - Đổi schema: lượt chạy tự dừng sau khi đưa mã lên; người dùng chạy `migrateSchema` rồi chạy lại với việc `cai-sau-migrate`.
   - Nhật ký Actions của repo công khai ai cũng đọc được: không in thêm gì ngoài số bản; lời của Google phải qua `clean()`.

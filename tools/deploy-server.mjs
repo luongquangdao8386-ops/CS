@@ -83,6 +83,7 @@ export async function deployServer({ fetch, env, job, code, config, sleep, log, 
     if (r.status === 200 && r.body) return r.body;
     const msg = (r.body && r.body.error && r.body.error.message) || '';
     if (/has not enabled the Apps Script API/i.test(msg)) throw new DeployError('Chưa bật Apps Script API: mở script.google.com/home/usersettings, bật "API Google Apps Script", đợi vài phút rồi chạy lại.');
+    if (/insufficient authentication scopes/i.test(msg)) throw new DeployError('Khóa Google thiếu quyền: lúc đăng nhập chưa tick đủ các ô. Lấy khóa lại (HUONG_DAN Phần BJ, Bước 2), tick hết các ô, rồi lưu đè KHOA_GOOGLE.');
     if (r.status === 404) throw new DeployError(p.startsWith('/deployments') ? 'Dự án này không có link /exec THẬT: ID_TAP_LENH đang là của dự án khác (cần CS_MayChu_THAT).' : 'Không tìm thấy dự án: ID_TAP_LENH sai, hoặc khóa lấy bằng tài khoản Google khác.');
     if (r.status === 403) throw new DeployError(`Khóa Google không có quyền với dự án này: ${clean(msg)}`);
     throw new DeployError(`Google báo lỗi ${r.status}: ${clean(msg)}`);

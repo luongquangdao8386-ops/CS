@@ -119,11 +119,13 @@ test('sai dự án, sai khóa, chưa bật API, thiếu khóa → dừng trướ
   const two = google({ head: [{ name: 'appsscript', type: 'JSON', source: '{}' }, ...['Code', 'Mã'].map((name) => ({ name, type: 'SERVER_JS', source: codeOf('1.0.0-d1') }))] });
   const thu = google({ on: ({ p, E }) => (/deployments/.test(p) ? E(404, 'not found') : null) });
   const off = google({ on: ({ p, E }) => (/content/.test(p) ? E(403, 'User has not enabled the Apps Script API. Enable it by visiting https://script.google.com/home/usersettings') : null) });
+  const few = google({ on: ({ p, E }) => (/content/.test(p) ? E(403, 'Request had insufficient authentication scopes.') : null) });
   const plain = google();
   await fail(me.run(), /không phải máy chủ Checksheet/);
   await fail(two.run(), /hơn một tệp mã Checksheet/);
   await fail(thu.run(), /không có link \/exec THẬT/);
   await fail(off.run(), /Chưa bật Apps Script API/);
+  await fail(few.run(), /thiếu quyền.*tick hết các ô/);
   await fail(plain.run('cai', undefined, { ID_TAP_LENH: 'duAnKhacDuAnKhacDuAnKhac' }), /Không tìm thấy dự án/);
   await fail(plain.run('cai', undefined, { ID_TAP_LENH: '' }), /Chưa lưu ID_TAP_LENH/);
   await fail(plain.run('cai', undefined, { KHOA_GOOGLE: '' }), /Chưa lưu KHOA_GOOGLE/);
@@ -131,7 +133,7 @@ test('sai dự án, sai khóa, chưa bật API, thiếu khóa → dừng trướ
   await fail(plain.run('cai', undefined, { KHOA_GOOGLE: KEY.replace(SECRET.refresh, 'cu') }), /hết hiệu lực/);
   await fail(plain.run('cai', codeOf('1.0.0-d3')), /không khớp/);
   await fail(plain.run('xoa'), /Không có việc/);
-  for (const { st } of [me, two, thu, off, plain]) assert.deepEqual(st.writes, []);
+  for (const { st } of [me, two, thu, off, few, plain]) assert.deepEqual(st.writes, []);
 });
 
 test('nhật ký công khai: không có khóa, ID, email kể cả khi Google chèn vào lời lỗi; khóa được đánh dấu để GitHub che', async () => {

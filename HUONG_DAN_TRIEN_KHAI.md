@@ -1701,11 +1701,11 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 ```bash
 mkdir -p ~/cs && cd ~/cs && echo '{"scriptId":"x"}' > .clasp.json && echo '{"oauthScopes":["https://www.googleapis.com/auth/script.projects","https://www.googleapis.com/auth/script.deployments","https://www.googleapis.com/auth/userinfo.email"]}' > appsscript.json && npx -y @google/clasp@3.4.1 login --no-localhost --use-project-scopes
 ```
-3. Bấm vào link dài vừa hiện → chọn tài khoản → tick hết các ô quyền → **Cho phép**.
+3. Bấm vào link dài vừa hiện → chọn tài khoản → **tick hết các ô quyền** (Google để trống sẵn, không tick thì khóa thiếu quyền) → **Tiếp tục / Cho phép**.
 4. Trình duyệt báo *không truy cập được localhost*: **đúng như vậy**. Bấm vào thanh địa chỉ, chép cả địa chỉ, quay lại cửa sổ dòng lệnh, dán vào rồi Enter. Hiện *You are logged in as…* đúng tài khoản là được.
-5. Dán dòng này để hiện khóa. Chép cả dòng kết quả, từ dấu `{` đầu tới dấu `}` cuối:
+5. Dán dòng này để hiện khóa. Hiện *THIEU QUYEN* thì vào `https://myaccount.google.com/connections` → *clasp* → xóa quyền, rồi làm lại từ ý 2. Không thì chép cả dòng kết quả, từ dấu `{` đầu tới dấu `}` cuối:
 ```bash
-node -p "JSON.stringify(JSON.parse(fs.readFileSync(os.homedir()+'/.clasprc.json')))"
+node -e "const t=JSON.parse(fs.readFileSync(os.homedir()+'/.clasprc.json')),d=t.tokens.default;fetch('https://oauth2.googleapis.com/tokeninfo?access_token='+d.access_token).then(r=>r.json()).then(i=>{const s=i.scope||'';console.log(/script.projects/.test(s)&&/script.deployments/.test(s)&&d.refresh_token?JSON.stringify(t):'THIEU QUYEN - lam lai tu dau, tick het cac o')})"
 ```
 
 **Bước 3 — Lưu vào GitHub:**
