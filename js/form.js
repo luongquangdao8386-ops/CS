@@ -166,7 +166,7 @@ export function readField(root, id) {
 
 /** Ô số mơ hồ ("12,350") phải bấm Đúng một lần trước khi lưu (5.4.2) */
 export function unconfirmedAmbiguous(root) {
-  return $$('input[data-num]', root).find((i) => { const r = parseNumberInput(i.value); return r.ambiguous && i.dataset.confirmed !== '1'; }) || null;
+  return $$('input[data-num]:not(:disabled)', root).find((i) => { const r = parseNumberInput(i.value); return r.ambiguous && i.dataset.confirmed !== '1'; }) || null;
 }
 
 /** Hiện lỗi theo trường (errors[] của máy chủ hoặc lỗi trên máy) */

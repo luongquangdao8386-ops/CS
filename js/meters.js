@@ -86,6 +86,12 @@ export function curMultiplier(m, segs) {
   return s && s.multiplier !== '' && s.multiplier !== null && s.multiplier !== undefined ? Number(s.multiplier) : Number(m.multiplier || 1);
 }
 
+/** Hệ số của giai đoạn chứa thời điểm t (nhập bù trước lần đổi hệ số, d1.51); ngoài mọi giai đoạn: hệ số giai đoạn đầu / đang dùng */
+export function multiplierAt(m, segs, t) {
+  const s = segs.length ? segmentAt(segs, t) || (t < ms(segs[0].start_at) ? segs[0] : null) : null;
+  return curMultiplier(m, s ? [s] : segs);
+}
+
 /** Lần đọc dùng được để tính: hợp lệ trên máy chủ, hoặc đang chờ gửi của tôi */
 export const usable = (r) => r.status === 'VALID' || r._local;
 /** Số ước lượng cho ngày nghỉ không đọc đồng hồ (d1.36) */
@@ -187,6 +193,13 @@ export async function meterData() {
     add({ ...p, status: 'VALID', reading_kind: 'REGULAR', _local: true, _op: o.operation_id, _state: o.state, reading_user_id: o.user_id, created_at: o.local_created_at });
   }
   for (const l of readsBy.values()) l.sort((a, b) => (ms(a.measured_at) - ms(b.measured_at)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  // d1.51: giai đoạn đầu bắt đầu đúng lúc của mốc gốc (segsFromBaseline_ của máy chủ); chỉ số chờ gửi thuộc giai đoạn chứa lúc đọc
+  for (const [mid, segs] of segsBy) {
+    const reads = readsBy.get(mid) || [];
+    const b = baselineOf(reads, segs);
+    if (b && ms(b.measured_at) !== ms(segs[0].start_at)) segs[0] = { ...segs[0], start_at: b.measured_at };
+    for (const r of reads) if (r._local) r.meter_segment_id = (segmentAt(segs, ms(r.measured_at)) || {}).segment_id || '';
+  }
   const eventsBy = new Map();
   for (const e of await recs('METER_EVENT')) {
     if (e.archived_at) continue;

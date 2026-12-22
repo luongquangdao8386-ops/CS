@@ -75,15 +75,16 @@ function meterEventCreate_(ctx) {
       var m = meterOrThrow_(p.meter_id);
       if (m.active === false) throw validationError_([fieldError_('meter_id', 'METER_INACTIVE')]);
       if (meterEventsOf_(m.meter_id).some(function (e) { return e.status === 'PENDING_APPROVAL'; })) throw validationError_([fieldError_('meter_id', 'EVENT_PENDING')]);
-      var segs = meterSegments_(m.meter_id);
+      var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
+      var segs = segsFromBaseline_(meterSegments_(m.meter_id), all);
       var cur = segs[segs.length - 1];
       var at = normTime_(p.event_at), ms = tms_(at);
       if (!cur || ms <= tms_(cur.start_at)) throw validationError_([fieldError_('event_at', 'EVENT_TIME_INVALID')]);
-      assertMeterOpen_(at, m.area_id, 'event_at');
+      assertMeterOpen_(at, m, 'event_at', meterLocks_());
       var oldMult = Number(cur.multiplier);
       var nm = newMult === null ? oldMult : newMult;
       if (p.event_type === 'MULTIPLIER_CHANGE' && milli_(nm) === milli_(oldMult)) throw validationError_([fieldError_('new_multiplier', 'MULTIPLIER_SAME')]);
-      var low = maxValidUntil_(findAll_('MeterReadings', 'meter_id', m.meter_id), cur.segment_id, ms);
+      var low = maxValidUntil_(all, cur.segment_id, ms);
       if (low !== null && milli_(closing) < milli_(low)) throw validationError_([fieldError_('closing_value', 'EVENT_CLOSING_TOO_LOW')]);
       var oldSerial = String(cur.serial || m.serial || '');
       var row = cNew_(ctx, {
@@ -142,21 +143,25 @@ function meterEventApprove_(ctx) {
         cUpdate_(ctx, e2);
         writes.push({ sheet: 'MeterEvents', mode: 'update', row: e2 });
       } else {
-        var segs = meterSegments_(m.meter_id);
+        var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
+        var segs = segsFromBaseline_(meterSegments_(m.meter_id), all);
         var cur = segs[segs.length - 1];
         var ms = tms_(ev.event_at);
         if (!cur || cur.segment_id !== ev.old_segment_id || ms <= tms_(cur.start_at)) throw validationError_([fieldError_('event_at', 'EVENT_TIME_INVALID')]);
         // Duyệt đóng/mở giai đoạn và chuyển chỉ số sau lúc sự kiện: lúc sự kiện thuộc / trước tháng đã chốt → không duyệt được (từ chối được)
-        assertMeterOpen_(ev.event_at, m.area_id, 'event_at');
-        var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
+        var lc = meterLocks_();
+        assertMeterOpen_(ev.event_at, m, 'event_at', lc);
         var low = maxValidUntil_(all, cur.segment_id, ms);
         if (low !== null && milli_(ev.closing_value) < milli_(low)) throw validationError_([fieldError_('closing_value', 'EVENT_CLOSING_TOO_LOW')]);
+        // Serial sửa sau lúc lập sự kiện (nhập nhầm): theo serial hiện tại; chỉ thay đồng hồ mới có serial mới (d1.51)
+        e2.old_serial = String(cur.serial || m.serial || '');
+        if (ev.event_type !== 'REPLACE') e2.new_serial = e2.old_serial;
         var newSegId = uuid_();
         var oldSeg = clone_(cur); delete oldSeg.__row;
         oldSeg.end_at = ev.event_at; oldSeg.closing_value = ev.closing_value; oldSeg.status = 'CLOSED';
         cUpdate_(ctx, oldSeg);
         var newSeg = cNew_(ctx, {
-          segment_id: newSegId, meter_id: m.meter_id, serial: ev.new_serial || '', start_at: ev.event_at, end_at: '',
+          segment_id: newSegId, meter_id: m.meter_id, serial: e2.new_serial || '', start_at: ev.event_at, end_at: '',
           opening_value: ev.opening_value, closing_value: '', multiplier: Number(ev.new_multiplier), event_id: ev.event_id, status: 'ACTIVE',
           seq_no: Number(cur.seq_no) + 1
         });
@@ -197,7 +202,7 @@ function meterEventApprove_(ctx) {
         var skip = {};
         moved.forEach(function (r) { skip[r.reading_id] = r; });
         skip[closeR.reading_id] = closeR; skip[openR.reading_id] = openR;
-        recheckSegments_(ctx, bySeg, writes, skip);
+        recheckSegments_(ctx, bySeg, writes, skip, meterLockedUntil_(m, lc));
         moved.forEach(function (r) { cUpdate_(ctx, r); writes.push({ sheet: 'MeterReadings', mode: 'update', row: r }); });
       }
       return {
@@ -250,9 +255,9 @@ function readingBulk_(ctx) {
     entity_type: 'METER', entity_id: p.meter_id,
     build: function () {
       var m = meterOrThrow_(p.meter_id);
-      var segs = meterSegments_(m.meter_id);
-      var firstSeg = segs[0] || null;
       var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; });
+      var segs = segsFromBaseline_(meterSegments_(m.meter_id), all);
+      var firstSeg = segs[0] || null;
       var byId = {};
       all.forEach(function (r) { byId[r.reading_id] = r; });
       var vers = p.versions && typeof p.versions === 'object' ? p.versions : {};
@@ -262,12 +267,22 @@ function readingBulk_(ctx) {
       var nowMs = nowEffMs_();
       var moved = {}, olds = {};
       var segUpd = null;
-      var locks = activeLocks_(), areasBy = locks.length ? areasById_() : {};
+      var lc = meterLocks_();
       var lockedAt = function (i, iso) {
-        var lk = locks.length || archiveUntil_() ? meterLockAt_(iso, m.area_id, locks, areasBy) : null;
+        var lk = lc.act.length || archiveUntil_() ? meterLockAt_(iso, m, lc) : null;
         if (lk) rowErrs.push(monthLockedErr_('reading_ids', lk.ym, i));
         return !!lk;
       };
+      var shifted = function (r) {
+        var at = isoVN_(new Date(tms_(r.measured_at) + days * 86400000));
+        return hm ? normTime_(at.slice(0, 10) + 'T' + hm + ':00+07:00') : at;
+      };
+      // Dời cả mốc gốc về trước: giai đoạn đầu bắt đầu từ lúc mới của mốc gốc — các chỉ số dời cùng xét theo đó (d1.51)
+      var ob = p.op === 'SHIFT' ? baselineReading_(all, firstSeg) : null;
+      if (ob && !ob.event_id && ids.indexOf(ob.reading_id) >= 0 && tms_(shifted(ob)) < tms_(firstSeg.start_at)) {
+        segs = [Object.assign({}, firstSeg, { start_at: shifted(ob) })].concat(segs.slice(1));
+        firstSeg = segs[0];
+      }
       ids.forEach(function (id, i) {
         var r = byId[id];
         if (!r) { bad(i, 'NOT_FOUND'); return; }
@@ -285,13 +300,11 @@ function readingBulk_(ctx) {
         if (p.op === 'VOID') {
           row.status = 'VOID'; row.void_reason = reason.slice(0, 300);
         } else {
-          var at = isoVN_(new Date(tms_(r.measured_at) + days * 86400000));
-          if (hm) at = normTime_(at.slice(0, 10) + 'T' + hm + ':00+07:00');
+          var at = shifted(r);
           var ms = tms_(at);
           if (ms > nowMs + 5 * 60000) { bad(i, 'READING_FUTURE'); return; }
           if (lockedAt(i, at)) return;
           var seg = segmentAt_(segs, ms);
-          if (!seg && baseline && ms < tms_(firstSeg.start_at)) seg = firstSeg;
           if (!seg) { bad(i, 'READING_BEFORE_START'); return; }
           if (baseline && seg.segment_id !== firstSeg.segment_id) { bad(i, 'SEGMENT_BOUND_FIXED'); return; }
           // Mốc gốc dời: giai đoạn đầu bắt đầu theo mốc gốc (như reading.edit)
@@ -331,7 +344,7 @@ function readingBulk_(ctx) {
       Object.keys(bySeg).forEach(function (sid) { bySeg[sid] = replaced.filter(function (x) { return x.meter_segment_id === sid; }); });
       var skip = {};
       ids.forEach(function (id) { skip[id] = moved[id]; });
-      recheckSegments_(ctx, bySeg, writes, skip);
+      recheckSegments_(ctx, bySeg, writes, skip, meterLockedUntil_(m, lc));
       if (p.op === 'SHIFT') {
         // Đảo thứ tự: số đang hợp lệ (dời hoặc không) thành "cần xem lại" → chặn, không ghi gì
         ids.forEach(function (id, i) { if (olds[id].status === 'VALID' && moved[id].status === 'NEEDS_REVIEW') bad(i, 'READING_ORDER'); });

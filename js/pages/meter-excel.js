@@ -42,7 +42,7 @@ export function numCell(v) {
   if (typeof v === 'number') return v;
   const t = String(v).trim().replace(/[\s  ]/g, '');
   if (!t) return '';
-  if (/^\d+([.,]\d+)?$/.test(t) && !/^\d{1,3}[.,]\d{3}$/.test(t)) return Number(t.replace(',', '.'));
+  if (/^\d+([.,]\d+)?$/.test(t) && !/^[1-9]\d{0,2}[.,]\d{3}$/.test(t)) return Number(t.replace(',', '.'));
   return String(v);
 }
 
@@ -158,7 +158,7 @@ function offerFile(file) {
 
 /* ---------------- Màn ---------------- */
 
-const st = { file: null, payload: null, check: null, hm: '' };
+const st = { file: null, payload: null, check: null, hm: '', checkedHm: '' };
 const errMsg = (e) => (e.message_vi ? `${e.message_vi} · ${e.message_zh || ''}` : e.code);
 const SHEET_LBL = { meters: 'ut.x.sheet_meters', readings: 'ut.x.sheet_readings' };
 
@@ -221,12 +221,19 @@ export async function renderMeterExcel(view, ctx) {
   };
   $('#x-export', view).addEventListener('click', (ev) => exportBtn(ev, true));
   $('#x-blank', view).addEventListener('click', (ev) => exportBtn(ev, false));
-  $('#x-hm', view).addEventListener('change', (e) => { st.hm = e.target.value; });
+  // Đổi giờ đọc chung sau khi xem trước: khóa nút Ghi rồi kiểm lại theo giờ mới khi rời ô (d1.51 — trước đây vẫn ghi theo giờ cũ)
+  $('#x-hm', view).addEventListener('change', (e) => {
+    st.hm = e.target.value;
+    const c = $('#x-commit', view);
+    if (c && st.hm !== st.checkedHm) c.disabled = true;
+  });
+  $('#x-hm', view).addEventListener('blur', () => { if (st.file && st.check && st.hm !== st.checkedHm) check($('#x-pick', view)); });
   const check = async (btn) => {
     const err = $('#x-err', view);
     err.textContent = '';
     if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
     busy(btn, true);
+    st.checkedHm = st.hm;
     try {
       const rd = await readImportFile(st.file, ['meters', 'readings']);
       if (rd.missing.length === 2) { err.innerHTML = bi('ut.x.no_sheets'); st.check = null; busy(btn, false); return; }

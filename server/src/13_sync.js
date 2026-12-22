@@ -83,31 +83,53 @@ function meterSyncFrom_() {
   return addDaysIso_(todayVN_(), -Math.max(7, Number(setting_('meter_sync_days') || 45)));
 }
 
-/** reading_id → true: lần đọc hợp lệ mới nhất (theo lúc đọc) của mỗi đồng hồ — giữ trên máy kể cả khi cũ hơn cửa sổ đồng bộ */
+/**
+ * reading_id → true: lần đọc hợp lệ mới nhất (theo lúc đọc) của mỗi đồng hồ — giữ trên máy kể cả khi cũ hơn cửa sổ đồng bộ. Cùng lúc
+ * (sự kiện thay đồng hồ: số chốt cũ + số mở mới) thì lấy số mở — số trước của lần đọc tới (d1.51)
+ */
 function latestReadingIds_(rows) {
   var best = {};
   rows.forEach(function (r) {
     if (r.archived_at || r.status !== 'VALID') return;
     var b = best[r.meter_id];
-    if (!b || String(r.measured_at) > String(b.measured_at)) best[r.meter_id] = r;
+    if (!b || String(r.measured_at) > String(b.measured_at) || (String(r.measured_at) === String(b.measured_at) && r.reading_kind === 'SEGMENT_OPENING')) best[r.meter_id] = r;
   });
   var out = {};
   Object.keys(best).forEach(function (k) { out[best[k].reading_id] = true; });
   return out;
 }
 
+/**
+ * Đồng hồ lâu không đọc: chỉ số mới nhất bị hủy / dời thì lần hợp lệ liền trước (đã quá số ngày giữ, máy khác không có) thành mới nhất mà
+ * dòng của nó không đổi → gửi kèm, không thì máy báo "chưa đọc lần nào" (d1.51). aux.readRev = {reading_id: sync_revision của lần đổi}.
+ */
+function readingCarry_(rows, aux, cursor) {
+  aux.readRev = {};
+  var rev = {};
+  rows.forEach(function (r) {
+    var rr = Number(r.sync_revision || 0);
+    if (rr > cursor && rr <= aux.head) rev[r.meter_id] = Math.max(rev[r.meter_id] || 0, rr);
+  });
+  rows.forEach(function (r) {
+    if (aux.latestReading[r.reading_id] && rev[r.meter_id] && !(Number(r.sync_revision || 0) > cursor) && String(r.measured_at).slice(0, 10) < aux.meterFrom) aux.readRev[r.reading_id] = rev[r.meter_id];
+  });
+}
+
 /** Chỉ số để đồng bộ: bảng nhỏ đọc cả bảng qua đệm; bảng lớn đọc vài cột trước rồi chỉ đọc trọn các dòng cần */
 function meterReadingRows_(ent, aux, cursor) {
+  var delta = cursor !== null && cursor !== undefined;
+  if (!aux.meterFrom) aux.meterFrom = meterSyncFrom_();
   if (sh_(ent.sheet).getLastRow() - 1 <= SYNC_BIG_ROWS_) {
     var rows = aux.tc.rows(ent.sheet);
     aux.latestReading = latestReadingIds_(rows);
+    if (delta) readingCarry_(rows, aux, cursor);
     return rows;
   }
-  var cols = readCols_(ent.sheet, ['meter_id', 'measured_at', 'status', 'sync_revision', 'archived_at']);
+  var cols = readCols_(ent.sheet, ['meter_id', 'measured_at', 'status', 'sync_revision', 'archived_at', 'reading_kind']);
   aux.latestReading = latestReadingIds_(cols);
-  if (!aux.meterFrom) aux.meterFrom = meterSyncFrom_();
+  if (delta) readingCarry_(cols, aux, cursor);
   var nums = cols.filter(function (r) {
-    if (cursor !== null && cursor !== undefined) return Number(r.sync_revision || 0) > cursor;
+    if (delta) return Number(r.sync_revision || 0) > cursor || !!aux.readRev[r.reading_id];
     return String(r.measured_at).slice(0, 10) >= aux.meterFrom || aux.latestReading[r.reading_id];
   }).map(function (r) { return r.__row; });
   return readRowsByNums_(ent.sheet, nums);
@@ -190,7 +212,7 @@ function syncProject_(ctx, ent, row, aux) {
   if (ent.readWindow) {
     if (!aux.meterFrom) aux.meterFrom = meterSyncFrom_();
     if (String(row.measured_at).slice(0, 10) < aux.meterFrom) {
-      if (!aux.latestReading) aux.latestReading = latestReadingIds_(readCols_('MeterReadings', ['meter_id', 'measured_at', 'status', 'archived_at']));
+      if (!aux.latestReading) aux.latestReading = latestReadingIds_(readCols_('MeterReadings', ['meter_id', 'measured_at', 'status', 'archived_at', 'reading_kind']));
       if (!aux.latestReading[row.reading_id]) return null;
     }
   }
@@ -295,11 +317,11 @@ function syncChanges_(ctx) {
   var changes = [];
   var ents = syncEntities_(st).filter(function (ent) { return Number(stateGet_(st, 'table_rev.' + ent.sheet, 0)) > cursor; });
   var tc = ents.length ? tableCache_(ents.map(function (e) { return e.sheet; }).concat(['Templates']), st) : null;
-  var aux = { tc: tc, scope: userAreas_(ctx.user), dict: p.pack ? { n: 0, ids: {}, out: {} } : null };
+  var aux = { tc: tc, scope: userAreas_(ctx.user), dict: p.pack ? { n: 0, ids: {}, out: {} } : null, head: head };
   ents.forEach(function (ent) {
     var key = sheetSchema_(ent.sheet).key;
     syncRows_(ent, aux, cursor).forEach(function (r) {
-      var rr = Number(r.sync_revision || 0);
+      var rr = (ent.readWindow && aux.readRev[r[key]]) || Number(r.sync_revision || 0);
       // rr > head: thao tác khác đang ghi dở (ghi dòng trước, nâng mốc sau) → lần sau lấy trọn, không để con trỏ vượt mốc
       if (!(rr > cursor) || rr > head) return;
       var o = r.archived_at ? null : syncProject_(ctx, ent, r, aux);
@@ -307,7 +329,7 @@ function syncChanges_(ctx) {
       if (!o && ent.currentRev && !r.archived_at) return;
       changes.push({
         entity_type: ent.type, entity_id: r[key], op: o ? 'UPSERT' : 'TOMBSTONE',
-        record_version: r.record_version, sync_revision: r.sync_revision, data: o
+        record_version: r.record_version, sync_revision: rr, data: o
       });
     });
   });

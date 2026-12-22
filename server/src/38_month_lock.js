@@ -89,6 +89,7 @@ function assertMonthOpen_(workDate, areaId, field, archivedOk) {
  *  - MonthLocks.summary_json.mv = {machine_id: khu vực của máy trong tháng đó}: máy rời khu vực đã chốt thì tháng đó vẫn khóa, vẫn in
  *    trong hồ sơ khu vực cũ; máy vào khu vực đã chốt thì tháng đó vẫn theo khu vực cũ (chưa chốt thì vẫn ghi được).
  *  - DayConfirms.summary_json.mv = [machine_id]: ngày đã xác nhận ở khu vực cũ vẫn khóa sửa và in ✓ cho máy đó.
+ * Đồng hồ đổi khu vực (meter.edit, nhập Excel) cũng ghi vào MonthLocks.summary_json.mv = {meter_id: khu vực cũ} (d1.51, meterMoveWrites_).
  * App có cùng quy tắc ở js/data.js (areaOfMonth, confirmCovers). */
 var MOVE_CONFIRM_DAYS_ = 62;
 
@@ -96,12 +97,17 @@ var MOVE_CONFIRM_DAYS_ = 62;
 function macAreaYm_(mac, ym, rows) {
   var cur = String((mac && mac.area_id) || '');
   if (!mac) return cur;
-  if (!rows) rows = lockReady_() ? readRows_('MonthLocks') : [];
+  var a = mvAreaYm_(mac.machine_id, ym, rows || (lockReady_() ? readRows_('MonthLocks') : []));
+  return a === null ? cur : a;
+}
+
+/** Khu vực đã ghi lại cho máy / đồng hồ `id` trong tháng ym (đổi khu vực sau khi tháng đó chốt); null khi không có */
+function mvAreaYm_(id, ym, rows) {
   for (var i = 0; i < rows.length; i++) {
     var l = rows[i], mv = l.ym === ym && !l.archived_at && l.summary_json ? l.summary_json.mv : null;
-    if (mv && mv[mac.machine_id] !== undefined) return String(mv[mac.machine_id]);
+    if (mv && mv[id] !== undefined) return String(mv[id]);
   }
-  return cur;
+  return null;
 }
 
 /** Bản sao của máy với khu vực trong tháng ym (cùng đối tượng khi không đổi) */
@@ -117,6 +123,38 @@ function confirmCovers_(c, areaId, macId) {
   return !!macId && Array.isArray(mv) && mv.indexOf(macId) >= 0;
 }
 
+/** Dòng ghi summary_json.mv mới (null khi vượt cỡ một ô Sheet: 50 000 ký tự) */
+function mvWrite_(sheet, row, mv, nowIso) {
+  var sj = Object.assign({}, row.summary_json && typeof row.summary_json === 'object' ? row.summary_json : {}, { mv: mv });
+  if (JSON.stringify(sj).length > 49000) return null;
+  var u = Object.assign({}, row, { summary_json: sj, record_version: (row.record_version || 0) + 1, updated_at: nowIso, updated_by: SYSTEM_USER });
+  delete u.__row;
+  return { sheet: sheet, mode: 'update', row: u };
+}
+
+/** Dòng MonthLocks cần ghi khi máy / đồng hồ đổi khu vực. moved: [{id (machine_id | meter_id), from, to}] */
+function lockMoveWrites_(moved, areasBy, nowIso) {
+  var out = [];
+  var rows = lockReady_() ? readRows_('MonthLocks') : [];
+  rows.forEach(function (l) {
+    if (l.archived_at || l.status !== 'LOCKED' || l.area_id === '*' || arcIsArchived_(l.ym)) return;
+    var mv = Object.assign({}, l.summary_json && l.summary_json.mv), n = 0;
+    moved.forEach(function (x) {
+      if (mvAreaYm_(x.id, l.ym, rows) !== null) return; // khu vực trong tháng này đã ghi ở lần chuyển trước
+      if ((areaChain_(x.from, areasBy).indexOf(l.area_id) >= 0) === (areaChain_(x.to, areasBy).indexOf(l.area_id) >= 0)) return;
+      mv[x.id] = x.from; n++;
+    });
+    var w = n ? mvWrite_('MonthLocks', l, mv, nowIso) : null;
+    if (w) out.push(w);
+  });
+  return out;
+}
+
+/** Đồng hồ đổi khu vực (d1.51): moved [{id: meter_id, from, to}] → dòng MonthLocks cần ghi thêm */
+function meterMoveWrites_(moved) {
+  return moved.length ? lockMoveWrites_(moved, areasById_(), isoVN_(now_())) : [];
+}
+
 /** Dòng MonthLocks, DayConfirms cần ghi thêm khi các dòng Machines sắp ghi (writes) có máy đổi khu vực */
 function areaMoveWrites_(writes) {
   var was = {}, moved = [];
@@ -127,32 +165,16 @@ function areaMoveWrites_(writes) {
     if (o && a !== b) moved.push({ mac: o, from: a, to: b });
   });
   if (!moved.length) return [];
-  var out = [], areasBy = areasById_(), nowIso = isoVN_(now_());
-  var push = function (sheet, row, mv) {
-    var sj = Object.assign({}, row.summary_json && typeof row.summary_json === 'object' ? row.summary_json : {}, { mv: mv });
-    if (JSON.stringify(sj).length > 49000) return; // ô Sheet tối đa 50 000 ký tự
-    var u = Object.assign({}, row, { summary_json: sj, record_version: (row.record_version || 0) + 1, updated_at: nowIso, updated_by: SYSTEM_USER });
-    delete u.__row;
-    out.push({ sheet: sheet, mode: 'update', row: u });
-  };
-  var rows = lockReady_() ? readRows_('MonthLocks') : [];
-  rows.forEach(function (l) {
-    if (l.archived_at || l.status !== 'LOCKED' || l.area_id === '*' || arcIsArchived_(l.ym)) return;
-    var mv = Object.assign({}, l.summary_json && l.summary_json.mv), n = 0;
-    moved.forEach(function (x) {
-      if (macInYm_(x.mac, l.ym, rows) !== x.mac) return; // khu vực trong tháng này đã ghi ở lần chuyển trước
-      if ((areaChain_(x.from, areasBy).indexOf(l.area_id) >= 0) === (areaChain_(x.to, areasBy).indexOf(l.area_id) >= 0)) return;
-      mv[x.mac.machine_id] = x.from; n++;
-    });
-    if (n) push('MonthLocks', l, mv);
-  });
+  var nowIso = isoVN_(now_());
+  var out = lockMoveWrites_(moved.map(function (x) { return { id: x.mac.machine_id, from: x.from, to: x.to }; }), areasById_(), nowIso);
   var since = addDaysIso_(todayVN_(), -MOVE_CONFIRM_DAYS_);
   var confirms = readRowsWhere_('DayConfirms', ['work_date'], function (c) { return String(c.work_date) >= since; }).filter(function (c) { return !c.archived_at; });
   confirms.forEach(function (c) {
     if (c.area_id === '*') return;
     var old = (c.summary_json && c.summary_json.mv) || [];
     var add = moved.filter(function (x) { return c.area_id === x.from && old.indexOf(x.mac.machine_id) < 0; }).map(function (x) { return x.mac.machine_id; });
-    if (add.length) push('DayConfirms', c, old.concat(add));
+    var w = add.length ? mvWrite_('DayConfirms', c, old.concat(add), nowIso) : null;
+    if (w) out.push(w);
   });
   return out;
 }
@@ -187,26 +209,44 @@ function spillAt_(list, ym, at) {
   });
 }
 
-/** Tháng đã chốt sớm nhất ≥ tháng của thời điểm `at` phủ khu vực đồng hồ (chỉ số, sự kiện đồng hồ); null nếu không có */
-function meterLockAt_(at, areaId, locks, areasBy) {
+/** Dữ liệu chốt đọc sẵn để tra nhiều lần (nhập Excel, sửa nhiều chỉ số): mọi dòng MonthLocks, dòng đang chốt, cây khu vực */
+function meterLocks_() {
+  var rows = lockReady_() ? readRows_('MonthLocks') : [];
+  var act = rows.filter(function (l) { return !l.archived_at && l.status === 'LOCKED'; });
+  return { rows: rows, act: act, areasBy: act.length ? areasById_() : {} };
+}
+
+/** Các dòng đang chốt phủ đồng hồ m {meter_id, area_id}, theo khu vực của đồng hồ trong tháng đó (đổi khu vực sau khi chốt: khu vực cũ, d1.51) */
+function meterLocksOf_(m, lc) {
+  return lc.act.filter(function (l) {
+    if (l.area_id === '*') return true;
+    var a = mvAreaYm_(m.meter_id, l.ym, lc.rows);
+    return areaChain_(a === null ? m.area_id : a, lc.areasBy).indexOf(String(l.area_id)) >= 0;
+  });
+}
+
+/** Chỉ số đo trước mốc này thuộc tháng đã chốt của đồng hồ (ms: hết tháng chốt gần nhất); null khi chưa chốt tháng nào */
+function meterLockedUntil_(m, lc) {
+  var yms = meterLocksOf_(m, lc).map(function (l) { return String(l.ym); }).sort();
+  if (!yms.length) return null;
+  var y = Number(yms[yms.length - 1].slice(0, 4)), mo = Number(yms[yms.length - 1].slice(5, 7));
+  return Date.UTC(y, mo, 1) - 7 * 3600000; // 00:00 giờ Việt Nam ngày 1 tháng sau
+}
+
+/** Tháng đã chốt sớm nhất ≥ tháng của thời điểm `at` phủ đồng hồ m {meter_id, area_id} (chỉ số, sự kiện đồng hồ); null nếu không có */
+function meterLockAt_(at, m, lc) {
   var t = at ? parseTime_(at) : null;
   if (!t) return null;
   var ym = isoVN_(t).slice(0, 7);
   if (arcIsArchived_(isoVN_(t).slice(0, 10))) return { ym: ym, area_id: '*', status: 'ARCHIVED', archived: true }; // năm đã lưu trữ (d1.29)
-  var ls = (locks || activeLocks_()).filter(function (l) { return String(l.ym) >= ym; });
-  if (!ls.length) return null;
-  var chain = null;
-  var hit = ls.filter(function (l) {
-    if (l.area_id === '*') return true;
-    if (!chain) chain = areaChain_(areaId, areasBy || areasById_());
-    return chain.indexOf(String(l.area_id)) >= 0;
-  }).sort(function (a, b) { return String(a.ym).localeCompare(String(b.ym)); });
+  var hit = meterLocksOf_(m, lc).filter(function (l) { return String(l.ym) >= ym; }).sort(function (a, b) { return String(a.ym).localeCompare(String(b.ym)); });
   return hit[0] || null;
 }
 
-function assertMeterOpen_(at, areaId, field, row) {
-  var l = meterLockAt_(at, areaId);
-  if (l) throw validationError_([monthLockedErr_(field || 'measured_at', l.ym, row)]);
+/** Ném MONTH_LOCKED khi chỉ số / sự kiện lúc `at` của đồng hồ m thuộc hoặc trước tháng đã chốt. lc: meterLocks_() */
+function assertMeterOpen_(at, m, field, lc) {
+  var l = meterLockAt_(at, m, lc);
+  if (l) throw validationError_([monthLockedErr_(field, l.ym)]);
 }
 
 /**

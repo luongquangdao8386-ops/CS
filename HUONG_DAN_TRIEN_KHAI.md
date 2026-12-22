@@ -1574,3 +1574,48 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.50`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Thử nhanh: Báo cáo → chọn một máy → **Tải PDF** → chữ trong bảng và khối ký đứng thẳng, chỉ dòng chú thích nghiêng.
+
+## Phần BG — Bản 1.0.0-d1.51: Rà soát phiên 6 — Điện nước, nhập số
+
+**Vì sao:** phiên 6 của `LO_TRINH_RA_SOAT.md` rà đồng hồ, chỉ số, số ước lượng, bảng nhập, thay đồng hồ và Excel điện nước. Lỗi nào cũng dựng lại được bằng test trước khi sửa.
+
+**Đã sửa — chỉ số và số ước lượng:**
+- **Số đọc thật trái với số ước lượng:** trước đây ghi số thật nhỏ hơn số ước lượng trước đó thì *số thật* bị *Cần xem lại*. Giờ số thật được dùng, số ước lượng chuyển thành *Cần xem lại*. Màn ghi chỉ số báo trước việc này. Số của tháng đã chốt giữ nguyên.
+- **Nhập bù số cũ hơn lần đọc đầu tiên** của đồng hồ thêm không kèm chỉ số ban đầu: trước đây bị từ chối hoặc xếp sai, giờ thành mốc gốc mới.
+- **Dời nhiều chỉ số** gồm cả mốc gốc: các số còn lại xét theo mốc gốc mới.
+- **Hủy hoặc dời chỉ số mới nhất** của đồng hồ đã lâu không đọc: điện thoại khác nhận lại đúng số trước đó.
+- **Bấm Lưu hai lần liền nhau:** chỉ ghi một số, không còn bản trùng kẹt ở *Nháp chờ gửi*.
+- **Gợi ý số ước lượng** giữ số lẻ (nước 10,2 → 10,4 gợi ý 10,3, trước đây ra 10).
+- **Sửa chỉ số** gõ `12.345`: app hỏi lại là 12 345 hay 12,345.
+
+**Đã sửa — thay đồng hồ, đổi hệ số:**
+- Trang đồng hồ vừa thay: *Tiêu thụ giữa hai lần đọc* không còn ra số âm.
+- Nhập bù cho ngày trước lúc đổi hệ số: tiêu thụ tạm tính theo hệ số cũ.
+- Sửa số serial khi sự kiện đang chờ duyệt: duyệt xong không trả về serial cũ.
+- Sự kiện có lúc trước lần đọc đầu tiên bị từ chối. Trước đây ghi được, làm giai đoạn bị ngược.
+- Thay đồng hồ rồi lâu không đọc: máy tải mới nhận số mở của đồng hồ mới, không phải số chốt của đồng hồ cũ.
+- *Xem thêm lịch sử*: không sót dòng khi số chốt và số mở cùng lúc, không mất các trang đã mở và số đang chọn khi màn vẽ lại.
+
+**Đã sửa — sửa đồng hồ và tháng đã chốt:**
+- **Chuyển đồng hồ sang khu vực khác** (sửa tay hoặc Excel): tháng đã chốt ở khu vực cũ vẫn khóa. Áp dụng cho lần chuyển từ bản này trở đi.
+- Sửa tên đồng hồ khi khu vực đã ngừng bên M&E, hoặc đồng hồ tổng nằm ở khu vực khác: hai ô đó giữ nguyên, không bị xóa trống.
+- Đồng hồ có hệ số ba số lẻ (ví dụ 1,155): sửa tên và lưu được.
+
+**Đã sửa — bảng nhập chỉ số:**
+- Đang lọc *Nước* mà bấm Lưu hoặc Xóa: số điện chưa lưu còn nguyên.
+- Gõ xong đổi tháng ngay: số vừa gõ không mất.
+- Đổi tháng nhanh: số của tháng trước về muộn không đè lên tháng đang chọn.
+- Hủy một số ở trang đồng hồ rồi quay lại bảng: ô đó gõ được ngay.
+
+**Đã sửa — Excel:**
+- Ô chữ `12.345` hoặc `12,345` báo sai để anh sửa, không tự đoán. Số nhập dạng số của Excel, và số bắt đầu bằng 0 như `0,125`, không bị ảnh hưởng.
+- Trưởng bộ phận xuất rồi nhập lại: đồng hồ tổng ở khu vực khác không bị xóa.
+- Đổi *giờ đọc chung* sau khi xem trước: app xem trước lại theo giờ mới, không ghi theo giờ cũ.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/youthful-heisenberg-707w2e/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.51`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh: Điện nước → Bảng nhập → gõ một số, đổi sang tháng khác rồi quay lại → số vừa gõ còn nguyên (bấm Xóa nếu không muốn ghi).

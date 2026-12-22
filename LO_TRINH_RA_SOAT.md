@@ -60,7 +60,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 3 | ✅ 22/12/2026, đã phát hành THẬT | `claude/vigilant-shannon-wn6kw8` | d1.48 | Sửa 15 lỗi về phiếu kiểm, mẫu, ca, bảo dưỡng trong biểu; thêm 13 test máy chủ + 13 test giao diện; HUONG_DAN Phần BD |
 | 4 | ✅ 22/12/2026, đã phát hành THẬT | `claude/amazing-brown-s1p3j4` | d1.49 | Sửa 15 lỗi về chốt tháng, xác nhận ngày, Chờ xử lý, lưu trữ năm; thêm 16 test máy chủ + 9 test giao diện; HUONG_DAN Phần BE |
 | 5 | ✅ 22/12/2026, đã phát hành THẬT | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
-| 6 | Chưa làm | | | |
+| 6 | ✅ 22/12/2026, chờ phát hành | `claude/youthful-heisenberg-707w2e` | d1.51 | Sửa 12 lỗi máy chủ + 14 lỗi app về chỉ số, số ước lượng, thay đồng hồ, bảng nhập, Excel, tháng đã chốt; thêm 13 test máy chủ + 15 test giao diện; HUONG_DAN Phần BG |
 | 7 | Chưa làm | | | |
 | 8 | Chưa làm | | | |
 | 9 | Chưa làm | | | |
@@ -110,12 +110,14 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 6 — Điện nước: nhập số
 - Máy chủ: `31_meters 33_meter_events 34_meter_import`
 - App: `meters` + `pages/meters meter-events meter-excel meter-grid`
-- Nghi vấn (từ phiên 2, chưa tái hiện): hủy chỉ số mới nhất của đồng hồ đã lâu không đọc (quá `meter_sync_days`) thì điện thoại khác không nhận lại số hợp lệ liền trước, số trước khi nhập có thể trống tới lần tải lại toàn bộ.
-- Chưa đọc. Kiểm: thay đồng hồ giữa kỳ, đổi hệ số, số ước lượng cạnh số thật, sửa số cũ, tháng đã chốt.
+- Nghi vấn (từ phiên 2, **có lỗi, đã sửa d1.51**): hủy chỉ số mới nhất của đồng hồ đã lâu không đọc (quá `meter_sync_days`) thì điện thoại khác không nhận lại số hợp lệ liền trước, số trước khi nhập có thể trống tới lần tải lại toàn bộ.
+- Đã kiểm (d1.51), mục nào cũng có lỗi và đã sửa: thay đồng hồ giữa kỳ, đổi hệ số, số ước lượng cạnh số thật, sửa số cũ, tháng đã chốt.
 
 ### Phiên 7 — Điện nước: báo cáo
 - Máy chủ: `32_meter_period 35_meter_report 42_meter_loss 47_meter_year`
 - App: `chart meter-balance` + `pages/meter-report meter-year`
+- Nghi vấn (từ phiên 6, chưa tái hiện): đổi đồng hồ tổng hoặc khu vực của đồng hồ sau khi tháng đã chốt thì báo cáo, cân bằng của tháng đó tính lại theo quan hệ mới (báo cáo điện nước không đọc `mv` ở dòng chốt).
+- Nghi vấn (từ phiên 6, chưa tái hiện): `meter.balanceNote` (`42_meter_loss`) và Thất thoát ở app (`meter-balance.js`, `pending.js`) xét khóa tháng theo khu vực hiện tại của đồng hồ, chưa theo `mv`.
 - Chưa đọc. Kiểm: tính tay từ chỉ số thật; tổng 12 tháng = cả năm; app, PDF, Excel cùng một số.
 
 ### Phiên 8 — Đăng nhập, quyền, bảo mật
@@ -173,4 +175,14 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - `pmReport_`: gán, máy, biểu đã ngừng chỉ còn đợt đã làm; đợt trước `start_date` không tính chưa làm.
   - App: khu vực của máy trong một tháng lấy qua `areaInMonth(ym)` (`data.js`). Màn hỏi máy chủ khi đổi kỳ có `renderNo`: lần vẽ cũ trả lời muộn thì bỏ. Màn mới kiểu này làm theo.
   - Biết mà không sửa: tải Hồ sơ tháng mà mất mạng đúng lúc kết thúc thì bấm lại báo việc đã hết, tệp vẫn có ở *Hồ sơ đã in*; đợt bảo dưỡng làm sang tháng sau vẫn ghi chưa làm ở tháng kế hoạch.
+- **d1.51 (phiên 6):**
+  - Mốc gốc: `segsFromBaseline_` (`31_meters`) = đoạn đầu `meterData()` (`js/meters.js`): giai đoạn đầu bắt đầu **đúng lúc mốc gốc** (không do sự kiện), dù `start_at` đã lưu khác. Đọc giai đoạn thì qua hàm này.
+  - `segmentStatuses_(rows, untilMs)`: xét số đọc thật trước, số ước lượng sau; chỉ số trước `untilMs` (cuối tháng đã chốt gần nhất, `meterLockedUntil_`) giữ nguyên trạng thái. App: `around()` trong màn ghi chỉ số theo cùng quy tắc.
+  - Đồng hồ chuyển khu vực: `meterMoveWrites_` ghi vào `summary_json.mv` của dòng chốt, chung map với máy (mã đồng hồ và mã máy đều là UUID). Khóa của đồng hồ gọi `assertMeterOpen_(at, m, field, lc)` với `m = {meter_id, area_id}`, app `meterLockAt(iso, areaId, meterId)`. Lần chuyển trước d1.51 không có dấu nên không khóa được.
+  - Cùng lúc sự kiện có hai số (chốt, mở): số mới nhất là **số mở**, ở `latestReadingIds_` (`13_sync`) và `keepLocal` (`sync-rules.js`). Sửa một bên phải sửa bên kia.
+  - `readingCarry_` (`13_sync`): chỉ số mới nhất bị hủy hoặc dời thì gửi kèm số hợp lệ liền trước, dù đã ngoài `meter_sync_days`.
+  - Chữ số mơ hồ trong Excel: `impNum_` (máy chủ) = `numCell` (`meter-excel.js`), mẫu `[1-9]\d{0,2}[.,]\d{3}`.
+  - Bảng nhập (`meter-grid.js`): nháp ghi qua `draftLater` / `draftNow` (giữ khóa kỳ lúc gõ); bỏ số đã lưu qua `dropVals(keys)`, không gán `G.vals = {}`.
+  - `unconfirmedAmbiguous` (`form.js`) bỏ qua ô đang khóa.
+  - Biết mà không sửa: số *Cần xem lại* vẫn tính là chưa đọc; cửa sổ chốt W đặt dưới 24 giờ; bảng nhập hiểu `12,345` (dấu phẩy) là số lẻ; thay đồng hồ giữ hệ số lúc lập sự kiện.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

@@ -221,6 +221,9 @@ function meterView_(ctx) {
   var hist = all.filter(function (r) { return beforeMs === null || tms_(r.measured_at) < beforeMs; }).sort(function (a, b) {
     return (tms_(b.measured_at) - tms_(a.measured_at)) || String(b.created_at).localeCompare(String(a.created_at));
   });
+  // Hết trang giữa các dòng cùng lúc đọc (số chốt – số mở của một sự kiện): lấy luôn cả nhóm, trang sau chỉ lấy lúc sớm hơn (d1.51)
+  var end = limit;
+  while (end < hist.length && tms_(hist[end].measured_at) === tms_(hist[end - 1].measured_at)) end++;
   var type = meterPeriodType_(m);
   var W = windowHours_();
   var nowMs = nowEffMs_();
@@ -229,7 +232,7 @@ function meterView_(ctx) {
   var periods = meterPeriodsBack_(type, at, METER_VIEW_PERIODS_[type]).map(function (pr) { return meterPeriod_(d, m, pr[0], pr[1], W, nowMs); });
   return {
     meter: projectRow_(ctx, m), segments: segs.map(function (s) { return projectRow_(ctx, s); }),
-    readings: hist.slice(0, limit).map(function (r) { return projectRow_(ctx, r); }), more: hist.length > limit,
+    readings: hist.slice(0, end).map(function (r) { return projectRow_(ctx, r); }), more: hist.length > end,
     events: meterEventsOf_(m.meter_id).map(function (e) { return projectRow_(ctx, e); }),
     period_type: type, window_hours: W, periods: periods, today: todayVN_()
   };

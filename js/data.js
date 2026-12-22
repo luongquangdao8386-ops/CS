@@ -431,15 +431,17 @@ export async function spillLock(run, mac) {
 
 /**
  * Chỉ số điện nước ở thời điểm iso (giờ VN) bị khóa khi có tháng đã chốt từ tháng đó trở về sau (cùng khu vực đồng hồ) — tiêu thụ
- * tính theo cả các số sau nó (như máy chủ meterLockAt_). Trả dòng chốt sớm nhất | null.
+ * tính theo cả các số sau nó (như máy chủ meterLockAt_). Đồng hồ đổi khu vực sau khi tháng chốt: xét khu vực cũ (d1.51).
+ * Trả dòng chốt sớm nhất | null.
  */
-export async function meterLockAt(iso, areaId) {
+export async function meterLockAt(iso, areaId, meterId = '') {
   const ym = String(iso || '').slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(ym)) return null;
-  const ls = (await activeLocks()).filter((l) => String(l.ym) >= ym);
+  const rows = await recs('MONTH_LOCK');
+  const ls = rows.filter((l) => l.status === 'LOCKED' && String(l.ym) >= ym);
   if (!ls.length) return null;
-  const chain = areaChain(await mapOf('AREA'), areaId);
-  return ls.filter((l) => l.area_id === '*' || chain.includes(String(l.area_id))).sort((a, b) => String(a.ym).localeCompare(String(b.ym)))[0] || null;
+  const areas = await mapOf('AREA');
+  return ls.filter((l) => l.area_id === '*' || areaChain(areas, areaOfMonth(rows, l.ym, areaId, meterId)).includes(String(l.area_id))).sort((a, b) => String(a.ym).localeCompare(String(b.ym)))[0] || null;
 }
 
 /** Bất thường còn mở thuộc khu vực phụ trách, mới trước (tháng đã chốt: không còn xử lý được, đã in trong hồ sơ → không hiện) */

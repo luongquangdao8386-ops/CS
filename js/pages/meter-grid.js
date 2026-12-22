@@ -20,6 +20,23 @@ const MAX_READINGS = 3000;   // = METER_IMPORT_MAX_READINGS_ của máy chủ
 const G = { mode: 'day', ym: '', year: 0, type: '', area: '', hm: '08:00', vals: {}, errs: {}, key: '' };
 /** Số đã có trên máy chủ, đệm 60 giây theo bộ lọc: key → {at, data: {`${meter_id}|${date}`: {v, t, e}}} */
 const have = new Map();
+let renderNo = 0; // đổi tháng / loại nhanh: lần vẽ trước trả lời muộn thì bỏ (d1.51)
+
+/** Nháp ghi sau 0,4 giây ngừng gõ; đổi kỳ ngay sau khi gõ thì ghi luôn đúng kỳ vừa gõ (d1.51) */
+const pend = { timer: null, save: null };
+function draftLater() {
+  const key = G.key, vals = G.vals;
+  clearTimeout(pend.timer);
+  pend.save = () => saveFormDraft(key, { vals, hm: G.hm });
+  pend.timer = setTimeout(draftNow, 400);
+}
+async function draftNow() {
+  clearTimeout(pend.timer);
+  const save = pend.save;
+  pend.save = null;
+  if (save) await save();
+}
+function draftDrop() { clearTimeout(pend.timer); pend.save = null; }
 
 const today = () => vnLocal(nowMs()).slice(0, 10);
 const addMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`; };
@@ -153,18 +170,25 @@ export async function renderMeterGrid(view, ctx) {
   if (query.y && /^\d{4}$/.test(query.y)) G.year = Number(query.y);
   if (!G.ym || G.ym > t.slice(0, 7)) G.ym = t.slice(0, 7);
   if (!G.year || G.year > Number(t.slice(0, 4))) G.year = Number(t.slice(0, 4));
-  const again = () => renderMeterGrid(view, { ...ctx, query: {} });
+  const my = ++renderNo;
+  const stale = () => my !== renderNo || !view.isConnected || !ctx.isCurrent();
+  if (!ctx.again) have.clear(); // vào màn từ nơi khác: có thể vừa sửa / hủy số ở trang đồng hồ → hỏi lại máy chủ (d1.51)
+  const again = () => renderMeterGrid(view, { ...ctx, query: {}, again: true });
 
   // Nháp của bảng (đổi tháng/năm thì nạp nháp của kỳ đó)
   if (G.key !== draftKey()) {
-    G.key = draftKey();
-    const dr = await loadFormDraft(G.key);
+    const key = draftKey();
+    await draftNow();
+    const dr = await loadFormDraft(key);
+    if (stale()) return;
+    G.key = key;
     G.vals = (dr && dr.vals) || {};
     if (dr && dr.hm) G.hm = dr.hm;
     G.errs = {};
   }
   const d = await meterData();
   const areas = await mapOf('AREA');
+  if (stale()) return;
   const mine = d.meters.filter((m) => m.active !== false && inMyAreas(m.area_id));
   const usedAreas = [...new Set(mine.map((m) => m.area_id).filter(Boolean))].map((id) => areas.get(id)).filter(Boolean)
     .sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
@@ -203,13 +227,14 @@ export async function renderMeterGrid(view, ctx) {
   wireControls(view, again);
   let hv;
   try { hv = await fetchHave(meters, rows); } catch (e) {
+    if (stale()) return;
     const box = $('.mg-page > .card:last-child', view);
     if (box) box.innerHTML = `<p class="banner warn">${esc(resMsg(e))}</p><button type="button" class="btn small" id="mg-retry">${ICON.refresh}<span>${bi('btn.retry')}</span></button>`;
     const rb = $('#mg-retry', view);
     if (rb) rb.addEventListener('click', () => { have.clear(); again(); });
     return;
   }
-  if (!view.isConnected) return;
+  if (stale()) return;
   const mult = new Map(meters.map((m) => [m.meter_id, curMultiplier(m, d.segsBy.get(m.meter_id))]));
   const head = `<tr><th class="mg-d">${bi(G.mode === 'month' ? 'ut.g.month' : 'ut.g.date')}</th>${meters.map((m) => `<th class="mg-h tone-${m.utility_type === 'WATER' ? 'water' : 'elec'}">
     <span class="mg-hc">${icoOf(m.utility_type)}<span class="code">${esc(m.meter_code)}</span></span>
@@ -251,8 +276,14 @@ export async function renderMeterGrid(view, ctx) {
   const refreshCount = () => { const n = filled().length; $('#mg-count', view).innerHTML = bi('ut.g.count', { N: n }); $('#mg-save', view).disabled = !n; };
   meters.forEach((m) => refreshCol(m.meter_id));
   refreshCount();
-  let saveT = null;
-  const saveDraft = () => { clearTimeout(saveT); saveT = setTimeout(() => saveFormDraft(G.key, { vals: G.vals, hm: G.hm }), 400); };
+  /** Bỏ các số ở những ô keys khỏi bảng đang điền; số của đồng hồ đang ẩn vì lọc loại / khu vực giữ lại (d1.51) */
+  const dropVals = async (keys) => {
+    draftDrop();
+    keys.forEach((k) => { delete G.vals[k]; });
+    G.errs = {};
+    if (Object.keys(G.vals).length) await saveFormDraft(G.key, { vals: G.vals, hm: G.hm }); else await clearFormDraft(G.key);
+  };
+  const shownKeys = () => Object.keys(G.vals).filter((k) => meters.some((m) => k.startsWith(m.meter_id + '|')));
   const inputs = $$('.mg-in', view);
   const pos = new Map(inputs.map((el) => [el.dataset.k, el]));
   const keyAt = (ri, ci) => (rows[ri] && meters[ci] ? `${meters[ci].meter_id}|${rows[ri].date}` : null);
@@ -265,7 +296,7 @@ export async function renderMeterGrid(view, ctx) {
     el.removeAttribute('title');
   };
   for (const el of inputs) {
-    el.addEventListener('input', () => { setVal(el, el.value); refreshCol(el.dataset.k.split('|')[0]); refreshCount(); saveDraft(); });
+    el.addEventListener('input', () => { setVal(el, el.value); refreshCol(el.dataset.k.split('|')[0]); refreshCount(); draftLater(); });
     el.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       const [ri, ci] = idxOf(el.dataset.k);
@@ -292,14 +323,13 @@ export async function renderMeterGrid(view, ctx) {
       }));
       touched.forEach(refreshCol);
       refreshCount();
-      saveDraft();
+      draftLater();
     });
   }
   $('#mg-clear', view).addEventListener('click', async () => {
     const yes = await dialog({ title: bi('ut.g.clear_q'), body: `<p class="small">${bi('ut.g.clear_body')}</p>`, actions: [{ label: bi('btn.cancel'), value: false }, { label: bi('ut.g.clear'), value: true, kind: 'danger' }] });
     if (!yes) return;
-    G.vals = {}; G.errs = {};
-    await clearFormDraft(G.key);
+    await dropVals(shownKeys());
     again();
   });
   $('#mg-save', view).addEventListener('click', async (ev) => {
@@ -356,8 +386,7 @@ export async function renderMeterGrid(view, ctx) {
     busy(btn, false);
     if (r.ok) {
       toast(bi('ut.g.done', { N: r.data.counts.readings_add }), 'ok');
-      G.vals = {}; G.errs = {};
-      await clearFormDraft(G.key);
+      await dropVals([...rowKey.values(), ...shownKeys().filter((k) => hv[k])]);
       have.clear();
       await afterCommit();
       again();

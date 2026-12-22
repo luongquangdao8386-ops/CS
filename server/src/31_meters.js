@@ -71,6 +71,16 @@ function meterSegments_(meterId, all) {
     .sort(function (a, b) { return Number(a.seq_no) - Number(b.seq_no); });
 }
 
+/**
+ * Giai đoạn đầu bắt đầu đúng lúc của mốc gốc (d1.51). Đồng hồ thêm không kèm số mở có start_at = lúc thêm; lần đọc đầu muộn hơn thì chỉ số,
+ * sự kiện nằm giữa hai lúc đó phải coi là trước mốc gốc. Trả danh sách mới khi khác (không đổi dòng đọc từ bảng).
+ */
+function segsFromBaseline_(segs, all) {
+  var ob = baselineReading_(all, segs[0]);
+  if (!ob || ob.event_id || tms_(ob.measured_at) === tms_(segs[0].start_at)) return segs;
+  return [Object.assign({}, segs[0], { start_at: ob.measured_at })].concat(segs.slice(1));
+}
+
 /** Giai đoạn chứa thời điểm ms: [start_at, end_at); null nếu trước giai đoạn đầu */
 function segmentAt_(segs, ms) {
   for (var i = segs.length - 1; i >= 0; i--) {
@@ -100,9 +110,10 @@ function isBoundKind_(k) { return k === 'SEGMENT_OPENING' || k === 'SEGMENT_CLOS
 /**
  * Trạng thái VALID/NEEDS_REVIEW của các lần đọc thường trong một giai đoạn (bỏ VOID). Xét theo thứ tự ghi (lần ghi trước được giữ):
  * một lần đọc hợp lệ khi không nhỏ hơn lần hợp lệ liền trước và không lớn hơn lần hợp lệ liền sau (theo lúc đọc).
- * Số mở/chốt của giai đoạn luôn hợp lệ. Trả {reading_id: status}.
+ * Số mở/chốt của giai đoạn luôn hợp lệ. Số đọc thật xét trước, số ước lượng xét sau (d1.51: số thật trái với số ước lượng đã ghi thì số
+ * ước lượng thành "cần xem lại"). untilMs: chỉ số trước mốc này thuộc tháng đã chốt → giữ nguyên trạng thái. Trả {reading_id: status}.
  */
-function segmentStatuses_(rows) {
+function segmentStatuses_(rows, untilMs) {
   var valid = [];
   var out = {};
   var put = function (r) {
@@ -113,8 +124,11 @@ function segmentStatuses_(rows) {
   };
   var live = rows.filter(function (r) { return r.status !== 'VOID'; });
   live.filter(function (r) { return isBoundKind_(r.reading_kind); }).forEach(function (r) { out[r.reading_id] = 'VALID'; put(r); });
-  live.filter(function (r) { return !isBoundKind_(r.reading_kind); })
-    .sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)) || (tms_(a.measured_at) - tms_(b.measured_at)); })
+  var fixed = function (r) { return !!untilMs && tms_(r.measured_at) < untilMs; };
+  var rest = live.filter(function (r) { return !isBoundKind_(r.reading_kind); });
+  rest.filter(fixed).forEach(function (r) { out[r.reading_id] = r.status; if (r.status === 'VALID') put(r); });
+  rest.filter(function (r) { return !fixed(r); })
+    .sort(function (a, b) { return (isEstReading_(a) - isEstReading_(b)) || String(a.created_at).localeCompare(String(b.created_at)) || (tms_(a.measured_at) - tms_(b.measured_at)); })
     .forEach(function (r) {
       var t = tms_(r.measured_at), v = milli_(r.cumulative_value);
       var prev = null, next = null;
@@ -131,12 +145,13 @@ function segmentStatuses_(rows) {
 
 /**
  * Tính lại trạng thái các lần đọc của những giai đoạn bị ảnh hưởng; đẩy dòng đổi trạng thái vào writes.
- * rowsBySeg: {segment_id: [chỉ số sau khi đã áp thay đổi]}; skip: {reading_id: row} đã có trong writes (đặt trạng thái lên chính row đó)
+ * rowsBySeg: {segment_id: [chỉ số sau khi đã áp thay đổi]}; skip: {reading_id: row} đã có trong writes (đặt trạng thái lên chính row đó);
+ * untilMs: meterLockedUntil_ của đồng hồ (chỉ số của tháng đã chốt giữ nguyên trạng thái)
  */
-function recheckSegments_(ctx, rowsBySeg, writes, skip) {
+function recheckSegments_(ctx, rowsBySeg, writes, skip, untilMs) {
   var changed = [];
   Object.keys(rowsBySeg).forEach(function (sid) {
-    var st = segmentStatuses_(rowsBySeg[sid]);
+    var st = segmentStatuses_(rowsBySeg[sid], untilMs);
     rowsBySeg[sid].forEach(function (r) {
       if (r.status === 'VOID' || !st[r.reading_id]) return;
       if (skip && skip[r.reading_id]) { skip[r.reading_id].status = st[r.reading_id]; return; }
@@ -271,7 +286,7 @@ function meterEdit_(ctx) {
         var mult = p.multiplier !== undefined && p.multiplier !== '' && p.multiplier !== null ? meterNum_(p.multiplier, MULTIPLIER_MAX_) : 1;
         var openAt = p.opening_at ? normTime_(p.opening_at) : nowIso;
         var hasOpen = p.opening_value !== undefined && p.opening_value !== '' && p.opening_value !== null;
-        if (hasOpen) assertMeterOpen_(openAt, newArea, 'opening_at');
+        if (hasOpen) assertMeterOpen_(openAt, { meter_id: p.meter_id, area_id: newArea }, 'opening_at', meterLocks_());
         row = cNew_(ctx, {
           meter_id: p.meter_id, meter_code: code || allocCode_(st, su, 'METER'), name_vi: tr ? tr.values.name_vi : '', name_zh: tr ? tr.values.name_zh : '',
           utility_type: type, area_id: newArea, parent_meter_id: p.parent_meter_id || '', current_segment_id: segId,
@@ -303,7 +318,10 @@ function meterEdit_(ctx) {
         }
         if (p.area_id !== undefined) {
           // Đổi khu vực (d1.47): mọi máy tải lại toàn bộ như khi máy đổi khu vực — người khu vực mới nhận cả giai đoạn, chỉ số cũ
-          if (newArea !== String(row.area_id || '')) su.data_rev = ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1];
+          if (newArea !== String(row.area_id || '')) {
+            su.data_rev = ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1];
+            writes = writes.concat(meterMoveWrites_([{ id: row.meter_id, from: String(row.area_id || ''), to: newArea }])); // tháng đã chốt vẫn khóa theo khu vực cũ (d1.51)
+          }
           row.area_id = newArea;
         }
         if (p.parent_meter_id !== undefined) row.parent_meter_id = p.parent_meter_id || '';
@@ -368,10 +386,11 @@ function prevValidReading_(rows, segId, ms, exceptId) {
 /**
  * Bản trong bộ nhớ của một đồng hồ để lập kế hoạch ghi nhiều chỉ số liên tiếp (nhập Excel): giai đoạn và chỉ số (đã bỏ __row),
  * dòng đã đổi (w: khóa → {sheet, mode, row}, order: thứ tự ghi). Dòng đã có chỉ tăng record_version một lần dù đổi nhiều lần.
+ * untilMs: meterLockedUntil_ của đồng hồ (chỉ số của tháng đã chốt giữ nguyên trạng thái).
  */
-function meterMem_(segs, all) {
+function meterMem_(segs, all, untilMs) {
   var strip = function (r) { var x = clone_(r); delete x.__row; return x; };
-  return { segs: segs.map(strip), all: all.map(strip), w: {}, order: [] };
+  return { segs: segsFromBaseline_(segs, all).map(strip), all: all.map(strip), w: {}, order: [], untilMs: untilMs || null };
 }
 
 /** Ghi nhận dòng đổi (row là chính đối tượng trong mem). mode insert: dòng mới (đã cNew_) */
@@ -393,7 +412,7 @@ function memRecheck_(ctx, mem, segIds, fresh) {
   var flipped = [];
   Object.keys(segIds).forEach(function (sid) {
     var rows = mem.all.filter(function (r) { return r.meter_segment_id === sid; });
-    var st = segmentStatuses_(rows);
+    var st = segmentStatuses_(rows, mem.untilMs);
     rows.forEach(function (r) {
       if (r.status === 'VOID' || !st[r.reading_id] || r.status === st[r.reading_id]) return;
       r.status = st[r.reading_id];
@@ -463,7 +482,7 @@ function planReading_(ctx, m, mem, q) {
   // Đủ điều kiện: đổi bản trong bộ nhớ
   if (mode) {
     seg.opening_value = q.val;
-    if (mode === 'EXTEND' || ms < tms_(seg.start_at)) seg.start_at = q.at;
+    seg.start_at = q.at;
     memTouch_(ctx, mem, 'MeterSegments', seg);
     if (ob) { ob.reading_kind = 'REGULAR'; memTouch_(ctx, mem, 'MeterReadings', ob); }
   }
@@ -513,8 +532,9 @@ function readingCreate_(ctx) {
       var m = meterOrThrow_(p.meter_id);
       if (m.active === false) throw validationError_([fieldError_('meter_id', 'METER_INACTIVE')]);
       var at = normTime_(p.measured_at);
-      assertMeterOpen_(at, m.area_id, 'measured_at');
-      var mem = meterMem_(meterSegments_(m.meter_id), findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; }));
+      var lc = meterLocks_();
+      assertMeterOpen_(at, m, 'measured_at', lc);
+      var mem = meterMem_(meterSegments_(m.meter_id), findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (r) { return !r.archived_at; }), meterLockedUntil_(m, lc));
       var pl = planReading_(ctx, m, mem, {
         reading_id: p.reading_id, at: at, val: val, est: p.estimated === true,
         note_vi: tr ? tr.values.note_vi : '', note_zh: tr ? tr.values.note_zh : '', i18n_meta: tr ? tr.meta : {}
@@ -573,8 +593,8 @@ function readingEdit_(ctx) {
         if (r.event_id) throw apiError_('FORBIDDEN');
       }
       assertVersion_(ctx, r, 'METER_READING', 'MeterReadings');
-      var segs = meterSegments_(m.meter_id);
       var all = findAll_('MeterReadings', 'meter_id', m.meter_id).filter(function (x) { return !x.archived_at; });
+      var segs = segsFromBaseline_(meterSegments_(m.meter_id), all);
       var before = { cumulative_value: r.cumulative_value, measured_at: r.measured_at, status: r.status, note_vi: r.note_vi, note_zh: r.note_zh, estimated: r.estimated === true };
       var row = clone_(r); delete row.__row;
       var bound = isBoundKind_(r.reading_kind);
@@ -582,8 +602,9 @@ function readingEdit_(ctx) {
       var newAt = p.measured_at !== undefined ? normTime_(p.measured_at) : r.measured_at;
       var timeChanged = newAt !== r.measured_at;
       // Tháng đã chốt (d1.22): chỉ số cũ hoặc lúc đọc mới thuộc / trước tháng đã chốt → không sửa được
-      assertMeterOpen_(r.measured_at, m.area_id, 'measured_at');
-      if (timeChanged) assertMeterOpen_(newAt, m.area_id, 'measured_at');
+      var lc = meterLocks_();
+      assertMeterOpen_(r.measured_at, m, 'measured_at', lc);
+      if (timeChanged) assertMeterOpen_(newAt, m, 'measured_at', lc);
       // Mốc gốc (giai đoạn 1, không do sự kiện): dời lúc đọc được nếu vẫn sớm hơn mọi chỉ số khác của giai đoạn
       var baseline = bound && r.reading_kind === 'SEGMENT_OPENING' && !r.event_id && curSeg && Number(curSeg.seq_no) === 1;
       if (bound && p.status === 'VOID') throw validationError_([fieldError_('reading_id', 'SEGMENT_BOUND_FIXED')]);
@@ -626,7 +647,7 @@ function readingEdit_(ctx) {
       var bySeg = {};
       [oldSeg, row.meter_segment_id].forEach(function (sid) { bySeg[sid] = replaced.filter(function (x) { return x.meter_segment_id === sid; }); });
       var skip = {}; skip[row.reading_id] = row;
-      var flipped = recheckSegments_(ctx, bySeg, writes, skip);
+      var flipped = recheckSegments_(ctx, bySeg, writes, skip, meterLockedUntil_(m, lc));
       if (p.status === 'VALID' && row.status !== 'VALID') throw validationError_([fieldError_('cumulative_value', 'READING_DECREASED')]);
       // Sửa số mở/chốt làm lần đọc hợp lệ khác thành "cần xem lại" → từ chối (số mở/chốt phải bao các lần đọc của giai đoạn)
       if (bound && writes.some(function (w) { return w.sheet === 'MeterReadings' && flipped.indexOf(w.row.reading_id) >= 0 && w.row.status === 'NEEDS_REVIEW'; })) {

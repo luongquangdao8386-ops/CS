@@ -17,7 +17,7 @@ import { processPhoto, photoUrls } from '../media.js';
 import { mergeEvents, approveRole, pendingEventHtml, wireEventButtons, segmentsHtml, bulkPickable, bulkDialog } from './meter-events.js';
 import {
   UTILITY_TYPES, UNIT, READ_FREQS, MAX_READ_PHOTOS, meterData, readingDue, needsRead, lastValidBefore, firstValidAfter, curMultiplier, useOf,
-  segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs, baselineOf, isEst
+  segmentAt, vnLocal, fromVnLocal, selfEditHours, windowHours, shortVn, timeMs, baselineOf, isEst, multiplierAt
 } from '../meters.js';
 import { tolOf, tolCommon, fetchBalanceAlerts } from '../meter-balance.js';
 
@@ -174,6 +174,8 @@ export async function renderMeters(view, ctx) {
  * đổi (sig: bản ghi đồng hồ + chỉ số trên máy, vd vừa đồng bộ chỉ số mới, vừa sửa đồng hồ) thì hỏi lại ngay.
  */
 const full = { id: '', at: 0, sig: '', data: null };
+/** Đã bấm "Xem thêm lịch sử" tới lúc nào: hỏi lại máy chủ thì nạp lại đủ các trang đó (d1.51) */
+const depth = { id: '', ms: null };
 /** Chế độ chọn nhiều chỉ số của trang đồng hồ đang mở */
 const bulk = { id: '', on: false, picked: new Set() };
 async function meterFull(id, sig = '', fresh = false) {
@@ -181,6 +183,14 @@ async function meterFull(id, sig = '', fresh = false) {
   if (!fresh && full.id === id && full.data && full.sig === sig && Date.now() - full.at < 30000) return full.data;
   const r = await api('meter.view', { meter_id: id, limit: 100 }, { retry: true });
   if (!r.ok) return full.id === id ? full.data : null;
+  for (let i = 0; i < 20 && depth.id === id && r.data.more; i++) {
+    const oldest = r.data.readings[r.data.readings.length - 1].measured_at;
+    if (timeMs(oldest) <= depth.ms) break;
+    const p = await api('meter.view', { meter_id: id, limit: 100, before: oldest }, { retry: true });
+    if (!p.ok) break;
+    r.data.readings = r.data.readings.concat(p.data.readings);
+    r.data.more = p.data.more;
+  }
   Object.assign(full, { id, at: Date.now(), sig, data: r.data });
   return r.data;
 }
@@ -271,7 +281,8 @@ export async function renderMeter(view, ctx) {
   const asc = localReads; // tính số trước/tiêu thụ trên máy (đã gồm số mới nhất mỗi đồng hồ)
   const due = m.active === false ? null : readingDue(m, asc);
   const last = lastValidBefore(asc, segs);
-  const prev = last ? lastValidBefore(asc, segs, timeMs(last.measured_at) - 1, last.reading_id) : null;
+  // Số trước cùng giai đoạn: vừa thay đồng hồ thì số mở mới không trừ cho số của đồng hồ cũ (d1.51)
+  const prev = last ? lastValidBefore(asc.filter((r) => r.meter_segment_id === last.meter_segment_id), segs, timeMs(last.measured_at) - 1, last.reading_id) : null;
   const mult = curMultiplier(m, segs);
   const use = last && prev ? useOf(prev.cumulative_value, last.cumulative_value, last.multiplier_at_reading || mult) : null;
   const parent = m.parent_meter_id ? d.byId.get(m.parent_meter_id) : null;
@@ -313,7 +324,7 @@ export async function renderMeter(view, ctx) {
     <section class="card"><div class="card-head"><h2>${bi('ut.reading_use')}</h2></div><div class="kv-grid">
       ${kv('ut.last_reading', last ? `${qty(last.cumulative_value, unitOf(m))} <span class="muted small">${esc(fmtDateTime(last.measured_at))}</span>${last._local ? ` <span class="badge t-navy">${bi('ut.local')}</span>` : ''}` : bi('ut.no_reading'))}
       ${kv('ut.prev_reading', prev ? `${qty(prev.cumulative_value, unitOf(m))} <span class="muted small">${esc(fmtDateTime(prev.measured_at))}</span>` : '—')}
-      ${kv('ut.use_between', use !== null ? `<strong>${qty(use, unitOf(m))}</strong>` : (last && !prev ? bi('ut.first_note') : '—'))}
+      ${kv('ut.use_between', use !== null ? `<strong>${qty(use, unitOf(m))}</strong>` : (last && !prev && !last.event_id ? bi('ut.first_note') : '—'))}
       ${kv('ut.multiplier', fmtNumber(mult))}
     </div></section>
     <section class="card"><div class="card-head"><h2>${bi('ut.periods_' + (fd ? fd.period_type : (m.read_freq === 'WEEK' ? 'WEEK' : m.read_freq === 'MONTH' ? 'MONTH' : 'DAY')))}</h2></div>
@@ -394,10 +405,12 @@ export async function renderMeter(view, ctx) {
     const r = await api('meter.view', { meter_id: m.meter_id, limit: 100, before: oldest.measured_at }, { retry: true });
     busy(btn, false);
     if (!r.ok) { toast(esc(resMsg(r)), 'err'); return; }
-    const seen = new Set(fd.readings.map((x) => x.reading_id));
-    fd.readings = fd.readings.concat(r.data.readings.filter((x) => !seen.has(x.reading_id)));
-    fd.more = r.data.more;
-    again();
+    const cur = cachedFull(m.meter_id) || fd; // có thể vừa được nạp lại ở nền trong lúc chờ
+    const seen = new Set(cur.readings.map((x) => x.reading_id));
+    cur.readings = cur.readings.concat(r.data.readings.filter((x) => !seen.has(x.reading_id)));
+    cur.more = r.data.more;
+    Object.assign(depth, { id: m.meter_id, ms: timeMs(cur.readings[cur.readings.length - 1].measured_at) });
+    if (view.isConnected && ctx.isCurrent()) again();
   });
   // Có mạng: hỏi máy chủ ở nền (kỳ gần đây, lịch sử dài hơn) rồi vẽ lại nếu vẫn đang mở đúng màn này
   if (online() && !ctx.fromServer) {
@@ -413,8 +426,8 @@ export async function renderMeter(view, ctx) {
 /** Sửa / hủy / dùng lại một chỉ số (cần mạng): lý do bắt buộc */
 async function readingEditDialog(rd, m, mode) {
   const bound = rd.reading_kind && rd.reading_kind !== 'REGULAR';
-  const body = `${mode === 'EDIT' ? `<div class="fld"><label for="re-v">${bi('ut.new_reading')} (${esc(unitOf(m))})</label><input id="re-v" class="inp num big" type="text" inputmode="decimal" autocomplete="off" value="${esc(fmtNumber(rd.cumulative_value))}"></div>
-      <div class="fld"><label for="re-t">${bi('ut.measured_at')}</label><input id="re-t" class="inp" type="datetime-local" value="${esc(vnLocal(timeMs(rd.measured_at)))}"${bound && rd.reading_kind !== 'SEGMENT_OPENING' ? ' disabled' : ''}></div>
+  const body = `${mode === 'EDIT' ? `<div class="fld"><label for="re-v">${bi('ut.new_reading')} (${esc(unitOf(m))})</label><input id="re-v" class="inp num big" type="text" inputmode="decimal" autocomplete="off" data-num="dec" value="${esc(fmtNumber(rd.cumulative_value))}"><div class="amb" hidden></div></div>
+      <div class="fld"><label for="re-t">${bi('ut.measured_at')}</label><input id="re-t" class="inp" type="datetime-local" value="${esc(vnLocal(timeMs(rd.measured_at)))}"${bound && (rd.event_id || rd.reading_kind !== 'SEGMENT_OPENING') ? ' disabled' : ''}></div>
       ${bound ? '' : `<label class="check"><input type="checkbox" id="re-est"${isEst(rd) ? ' checked' : ''}><span>${bi('ut.est_label')}</span></label>`}` : ''}
     ${mode === 'VOID' ? `<p>${bi('ut.void_q', { V: fmtNumber(rd.cumulative_value), T: fmtDateTime(rd.measured_at) })}</p>` : ''}
     ${mode === 'VALID' ? `<p>${bi('ut.unvoid_q', { V: fmtNumber(rd.cumulative_value), T: fmtDateTime(rd.measured_at) })}</p>` : ''}
@@ -423,7 +436,7 @@ async function readingEditDialog(rd, m, mode) {
   const title = mode === 'VOID' ? 'ut.void_reading' : (mode === 'VALID' ? 'ut.unvoid' : 'ut.edit_reading');
   let saved = null;
   const ok = await dialog({
-    title: bi(title), body,
+    title: bi(title), body, onOpen: wireForm,
     actions: [{ label: bi('btn.cancel'), value: null }, { label: bi(mode === 'VOID' ? 'ut.void_reading' : 'btn.save'), kind: mode === 'VOID' ? 'danger' : 'primary', read: (w) => w }],
     keepOpen: async (w) => {
       const reason = $('#re-r', w).value.trim();
@@ -435,7 +448,10 @@ async function readingEditDialog(rd, m, mode) {
       if (mode === 'EDIT') {
         const n = parseNumberInput($('#re-v', w).value);
         if (n.error || n.value === null) { err.innerHTML = bi('ut.value_bad'); return false; }
-        if (Number(n.value) !== Number(rd.cumulative_value)) payload.cumulative_value = n.value;
+        if (Number(n.value) !== Number(rd.cumulative_value)) {
+          if (unconfirmedAmbiguous(w)) { err.innerHTML = bi('field.number_confirm'); return false; }
+          payload.cumulative_value = n.value;
+        }
         const t = $('#re-t', w);
         const at = fromVnLocal(t.value);
         if (!t.disabled && at && at.slice(0, 16) !== vnLocal(timeMs(rd.measured_at))) payload.measured_at = at;
@@ -490,13 +506,22 @@ export async function renderMeterForm(view, ctx) {
   const d = await meterData();
   const rec = add ? null : d.byId.get(params.id);
   if (!add && (!rec || !inMyAreas(rec.area_id))) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('err.not_found')}</p></div>`; return; }
-  const areas = [...(await mapOf('AREA')).values()].filter((a) => !a.archived_at && a.active !== false && inMyAreas(a.area_id))
+  const areaBy = await mapOf('AREA');
+  const areas = [...areaBy.values()].filter((a) => !a.archived_at && a.active !== false && inMyAreas(a.area_id))
     .sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
+  const areaOpts = areas.map((a) => [a.area_id, esc(nameText(a))]);
+  // Khu vực đang ghi đã ngừng bên M&E: vẫn có trong danh sách, không thì bấm Lưu là mất khu vực (d1.51)
+  if (rec && rec.area_id && !areas.some((a) => a.area_id === rec.area_id)) {
+    const a = areaBy.get(rec.area_id);
+    areaOpts.unshift([rec.area_id, `${esc(a ? nameText(a) : rec.area_id)} (${esc(biText('mac.inactive'))})`]);
+  }
   const used = !add && (d.readsBy.get(rec.meter_id) || []).some((r) => r.status !== 'VOID');
   const st = { type: rec ? rec.utility_type : '' };
   const banned = add ? new Set() : subtree(d.meters, rec.meter_id);
-  const parentOpts = () => d.meters.filter((x) => x.utility_type === st.type && !banned.has(x.meter_id) && (x.active !== false || (rec && rec.parent_meter_id === x.meter_id)))
-    .map((x) => [x.meter_id, `${esc(x.meter_code)} · ${esc(nameText(x))}`]);
+  // Đồng hồ tổng ở khu vực khác không có trên máy của Trưởng bộ phận: giữ lựa chọn đang có, không để trống (d1.51)
+  const hiddenParent = rec && rec.parent_meter_id && !d.byId.has(rec.parent_meter_id) ? [[rec.parent_meter_id, esc(biText('ut.parent_hidden'))]] : [];
+  const parentOpts = () => hiddenParent.concat(d.meters.filter((x) => x.utility_type === st.type && !banned.has(x.meter_id) && (x.active !== false || (rec && rec.parent_meter_id === x.meter_id)))
+    .map((x) => [x.meter_id, `${esc(x.meter_code)} · ${esc(nameText(x))}`]));
   const typeSeg = add
     ? fieldWrap('utility_type', 'ut.col.type', `<div class="segs" id="f-utility_type" role="radiogroup">${UTILITY_TYPES.map((t) => `<button type="button" class="seg" data-ut="${t}" aria-pressed="false">${icoOf(t)} ${bi('meter_kind.' + t)}</button>`).join('')}</div>`, { required: true, hint: bi('ut.type_fixed') })
     : `<div class="kv"><span>${bi('ut.col.type')}</span><strong>${icoOf(rec.utility_type)} ${bi('meter_kind.' + rec.utility_type)} (${esc(unitOf(rec))})</strong></div>`;
@@ -516,7 +541,7 @@ export async function renderMeterForm(view, ctx) {
     ${typeSeg}
     ${bilingualInputs('name', rec, { required: true, labelKey: 'ut.meter_name' })}
     ${textInput('meter_code', 'ut.meter_code', rec ? rec.meter_code : '', { maxlength: 32, upper: true, hint: add ? bi('ut.code_hint') : '' })}
-    ${selectInput('area_id', 'rpt.area', areas.map((a) => [a.area_id, esc(nameText(a))]), rec ? rec.area_id : (areas.length === 1 ? areas[0].area_id : ''), { required: !!myAreas().length, hint: bi('ut.area_hint') })}
+    ${selectInput('area_id', 'rpt.area', areaOpts, rec ? rec.area_id : (areas.length === 1 ? areas[0].area_id : ''), { required: !!myAreas().length, hint: bi('ut.area_hint') })}
     <div id="parent-box">${selectInput('parent_meter_id', 'ut.parent_meter', parentOpts(), rec ? rec.parent_meter_id : '', { hint: bi('ut.parent_hint'), empty: 'ut.no_parent' })}</div>
     ${selectInput('read_freq', 'ut.read_freq', READ_FREQS.map((f) => [f, bi('freq_each.' + f)]), rec ? rec.read_freq || 'DAY' : 'DAY', { empty: null, hint: bi('ut.freq_hint') })}
     ${fieldWrap('multiplier', 'ut.multiplier', `<input class="inp num" id="f-multiplier" name="multiplier" type="text" inputmode="decimal" autocomplete="off" data-num="dec" value="${esc(fmtNumber(rec ? curMultiplier(rec, d.segsBy.get(rec.meter_id)) : 1))}"${used ? ' disabled' : ''}><div class="amb" hidden></div>`, { hint: bi(used ? 'ut.multiplier_event_hint' : 'ut.multiplier_hint') })}
@@ -636,7 +661,6 @@ export async function renderReading(view, ctx) {
   const area = (await mapOf('AREA')).get(m.area_id);
   const segs = d.segsBy.get(m.meter_id) || [];
   const reads = d.readsBy.get(m.meter_id) || [];
-  const mult = curMultiplier(m, segs);
   const unit = unitOf(m);
   const due = readingDue(m, reads);
   const draftKey = 'read:' + m.meter_id;
@@ -653,7 +677,7 @@ export async function renderReading(view, ctx) {
       <div class="fld ut-val" data-field="cumulative_value"><label for="f-value">${bi('ut.new_reading')} <span class="req">*</span></label>
         <div class="ut-val-row"><input class="inp num big" id="f-value" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-num="dec" value="${esc(v.value)}" placeholder="0"><span class="ut-unit">${esc(unit)}</span></div>
         <div class="amb" hidden></div><div class="ferr" role="alert"></div></div>
-      ${mult !== 1 ? `<div class="kv"><span>${bi('ut.multiplier')}</span><strong>× ${fmtNumber(mult)}</strong></div>` : ''}
+      <div class="kv" id="ut-mult" hidden><span>${bi('ut.multiplier')}</span><strong></strong></div>
       <div class="kv ut-use"><span>${bi('ut.use_temp')}</span><strong id="ut-use">—</strong></div>
       <p class="banner warn" id="ut-dec" hidden></p>
       <p class="banner info" id="ut-base" hidden>${bi('ut.new_baseline_note')}</p>
@@ -677,25 +701,42 @@ export async function renderReading(view, ctx) {
   let tm = null;
   const saveDraft = () => { clearTimeout(tm); tm = setTimeout(() => saveFormDraft(draftKey, { ...v, saved: Date.now() }), 300); };
   const atMs = () => timeMs(fromVnLocal(v.at));
+  /**
+   * Số liền trước, liền sau dùng để so với số `value` đọc lúc t. Số ước lượng trái với số đọc thật này thì máy chủ dùng số thật, số ước
+   * lượng thành "Cần xem lại" (d1.51) → bỏ qua số ước lượng đó, `over` = true.
+   */
+  const around = (t, value) => {
+    const pick = (list) => ({ prev: lastValidBefore(list, segs, t), next: firstValidAfter(list, segs, t) });
+    const x = pick(reads);
+    if (v.est || value === null) return { ...x, over: false };
+    const y = pick(reads.filter((r) => !isEst(r) || (timeMs(r.measured_at) < t ? Number(r.cumulative_value) <= value : Number(r.cumulative_value) >= value)));
+    return { ...y, over: y.prev !== x.prev || y.next !== x.next };
+  };
   /** Số trước, tiêu thụ tạm, cảnh báo — chỉ đổi chữ, không vẽ lại ô đang gõ (iPhone giữ bàn phím số) */
   const paint = () => {
     const t = atMs() ?? nowMs();
-    const prev = lastValidBefore(reads, segs, t);
-    const next = firstValidAfter(reads, segs, t);
+    const n = parseNumberInput(v.value);
+    const { prev, next, over } = around(t, n.error ? null : n.value);
+    const mult = multiplierAt(m, segs, t);
+    $('#ut-mult', form).hidden = mult === 1;
+    $('#ut-mult strong', form).textContent = '× ' + fmtNumber(mult);
     // Số ước lượng (d1.36): gợi ý chia đều theo giờ giữa số trước và số sau (người dùng tự quyết số cuối cùng)
     const sug = $('#ut-est-sug', form);
     $('#ut-est-hint', form).hidden = !v.est;
     const pt = prev ? timeMs(prev.measured_at) : null, nt = next ? timeMs(next.measured_at) : null;
     if (v.est && v.at_touched && prev && next && nt > pt) {
-      const g = Math.round(Number(prev.cumulative_value) + (Number(next.cumulative_value) - Number(prev.cumulative_value)) * (t - pt) / (nt - pt));
+      // Làm tròn theo số lẻ của số trước / số sau (nước 10,2 → 10,4: gợi ý 10,3, không phải 10 — d1.51)
+      const a = Number(prev.cumulative_value), b = Number(next.cumulative_value);
+      const frac = Math.max(...[a, b].map((x) => (String(x).split('.')[1] || '').length));
+      const g = Math.min(Math.max(a, b), Math.max(Math.min(a, b), Number((a + (b - a) * (t - pt) / (nt - pt)).toFixed(Math.min(3, frac)))));
       sug.hidden = false;
       sug.innerHTML = `<span>${bi('ut.est_suggest', { V: esc(fmtNumber(g) + ' ' + unit) })}</span> <button type="button" class="btn tiny" id="ut-est-use" data-v="${g}">${bi('ut.est_use')}</button>`;
     } else { sug.hidden = true; sug.innerHTML = ''; }
     $('#ut-base', form).hidden = !(segs.length && t < timeMs(segs[0].start_at) && baselineOf(reads, segs));
     $('#ut-prev-v', form).innerHTML = prev ? `${qty(prev.cumulative_value, unit)} <span class="muted small">${esc(fmtDateTime(prev.measured_at))}</span>${prev._local ? ` <span class="badge t-navy">${bi('ut.local')}</span>` : ''}` : `<span class="muted">${bi('ut.first_note')}</span>`;
-    const n = parseNumberInput(v.value);
     const dec = $('#ut-dec', form), useEl = $('#ut-use', form);
     dec.hidden = true;
+    if (over) { dec.hidden = false; dec.innerHTML = bi('ut.est_overruled'); }
     if (n.error || n.value === null) { useEl.textContent = '—'; return; }
     if (next && n.value > Number(next.cumulative_value)) { dec.hidden = false; dec.innerHTML = bi('ut.above_next', { V: fmtNumber(next.cumulative_value), T: fmtDateTime(next.measured_at) }); }
     if (!prev) { useEl.innerHTML = `<span class="muted">${bi('ut.first_note')}</span>`; return; }
@@ -725,6 +766,7 @@ export async function renderReading(view, ctx) {
     const b = e.target.closest('#ut-est-use');
     if (!b) return;
     $('#f-value', form).value = String(b.dataset.v);
+    $('#f-value', form).dataset.confirmed = '1'; // số app tự tính (vd 12.345 m³): không hỏi lại dấu phân cách
     v.value = String(b.dataset.v);
     paint(); saveDraft();
   });
@@ -744,8 +786,14 @@ export async function renderReading(view, ctx) {
       saveDraft(); paintPhotos();
     } catch (err) { toast(bi('chk.photo_fail'), 'err'); }
   });
+  let sending = false; // bấm Lưu hai lần liền nhau: chỉ ghi một số (d1.51)
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if (sending) return;
+    sending = true;
+    try { await submit(); } finally { sending = false; }
+  });
+  const submit = async () => {
     const btn = $('#ut-save', form);
     // Số ước lượng phải chọn ngày giờ của ngày nghỉ (không lấy lúc bấm Lưu)
     const errs = [];
@@ -759,7 +807,7 @@ export async function renderReading(view, ctx) {
     if (n.error || n.value === null) errs.push({ field: 'cumulative_value', key: n.error ? 'ut.value_bad' : 'field.required' });
     else if (amb) errs.push({ field: 'cumulative_value', key: 'field.number_confirm' });
     // Tháng đã chốt (d1.22): chỉ số thuộc / trước tháng đã chốt không ghi được (máy chủ cũng từ chối — chặn trước để không kẹt hàng chờ)
-    const lk = t === null ? null : await meterLockAt(at, m.area_id);
+    const lk = t === null ? null : await meterLockAt(at, m.area_id, m.meter_id);
     if (t === null) errs.push({ field: 'measured_at', key: 'field.required' });
     else if (t > nowMs() + 5 * 60000) errs.push({ field: 'measured_at', key: 'ut.future' });
     else if (lk) errs.push({ field: 'measured_at', key: 'lock.reading_locked', vars: { M: lk.ym.slice(5, 7) + '/' + lk.ym.slice(0, 4) } });
@@ -786,8 +834,8 @@ export async function renderReading(view, ctx) {
       }
       clearTimeout(tm);
       await clearFormDraft(draftKey);
-      const prev = lastValidBefore(reads, segs, t);
-      const u = prev ? useOf(prev.cumulative_value, n.value, mult) : null;
+      const { prev } = around(t, n.value);
+      const u = prev ? useOf(prev.cumulative_value, n.value, multiplierAt(m, segs, t)) : null;
       toast(v.est ? bi('ut.est_saved') : (u !== null && u >= 0 ? bi('ut.saved_use', { V: fmtNumber(u) + ' ' + unit }) : bi('ut.saved')), 'ok');
       await updateSyncStatus();
       back('/meters/' + encodeURIComponent(m.meter_id));
@@ -802,7 +850,7 @@ export async function renderReading(view, ctx) {
       busy(btn, false);
       toast(esc(err && err.message), 'err');
     }
-  });
+  };
 }
 
 /* ======================= In tem QR ======================= */

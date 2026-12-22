@@ -86,9 +86,9 @@ test('số đọc thật cùng ngày được ưu tiên hơn số ước lượn
   ok(owner.write('reading.create', { reading_id: uuid(), meter_id: id2, measured_at: '2027-01-11T07:00:00+07:00', cumulative_value: 50 }));
   // Sớm hơn mốc gốc (sẽ thành mốc gốc mới) mà là ước lượng → từ chối
   assert.equal(errCode(est(owner, id2, '2027-01-10', 40)), 'READING_EST_BASELINE');
-  // Ước lượng lớn hơn số đọc sau → số đọc sau thành "cần xem lại" như số thường
+  // Ước lượng lớn hơn số đọc sau → chính số ước lượng "cần xem lại", số đọc thật vẫn được dùng (d1.51)
   const bad = ok(est(owner, id, '2027-01-17', 99999)).data;
-  assert.ok(bad.flipped.length >= 1);
+  assert.deepEqual([bad.status, bad.flipped], ['NEEDS_REVIEW', []]);
   // Kiểu sai
   assert.equal(errCode(owner.write('reading.create', { reading_id: uuid(), meter_id: id, measured_at: '2027-01-24T07:00:00+07:00', cumulative_value: 3300, estimated: 'có' })), 'INVALID_VALUE');
 });

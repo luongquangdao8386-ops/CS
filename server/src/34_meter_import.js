@@ -16,6 +16,8 @@ var METER_IMPORT_FIELDS_ = ['meter_id', 'meter_code', 'name_vi', 'name_zh', 'uti
 
 function impBlank_(v) { return v === undefined || v === null || (typeof v === 'string' && v.trim() === ''); }
 function impStr_(v) { return impBlank_(v) ? '' : String(v).trim(); }
+/** Ô số của tệp nhập: chữ "12.345" không rõ 12 345 hay 12,345 → null (báo sai, d1.51); ô số thật và chữ rõ ràng như meterNum_ */
+function impNum_(v, max) { return typeof v === 'string' && /^[1-9]\d{0,2}[.,]\d{3}$/.test(v.trim()) ? null : meterNum_(v, max); }
 
 /** Kiểm khung payload (cỡ, kiểu dòng) */
 function meterImportPayload_(ctx) {
@@ -57,9 +59,11 @@ function meterImportPlan_(ctx, p, opts) {
   readRows_('MeterSegments').forEach(function (s) { if (!s.archived_at) (segsBy[s.meter_id] = segsBy[s.meter_id] || []).push(s); });
   Object.keys(segsBy).forEach(function (k) { segsBy[k].sort(function (a, b) { return Number(a.seq_no) - Number(b.seq_no); }); });
   // Tháng đã chốt (d1.22): chỉ số (cả chỉ số ban đầu của đồng hồ mới) thuộc / trước tháng đã chốt của khu vực → lỗi dòng MONTH_LOCKED
-  var locks = activeLocks_(), lockAreas = locks.length ? areasById_() : {};
-  var lockErr = function (at, areaId, field, row) {
-    var lk = (locks.length || archiveUntil_()) && at ? meterLockAt_(at, areaId || '', locks, lockAreas) : null;
+  // m: đồng hồ {meter_id, area_id} theo khu vực trước khi nhập (tệp đổi khu vực không mở được tháng đã chốt, d1.51)
+  var lc = meterLocks_();
+  var moves = []; // đồng hồ đổi khu vực trong tệp
+  var lockErr = function (at, m, field, row) {
+    var lk = (lc.act.length || archiveUntil_()) && at ? meterLockAt_(at, m, lc) : null;
     return lk ? monthLockedErr_(field, lk.ym, row) : null;
   };
   var errors = [];
@@ -134,7 +138,7 @@ function meterImportPlan_(ctx, p, opts) {
     if (rf && METER_READ_FREQS_.indexOf(rf) < 0) err('read_freq', 'INVALID_VALUE');
     else if (rf && (add || rf !== (cur.read_freq || METER_READ_FREQ_DEFAULT_))) { if (add) q.read_freq = rf; else ch('read_freq', rf); }
     if (!impBlank_(rr.multiplier)) {
-      var mu = meterNum_(rr.multiplier, MULTIPLIER_MAX_);
+      var mu = impNum_(rr.multiplier, MULTIPLIER_MAX_);
       if (mu === null || mu === 0) err('multiplier', 'INVALID_VALUE');
       else if (add) q.multiplier = mu;
       else {
@@ -174,11 +178,11 @@ function meterImportPlan_(ctx, p, opts) {
     if (!add && (hasOpen || hasOpenAt)) err('opening_value', 'OPENING_ADD_ONLY');
     else if (add && (hasOpen || hasOpenAt)) {
       if (!hasOpen) err('opening_value', 'REQUIRED');
-      else if (meterNum_(rr.opening_value) === null) err('opening_value', 'INVALID_VALUE');
+      else if (impNum_(rr.opening_value) === null) err('opening_value', 'INVALID_VALUE');
       if (!hasOpenAt) err('opening_at', 'REQUIRED');
       else impTimeErr_(String(rr.opening_at), nowMs, function (c) { err('opening_at', c); });
-      if (hasOpen && hasOpenAt) { q.opening_value = meterNum_(rr.opening_value); q.opening_at = normTime_(String(rr.opening_at)); }
-      if (q.opening_at && !res.errors.length) { var le = lockErr(q.opening_at, q.area_id, 'opening_at', res.row); if (le) res.errors.push(le); }
+      if (hasOpen && hasOpenAt) { q.opening_value = impNum_(rr.opening_value); q.opening_at = normTime_(String(rr.opening_at)); }
+      if (q.opening_at && !res.errors.length) { var le = lockErr(q.opening_at, { meter_id: '', area_id: q.area_id || '' }, 'opening_at', res.row); if (le) res.errors.push(le); }
     }
     // Đang dùng
     if (has('active') && !impBlank_(rr.active)) {
@@ -209,6 +213,10 @@ function meterImportPlan_(ctx, p, opts) {
       var pf = codeTo[res.parentCode];
       if (!pf) { res.errors.push(fieldError_('parent_meter_code', 'NOT_FOUND', res.row)); return; }
       pid = pf.meter_id;
+    } else if (res.cur && res.cur.parent_meter_id) {
+      // Đồng hồ tổng ở khu vực người nhập không phụ trách: máy của họ không có nên xuất ra ô trống → giữ nguyên, không coi là bỏ (d1.51)
+      var op = byId[res.cur.parent_meter_id];
+      if (op && !areaAllowed_(ctx.user, op.area_id)) return;
     }
     if (res.cur ? pid !== String(res.cur.parent_meter_id || '') : !!pid) {
       if (res.cur) { res.q.parent_meter_id = pid; res.changes.push('parent_meter_id'); } else res.q.parent_meter_id = pid;
@@ -249,7 +257,7 @@ function meterImportPlan_(ctx, p, opts) {
   var mems = {};
   var memOf = function (id) {
     if (!mems[id]) {
-      mems[id] = meterMem_(segsBy[id] || [], readsBy[id] || []);
+      mems[id] = meterMem_(segsBy[id] || [], readsBy[id] || [], byId[id] ? meterLockedUntil_(byId[id], lc) : null);
       mems[id].w = reg.w; mems[id].order = reg.order;
     }
     return mems[id];
@@ -325,7 +333,10 @@ function meterImportPlan_(ctx, p, opts) {
       var mrow = clone_(cur); delete mrow.__row;
       memTouch_(ctx, reg, 'Meters', mrow);
       // Đổi khu vực: mọi máy tải lại toàn bộ (như meter.edit, d1.47)
-      if (opts.commit && q.area_id !== undefined && q.area_id !== String(cur.area_id || '')) su.data_rev = ['INT', Number(stateGet_(opts.st, 'data_rev', 0)) + 1];
+      if (opts.commit && q.area_id !== undefined && q.area_id !== String(cur.area_id || '')) {
+        su.data_rev = ['INT', Number(stateGet_(opts.st, 'data_rev', 0)) + 1];
+        moves.push({ id: cur.meter_id, from: String(cur.area_id || ''), to: q.area_id });
+      }
       ['meter_code', 'area_id', 'parent_meter_id', 'read_freq', 'serial', 'note'].forEach(function (f) { if (q[f] !== undefined) mrow[f] = q[f]; });
       if (q.active !== undefined) mrow.active = q.active;
       if (q.loss_tol_pct !== undefined) mrow.loss_tol_pct = q.loss_tol_pct === null ? '' : q.loss_tol_pct;
@@ -357,7 +368,7 @@ function meterImportPlan_(ctx, p, opts) {
     if (!t) err('measured_at', 'REQUIRED');
     else impTimeErr_(t, nowMs, function (c) { err('measured_at', c); });
     if (!res.errors.some(function (e) { return e.field === 'measured_at'; }) && t) res.measured_at = normTime_(t);
-    var v = meterNum_(rr.cumulative_value);
+    var v = impNum_(rr.cumulative_value);
     if (v === null) err('cumulative_value', impBlank_(rr.cumulative_value) ? 'REQUIRED' : 'INVALID_VALUE'); else res.value = v;
     var nv = impStr_(rr.note_vi), nz = impStr_(rr.note_zh);
     if (nv.length > 200) err('note_vi', 'INVALID_VALUE');
@@ -391,7 +402,7 @@ function meterImportPlan_(ctx, p, opts) {
         if (same.some(function (r) { return milli_(r.cumulative_value) === mv; })) { res.action = 'SAME'; res.status = same[0].status; counts.readings_same++; return; }
         res.errors.push(fieldError_('measured_at', 'READING_DUPLICATE', res.row)); res.action = 'ERROR'; return;
       }
-      var le = lockErr(res.measured_at, m.area_id, 'measured_at', res.row);
+      var le = lockErr(res.measured_at, byId[mid] || m, 'measured_at', res.row);
       if (le) { res.errors.push(le); res.action = 'ERROR'; return; }
       var meta = {};
       if (res.note_vi && res.note_zh) meta.note = { src: 'vi', state: 'HUMAN', at: nowIso };
@@ -423,7 +434,7 @@ function meterImportPlan_(ctx, p, opts) {
   counts.errors = mres.filter(function (r) { return r.errors.length; }).length + rres.filter(function (r) { return r.errors.length; }).length;
   return {
     counts: counts, errors: errors.slice(0, METER_IMPORT_MAX_ERRORS_), errors_total: errors.length, tr_needs: trNeeds,
-    writes: opts.commit && !counts.errors ? reg.order.map(function (k) { return reg.w[k]; }) : null, su: su,
+    writes: opts.commit && !counts.errors ? reg.order.map(function (k) { return reg.w[k]; }).concat(meterMoveWrites_(moves)) : null, su: su,
     meters: mres.map(function (r) {
       return { row: r.row, action: r.action, meter_id: r.action === 'ADD' || r.action === 'UPDATE' || r.action === 'SAME' ? r.meter_id : '', meter_code: r.meter_code, name: r.name, changes: r.changes };
     }),

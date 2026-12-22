@@ -67,7 +67,8 @@ export function keepLocal(type, list, from, meterFrom) {
     for (const r of list) {
       if (r.status !== 'VALID') continue;
       const b = best.get(r.meter_id);
-      if (!b || String(r.measured_at) > String(b.measured_at)) best.set(r.meter_id, r);
+      // Cùng lúc (thay đồng hồ: số chốt cũ + số mở mới): giữ số mở, như latestReadingIds_ của máy chủ
+      if (!b || String(r.measured_at) > String(b.measured_at) || (String(r.measured_at) === String(b.measured_at) && r.reading_kind === 'SEGMENT_OPENING')) best.set(r.meter_id, r);
     }
     return list.filter((r) => day(r.measured_at) >= meterFrom || best.get(r.meter_id) === r);
   }
