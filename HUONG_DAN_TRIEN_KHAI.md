@@ -1723,7 +1723,7 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 
 **Kết quả:** anh nói "phát hành Checksheet", Claude đưa bản mới lên `main`, GitHub tự đưa `Code.gs` lên `CS_MayChu_THAT` và tạo phiên bản mới. Link /exec giữ nguyên. Không cần bật máy tính.
 
-**Tình trạng:** đã lưu khóa và kiểm tra nối được 22/12/2026, không phải làm lại phần *Chuẩn bị một lần* (trừ khi thu hồi khóa hoặc đổi tài khoản Google).
+**Tình trạng:** đã lưu khóa, đã tự cài thật lần đầu (d1.54) 22/12/2026, không phải làm lại phần *Chuẩn bị một lần* (trừ khi thu hồi khóa hoặc đổi tài khoản Google).
 
 **Tự bảo vệ:** trước khi cài thì kiểm đúng dự án Checksheet và đúng link THẬT; cài xong thì hỏi lại máy chủ xem đã đúng số bản chưa; không đúng thì tự quay lại bản cũ.
 
@@ -1790,5 +1790,5 @@ rm -rf ~/.clasprc.json ~/cs; clear
 
 **Cài (máy chủ có đổi, không migrate):**
 1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
-2. Nói **"phát hành Checksheet"**. Đây là lần đầu GitHub tự cài lên máy chủ thật; Claude theo dõi tới khi xong và báo kết quả.
+2. Nói **"phát hành Checksheet"**. Đã phát hành 22/12/2026: GitHub tự cài lên máy chủ thật, lần đầu và đạt.
 3. App: Quản trị → Trạng thái hệ thống ghi `1.0.0-d1.54`.

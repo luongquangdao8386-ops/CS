@@ -63,7 +63,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 6 | ✅ 22/12/2026, đã phát hành THẬT | `claude/youthful-heisenberg-707w2e` | d1.51 | Sửa 12 lỗi máy chủ + 14 lỗi app về chỉ số, số ước lượng, thay đồng hồ, bảng nhập, Excel, tháng đã chốt; thêm 13 test máy chủ + 15 test giao diện; HUONG_DAN Phần BG |
 | 7 | ✅ 22/12/2026, đã phát hành THẬT | `claude/ecstatic-volta-f7mx96` | d1.52 | Sửa 12 lỗi máy chủ + 9 lỗi app về đồng hồ thêm/tháo, tháng đã chốt, tổng – nhánh, báo cáo năm, biểu đồ, Excel; tính tay đối chiếu trong test (chưa có PDF, sổ giấy thật để so); thêm 14 test máy chủ + 9 test giao diện; HUONG_DAN Phần BH |
 | 8 | ✅ 22/12/2026, đã phát hành THẬT | `claude/gallant-albattani-21hwu2` | d1.53 | Sửa 6 lỗi máy chủ + 5 lỗi app về khu vực phụ trách, nhật ký, máy dùng chung, PIN tạm, tên thao tác lạ, lời báo lỗi; gọi thẳng máy chủ mọi thao tác × từng cấp × ngoài khu vực, mở mọi màn với chữ có mã HTML; thêm 11 test máy chủ + 7 test giao diện; HUONG_DAN Phần BI |
-| 9 | ✅ 22/12/2026, chờ phát hành | `claude/gallant-albattani-21hwu2` | d1.54 | Sửa 9 lỗi máy chủ + 2 lỗi app về sao lưu, phiếu ghi dở, lấy máy từ M&E, lịch M&E đầu/cuối năm, nâng bản app; viết và thử cách khôi phục từ bản sao lưu; đo tốc độ 2 năm × 40 máy; dọn đầu HUONG_DAN; thêm 15 test máy chủ + 2 test giao diện; HUONG_DAN Phần BK |
+| 9 | ✅ 22/12/2026, đã phát hành THẬT | `claude/gallant-albattani-21hwu2` | d1.54 | Sửa 9 lỗi máy chủ + 2 lỗi app về sao lưu, phiếu ghi dở, lấy máy từ M&E, lịch M&E đầu/cuối năm, nâng bản app; viết và thử cách khôi phục từ bản sao lưu; đo tốc độ 2 năm × 40 máy; dọn đầu HUONG_DAN; thêm 15 test máy chủ + 2 test giao diện; HUONG_DAN Phần BK |
 
 ## Tổng kết 9 phiên (22/12/2026)
 
@@ -89,7 +89,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | Càng nhiều dữ liệu, ghi một chỉ số và mở trang một đồng hồ càng chậm | Lưu trữ năm giữ dữ liệu trong 2 năm nên không tăng mãi |
 | 4 dòng ở Cấu hình không có tác dụng: 3 dòng về dịch tự động, 1 dòng cỡ tệp tối đa trên điện thoại | Để nguyên, không phải chỉnh |
 
-**Chưa kiểm được ngoài thực tế:** khôi phục và tự cài máy chủ mới chỉ thử trên máy chủ giả lập (tự cài đã thử phần đọc với Google thật); báo cáo điện nước chưa so với sổ giấy thật.
+**Chưa kiểm được ngoài thực tế:** khôi phục mới chỉ thử trên máy chủ giả lập; báo cáo điện nước chưa so với sổ giấy thật.
 
 ---
 
@@ -239,7 +239,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 - **Cài máy chủ tự động (22/12/2026, HUONG_DAN Phần BJ):**
   - `.github/workflows/cai-may-chu.yml` + `tools/deploy-server.mjs`: `main` có `Code.gs` mới thì tự cài lên THẬT, hỏi lại số bản, hỏng thì quay lại bản cũ. Khóa ở GitHub → Environments → `THAT` (chỉ nhánh `main`): `KHOA_GOOGLE`, `ID_TAP_LENH`.
   - **Lượt `kiem-tra` đạt 22/12/2026** (đọc được dự án, máy chủ THẬT đúng d1.53). Từ nay phần **Cài** trong HUONG_DAN và mục **Phiên sau** không hướng dẫn dán Code.gs nữa, chỉ còn: *Sao lưu ngay* → nói "phát hành Checksheet".
-  - **Chưa cài thật lần nào** (mới thử quyền đọc). Lần phát hành đầu: theo dõi tới khi lượt chạy xong, hỏi lại số bản; hỏng thì hướng dẫn dán tay như cũ.
+  - **Cài thật lần đầu đạt 22/12/2026** (d1.53 → d1.54, khoảng 20 giây, máy chủ trả lời đúng bản). Chưa gặp ngoài thực tế: tự quay lại bản cũ khi hỏng, bản cần migrate.
   - Phát hành: nhắc người dùng *Sao lưu ngay* → đẩy `main` → đợi lượt chạy *Cài máy chủ THẬT* xong (`gh api repos/{owner}/{repo}/actions/runs`) → báo kết quả. Lượt chạy đỏ thì đọc lời báo, không nói là đã cài.
   - Claude tự chạy được từ phiên trên web: `gh api -X POST repos/{owner}/{repo}/actions/workflows/cai-may-chu.yml/dispatches -f ref=main -f 'inputs[viec]=kiem-tra'`, đọc nhật ký ở `actions/jobs/{id}/logs`.
   - Đổi schema: lượt chạy tự dừng sau khi đưa mã lên; người dùng chạy `migrateSchema` rồi chạy lại với việc `cai-sau-migrate`.
