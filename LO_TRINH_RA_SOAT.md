@@ -59,7 +59,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 2 | ✅ 21/12/2026, đã phát hành THẬT 22/12/2026 | `claude/focused-tesla-d9gwba` | d1.47 | Sửa 8 lỗi máy chủ + 12 lỗi app về lưu và đồng bộ; thêm 14 test máy chủ + 12 test giao diện; HUONG_DAN Phần BC |
 | 3 | ✅ 22/12/2026, đã phát hành THẬT | `claude/vigilant-shannon-wn6kw8` | d1.48 | Sửa 15 lỗi về phiếu kiểm, mẫu, ca, bảo dưỡng trong biểu; thêm 13 test máy chủ + 13 test giao diện; HUONG_DAN Phần BD |
 | 4 | ✅ 22/12/2026, đã phát hành THẬT | `claude/amazing-brown-s1p3j4` | d1.49 | Sửa 15 lỗi về chốt tháng, xác nhận ngày, Chờ xử lý, lưu trữ năm; thêm 16 test máy chủ + 9 test giao diện; HUONG_DAN Phần BE |
-| 5 | Chưa làm | | | |
+| 5 | ✅ 22/12/2026, chưa phát hành | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
 | 6 | Chưa làm | | | |
 | 7 | Chưa làm | | | |
 | 8 | Chưa làm | | | |
@@ -102,9 +102,9 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 5 — Báo cáo và bản in
 - Máy chủ: `25_report 37_dossier 48_blank_form`
 - App: `report-logo xlsx labels` + `pages/reports dossier blank-forms pm-report`
-- Nghi vấn: `25_report.js:511` lấy gán mẫu đầu tiên, app lại ưu tiên gán đang dùng → PDF có thể thiếu "bỏ sót". Đã tái hiện khi gọi thẳng máy chủ; các màn trong app dùng lại gán cũ nên người dùng chưa gặp.
-- Nghi vấn (từ phiên 3, chưa tái hiện): `fmtNumVi` / `fmtNumVi_` làm tròn 3 số lẻ khi in chữ tiêu chuẩn và kết quả, giới hạn rất nhỏ (0,00125) in thành 0,001.
-- Nghi vấn (từ phiên 4, chưa tái hiện): ô xem trước "N thiết bị · M biểu" ở màn Hồ sơ tháng đếm theo khu vực hiện tại của máy, máy đã chuyển khu vực sau khi chốt thì có thể lệch với tập máy chủ in.
+- Nghi vấn (**cả ba có lỗi, đã sửa d1.50**): `25_report.js:511` lấy gán mẫu đầu tiên, app lại ưu tiên gán đang dùng → PDF có thể thiếu "bỏ sót". Đã tái hiện khi gọi thẳng máy chủ; các màn trong app dùng lại gán cũ nên người dùng chưa gặp.
+- Nghi vấn (từ phiên 3, **đã sửa d1.50**): `fmtNumVi` / `fmtNumVi_` làm tròn 3 số lẻ khi in chữ tiêu chuẩn và kết quả, giới hạn rất nhỏ (0,00125) in thành 0,001.
+- Nghi vấn (từ phiên 4, **đã sửa d1.50**): ô xem trước "N thiết bị · M biểu" ở màn Hồ sơ tháng đếm theo khu vực hiện tại của máy, máy đã chuyển khu vực sau khi chốt thì có thể lệch với tập máy chủ in.
 - Chưa từng đo trên Google thật: thời gian dựng Hồ sơ tháng, số trang biểu mẫu trống.
 
 ### Phiên 6 — Điện nước: nhập số
@@ -127,6 +127,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 - Máy chủ: `10_machines 15_admin 21_i18n 23_backup 24_system 26_sample 30_cleanup 45_me_pm`
 - App: `me-pm` + `css/app.css i18n/labels.json tools/`
 - Nghi vấn (từ phiên 2, chưa tái hiện): `min_client_version` so bản bỏ phần `-d1.x` nên không ép được máy đang chạy bản cũ; thao tác bị ngắt một phần mà điện thoại gửi nó không bao giờ mở lại thì các máy khác không nhận những dòng đã ghi.
+- Nghi vấn (từ phiên 5, chưa tái hiện): `mePmMonth_` (`45_me_pm`) lấy lịch M&E theo năm của tháng in, đợt kế hoạch tháng 12 mà làm sang tháng 1 năm sau có thể thiếu ở phiếu tháng 1.
 - Kiểm: sao lưu khi đang có người ghi, viết và thử cách khôi phục; dữ liệu 2 năm × 40 máy; chạy lại toàn bộ test; viết tổng kết.
 - Đầu `HUONG_DAN_TRIEN_KHAI.md` còn ghi bản d1.35 → cập nhật.
 
@@ -164,4 +165,12 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - `arcWrite_(s, rows, table)`: ghi bảng chính sang tệp lưu trữ phải có `table` để đặt định dạng Văn bản.
   - Test dùng chung `deptSetup` (`tests/helpers.mjs`): dựng biểu, kiểm, chốt, chuyển khu vực, in lại.
   - Biết mà không sửa: đổi quan hệ khu vực cha/con sau khi chốt; máy chuyển vào khu vực đã xác nhận ngày đó thì ngày đó cũng khóa với máy (Trưởng bộ phận bỏ xác nhận được); lý do bỏ sót gửi thẳng máy chủ khi kỳ chưa hết; xóa hẳn mẫu làm mất dữ liệu cả tháng đã chốt (theo quyết định cũ).
+- **d1.50 (phiên 5):**
+  - Google Docs cho đoạn/bảng thêm sau **thừa hưởng nghiêng, đậm** của đoạn đứng trước. `pdfPara_` luôn đặt rõ hai thuộc tính; thêm bảng thì dùng `pdfAppendTable_(pd, cells)`, không gọi `body.appendTable` trực tiếp. `gas-mock` đã mô phỏng việc này và việc Google không cho xóa đoạn cuối thân.
+  - `fmtNumVi` / `fmtNumVi_`: số đã gõ in đủ (≤ 9 số lẻ), số tính ra dài hơn thì làm tròn 3 số.
+  - `shortNames` (`js/judge.js`) = `shortNames_` (`17_judge`): tên ngắn trong ô bảng. App gắn vào lượt kiểm ở `markBy` (`__sh`). Sửa một bên phải sửa bên kia.
+  - `monthGrid_` (PDF) và `monthModel` (app) phải ra cùng dòng, cùng ô: test Y5 (`tests/ui/audit5.test.mjs`) so hai bên. Ngày kế hoạch của biểu tuần/tháng xét cả khoảng của kỳ (`pmPlanned`, `planIn`).
+  - `pmReport_`: gán, máy, biểu đã ngừng chỉ còn đợt đã làm; đợt trước `start_date` không tính chưa làm.
+  - App: khu vực của máy trong một tháng lấy qua `areaInMonth(ym)` (`data.js`). Màn hỏi máy chủ khi đổi kỳ có `renderNo`: lần vẽ cũ trả lời muộn thì bỏ. Màn mới kiểu này làm theo.
+  - Biết mà không sửa: tải Hồ sơ tháng mà mất mạng đúng lúc kết thúc thì bấm lại báo việc đã hết, tệp vẫn có ở *Hồ sơ đã in*; đợt bảo dưỡng làm sang tháng sau vẫn ghi chưa làm ở tháng kế hoạch.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

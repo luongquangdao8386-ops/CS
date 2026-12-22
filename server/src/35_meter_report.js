@@ -407,7 +407,7 @@ function pdfDayGrid_(pd, days, head, types, rowOf, mark, o) {
       dayAt.push([i, j < days.length ? j : -1]);
     } else { cells.push(left); dayAt.push([i, -1]); }
   }
-  var t = pd.body.appendTable(cells);
+  var t = pdfAppendTable_(pd, cells);
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
   var wHalf = split ? Math.floor(pd.width / 2) : pd.width;
   var wDay = Math.round(wHalf * (o.wFirst || (nc <= 2 ? 0.5 : (nc >= 4 ? 0.3 : 0.36))));

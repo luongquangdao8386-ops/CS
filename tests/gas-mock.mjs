@@ -371,7 +371,18 @@ function makeDocumentApp(drive) {
   const attrs = (el, o) => {
     if (!o || typeof o !== 'object') fail('setAttributes cần object');
     Object.keys(o).forEach((k) => { if (!(k in Attribute)) fail('thuộc tính lạ ' + k); });
-    Object.assign(el.st, o); return el;
+    Object.assign(el.st, o);
+    ['BOLD', 'ITALIC'].forEach((k) => { if (o[k] !== undefined && o[k] !== null) setStyle(el, k, o[k]); });
+    return el;
+  };
+  // Đậm / nghiêng như Google Docs (thấy ở PDF thật, d1.50): đoạn và bảng thêm vào thừa hưởng đoạn đứng trước; đặt cho bảng, hàng, ô thì
+  // mọi đoạn bên trong đổi theo. Đoạn sau một bảng thừa hưởng đoạn cùng khung gần nhất trước bảng.
+  const parasIn = (el) => (el.kind === 'p' ? [el] : el.kind === 'table' ? el.rows.flatMap(parasIn) : el.kind === 'row' ? el.cells.flatMap(parasIn) : (el.children || []).flatMap(parasIn));
+  const setStyle = (owner, k, v) => { owner.st[k] = v; parasIn(owner).forEach((p) => { p.st[k] = v; }); };
+  const inherit = (o, el) => {
+    const prev = [...o.children].reverse().find((x) => x.kind === 'p');
+    if (prev) for (const k of ['BOLD', 'ITALIC']) if (prev.st[k] !== undefined) parasIn(el).forEach((p) => { p.st[k] = prev.st[k]; });
+    return el;
   };
   // Chữ của một phần tử (đoạn, ô, hàng, bảng, phần): định dạng ghi vào phần tử
   function makeText(owner) {
@@ -379,8 +390,8 @@ function makeDocumentApp(drive) {
       getType: () => ElementType.TEXT,
       getText: () => owner.getText(),
       setFontSize: (...a) => { owner.st.FONT_SIZE = num(a.length === 3 ? a[2] : a[0], 'cỡ chữ', { int: true, min: 1 }); return t; },
-      setBold: (...a) => { const v = a.length === 3 ? a[2] : a[0]; if (typeof v !== 'boolean') fail('setBold cần boolean'); owner.st.BOLD = v; return t; },
-      setItalic: (...a) => { const v = a.length === 3 ? a[2] : a[0]; if (typeof v !== 'boolean') fail('setItalic cần boolean'); owner.st.ITALIC = v; return t; },
+      setBold: (...a) => { const v = a.length === 3 ? a[2] : a[0]; if (typeof v !== 'boolean') fail('setBold cần boolean'); setStyle(owner, 'BOLD', v); return t; },
+      setItalic: (...a) => { const v = a.length === 3 ? a[2] : a[0]; if (typeof v !== 'boolean') fail('setItalic cần boolean'); setStyle(owner, 'ITALIC', v); return t; },
       setForegroundColor: (...a) => { owner.st.FOREGROUND_COLOR = color(a.length === 3 ? a[2] : a[0]); return t; },
       setBackgroundColor: (...a) => { owner.st.TEXT_BG = color(a.length === 3 ? a[2] : a[0]); return t; },
       setAttributes: (o) => { attrs(owner, o); return t; }
@@ -466,7 +477,7 @@ function makeDocumentApp(drive) {
     Object.assign(c, container(c), {
       getType: () => ElementType.TABLE_CELL, asTableCell: () => c,
       getText: () => c.children.map((x) => x.getText()).join('\n'),
-      setText: (t) => { c.children = [makePara(String(t))]; return c; },
+      setText: (t) => { const p = makePara(String(t)); inherit(c, p); c.children = [p]; return c; },
       setBackgroundColor: (v) => { c.st.BACKGROUND_COLOR = color(v); return c; },
       setPaddingTop: (v) => { c.st.PADDING_TOP = num(v, 'padding'); return c; },
       setPaddingBottom: (v) => { c.st.PADDING_BOTTOM = num(v, 'padding'); return c; },
@@ -479,12 +490,12 @@ function makeDocumentApp(drive) {
     });
     return c;
   }
-  // Phần tử trong khung chứa: removeFromParent như Apps Script (không bỏ được đoạn cuối cùng của thân)
+  // Phần tử trong khung chứa: removeFromParent như Apps Script (không bỏ được đoạn đứng cuối thân, d1.50)
   function attach(o, el) {
     el.removeFromParent = () => {
       const i = o.children.indexOf(el);
       if (i < 0) fail('removeFromParent: phần tử không còn trong khung');
-      if (o.kind === 'body' && el.kind === 'p' && o.children.filter((x) => x.kind === 'p').length === 1) fail("Can't remove the last paragraph in a document section.");
+      if (o.kind === 'body' && el.kind === 'p' && i === o.children.length - 1) fail("Can't remove the last paragraph in a document section.");
       o.children.splice(i, 1);
       return el;
     };
@@ -493,8 +504,8 @@ function makeDocumentApp(drive) {
   // Phần chung của khung chứa (thân, đầu/chân trang, ô bảng)
   function container(o) {
     return {
-      appendParagraph: (t) => { const p = makePara(typeof t === 'string' ? t : fail('appendParagraph cần chuỗi')); o.children.push(attach(o, p)); return p; },
-      appendTable: (cells) => { const t = makeTable(cells); o.children.push(attach(o, t)); return t; },
+      appendParagraph: (t) => { const p = makePara(typeof t === 'string' ? t : fail('appendParagraph cần chuỗi')); o.children.push(attach(o, inherit(o, p))); return p; },
+      appendTable: (cells) => { const t = makeTable(cells); o.children.push(attach(o, inherit(o, t))); return t; },
       getChild: (i) => { if (!Number.isInteger(i) || i < 0 || i >= o.children.length) fail('getChild ngoài phạm vi ' + i); return o.children[i]; },
       getNumChildren: () => o.children.length
     };

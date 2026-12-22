@@ -4,7 +4,7 @@ import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } f
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
 import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, confirmCovers, macCmp } from '../data.js';
-import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay, inMonthPer, weekMonday } from '../judge.js';
+import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay, inMonthPer, weekMonday, shortNames } from '../judge.js';
 import { stateBadge } from './today.js';
 
 const state = { m: '', ym: '', t: '', shift: '', item: '', day: '' };
@@ -13,9 +13,12 @@ export function ymOf(iso) { return iso.slice(0, 7); }
 
 /** Tên người kiểm của lượt (__by) và người ghi từng kết quả (d1.25: người bảo dưỡng ghi thêm vào phiếu người kiểm) */
 export function markBy(d, um) {
+  // Tên ngắn trong ô bảng: hai người trùng chữ cuối tên thì phân biệt như bản PDF (d1.50)
+  const short = shortNames(d.runs.flatMap((r) => [r.checked_by, ...(r.results_json || []).map((x) => x.by)]).filter(Boolean).map((id) => [id, userName(um, id)]));
   d.runs.forEach((r) => {
     r.__by = userName(um, r.checked_by);
-    (r.results_json || []).forEach((x) => { x.__by = x.by ? userName(um, x.by) : r.__by; });
+    r.__sh = short[r.checked_by] || '';
+    (r.results_json || []).forEach((x) => { x.__by = x.by ? userName(um, x.by) : r.__by; x.__sh = x.by ? short[x.by] || '' : r.__sh; });
   });
 }
 export function addMonths(ym, n) {
@@ -148,7 +151,9 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
         const o = { item_key: x.item_key, name_vi: x.name_vi, name_zh: x.name_zh, unit: x.unit, input_type: x.input_type, std_vi: x.std_vi, std: { ...(x.std || {}), input_type: x.input_type } };
         if (x.pm) pmRows.push(pmRow(o, x.cycle || '')); else rows.push(o);
       }));
-      out.push({ asg, tpl, shift: s, rows, pmRows, cols });
+      // Phần B chỉ việc có kế hoạch trong tháng hoặc đã làm trong tháng, cùng số thứ tự B1, B2… với bản PDF (d1.50)
+      const did = new Set(tRuns.flatMap((r) => (r.results_json || []).filter((x) => x.result && x.result !== 'EMPTY').map((x) => x.item_key)));
+      out.push({ asg, tpl, shift: s, rows, pmRows: pmRows.filter((r) => r.plan.size || did.has(r.item_key)), cols });
     }
   }
   return out;
@@ -165,6 +170,9 @@ export function cellText(res) {
   if (res.input_type === 'TEXT') return res.text ? '✎' : '';
   return res.value_text || '';
 }
+
+/** Kỳ (cột) c có ngày kế hoạch của việc bảo dưỡng row — biểu tuần/tháng: ngày bất kỳ trong kỳ (d1.50) */
+export const pmPlanned = (row, c) => [...row.plan].some((x) => x >= c.date && x <= c.last);
 
 /** Bảng hạng mục × kỳ (web, xem trước báo cáo) */
 export function gridHtml(g, { clickable = true } = {}) {
@@ -192,20 +200,16 @@ export function gridHtml(g, { clickable = true } = {}) {
           const cls = r.result === 'FAIL' ? 'res-fail' : r.result === 'WARN' ? 'res-warn' : 'res-ok';
           return `<td class="gc ${cls}" title="${esc((r.value_text || '') + (r.__by ? ' — ' + r.__by : '') + (r.note ? ' — ' + r.note : ''))}">${esc(cellText(r))}</td>`;
         }
-        const on = row.plan.has(c.date);
-        return `<td class="gc${on ? ' pm-plan' : ' gc-pm-off'}"${on ? ` title="${esc(biText('pm.plan_on', { D: fmtDate(c.date) }))}"` : ''}></td>`;
+        const on = pmPlanned(row, c);
+        return `<td class="gc${on ? ' pm-plan' : ' gc-pm-off'}"${on ? ` title="${esc(biText('pm.plan_on', { D: fmtDate([...row.plan].find((x) => x >= c.date && x <= c.last)) }))}"` : ''}></td>`;
       }).join('')}</tr>`).join('')}
-    <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_maint')}</th>${g.cols.map((c, k) => `<td class="gc">${esc([...new Set(pmRows.map((row) => resBy[k].get(row.item_key)).filter((r) => r && r.result && r.result !== 'EMPTY').map((r) => initials(r.__by || '')))].join(' '))}</td>`).join('')}</tr>`;
+    <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_maint')}</th>${g.cols.map((c, k) => `<td class="gc">${esc([...new Set(pmRows.map((row) => resBy[k].get(row.item_key)).filter((r) => r && r.result && r.result !== 'EMPTY').map((r) => r.__sh || ''))].join(' '))}</td>`).join('')}</tr>`;
   return `<div class="table-wrap grid-wrap"><table class="tbl mgrid">
     <thead><tr><th class="gc-item">${bi('rpt.col_item')}</th><th class="gc-std">${bi('rpt.col_std')}</th>${tdHead}</tr></thead>
     <tbody>${g.rows.map(rowHtml).join('')}
-      <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_checker')}</th>${g.cols.map((c) => `<td class="gc${!c.run && c.off ? ' off' : ''}">${c.run ? esc(initials(c.run.__by || '')) : ''}</td>`).join('')}</tr>
+      <tr class="gc-foot"><th class="gc-item" colspan="2">${bi('rpt.row_checker')}</th>${g.cols.map((c) => `<td class="gc${!c.run && c.off ? ' off' : ''}">${c.run ? esc(c.run.__sh || '') : ''}</td>`).join('')}</tr>
       ${pmHtml}
     </tbody></table></div>`;
-}
-function initials(name) {
-  const p = String(name || '').trim().split(/\s+/);
-  return p.length ? p[p.length - 1].slice(0, 6) : '';
 }
 
 /** Cuộn bảng tới cột hôm nay (tháng đang chạy, màn hẹp không thấy hết 31 cột) */
@@ -282,7 +286,10 @@ async function machineChoices() {
     .map((m) => ({ m, assigned: withAsg.has(m.machine_id) }));
 }
 
+let renderNo = 0; // bấm chuyển tháng / máy nhanh: lần vẽ trước hỏi máy chủ xong muộn thì bỏ (d1.50)
+
 export async function renderMonth(view, { shell, query }) {
+  const my = ++renderNo;
   shell.setScreen({ title: 'nav.month', wide: true });
   const choices = await machineChoices();
   if (query.m) state.m = query.m;
@@ -313,6 +320,7 @@ export async function renderMonth(view, { shell, query }) {
   };
   wireHead();
   const d = await monthData(state.m, ym);
+  if (my !== renderNo) return;
   if (!d.ok) {
     view.innerHTML = head + `<div class="card empty-state"><p class="muted">${d.code === 'NETWORK_ERROR' ? bi('month.need_network') : esc(resMsg(d))}</p></div>`;
     wireHead();
@@ -404,8 +412,8 @@ export async function renderMonth(view, { shell, query }) {
     const fails = r ? (r.results_json || []).filter((x) => x.result === 'FAIL' || x.result === 'WARN') : [];
     // Bảo dưỡng trong ngày: việc đã làm (ký hiệu, người làm) và việc có kế hoạch chưa làm
     const pmDone = r ? (r.results_json || []).filter((x) => x.pm && x.result && x.result !== 'EMPTY') : [];
-    const pmPlanned = (g.pmRows || []).filter((row) => row.plan.has(c.date) && !pmDone.some((x) => x.item_key === row.item_key));
-    const pmLine = pmDone.length || pmPlanned.length ? `<div class="small">${bi('pm.short')}: ${pmDone.map((x) => `${esc(x.sym || cellText(x))} ${esc(x.name_vi || x.name_zh)} (${esc(x.__by || '')})`).join(', ')}${pmPlanned.length ? `${pmDone.length ? ' · ' : ''}<span class="t-amber-text">${bi('pm.planned_left', { L: pmPlanned.map((row) => row.name_vi || row.name_zh).join(', ') })}</span>` : ''}</div>` : '';
+    const pmLeft = (g.pmRows || []).filter((row) => row.plan.has(c.date) && !pmDone.some((x) => x.item_key === row.item_key));
+    const pmLine = pmDone.length || pmLeft.length ? `<div class="small">${bi('pm.short')}: ${pmDone.map((x) => `${esc(x.sym || cellText(x))} ${esc(x.name_vi || x.name_zh)} (${esc(x.__by || '')})`).join(', ')}${pmLeft.length ? `${pmDone.length ? ' · ' : ''}<span class="t-amber-text">${bi('pm.planned_left', { L: pmLeft.map((row) => row.name_vi || row.name_zh).join(', ') })}</span>` : ''}</div>` : '';
     const href = g.asg ? `#/check/${encodeURIComponent(g.asg.assignment_id)}?d=${c.date}${c.shift ? '&s=' + c.shift : ''}` : '';
     return `<div class="day-run">
       <div class="row between"><strong>${esc(nameText(g.tpl))}${c.shift ? ' · ' + bi('shift.name' + c.shift) : ''}</strong>${st}</div>

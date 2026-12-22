@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.49
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.50
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.49';
+var SERVER_VERSION = '1.0.0-d1.50';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -4644,8 +4644,33 @@ function judgeItem_(it, input) {
 /** Số kiểu Việt: phần lẻ dấu phẩy, tối đa 3 chữ số lẻ */
 function fmtNumVi_(n) {
   if (n === null || n === undefined || n === '' || !isFinite(Number(n))) return '';
-  var s = String(Math.round(Number(n) * 1000) / 1000);
+  // Số đã gõ in đủ chữ số lẻ (0,00125 không thành 0,001 — d1.50); số tính ra dài hơn 9 số lẻ (10/3, 380 × 0,93) làm tròn 3 số
+  var v = Number(n), t = Number(v.toFixed(9));
+  if (Math.abs(v - t) > 1e-12 * Math.max(1, Math.abs(v))) t = Math.round(v * 1000) / 1000;
+  var s = String(t);
+  if (/e-/.test(s)) s = t.toFixed(9).replace(/0+$/, '');
   return s.replace('.', ',');
+}
+
+/**
+ * Tên ngắn in trong ô bảng tháng: chữ cuối của tên (≤ 6 ký tự). Hai người trùng chữ cuối → thêm chữ đầu của chữ liền trước ("V.Nam", "H.Nam"),
+ * vẫn trùng → thêm số. list = [[mã, tên đầy đủ]]; trả {mã: tên ngắn} (d1.50)
+ */
+function shortNames_(list) {
+  var name = {}, group = {}, out = {}, used = {};
+  list.forEach(function (x) { name[x[0]] = String(x[1] || '').trim().split(/\s+/); });
+  var ids = Object.keys(name).sort();
+  var last = function (id) { return name[id][name[id].length - 1].slice(0, 6); };
+  ids.forEach(function (id) { group[last(id)] = (group[last(id)] || 0) + 1; });
+  ids.forEach(function (id) {
+    var w = name[id], s = last(id);
+    if (s && group[s] > 1 && w.length > 1) s = (w[w.length - 2][0].toUpperCase() + '.' + s).slice(0, 6);
+    var t = s;
+    for (var k = 2; t && used[t]; k++) t = s.slice(0, 5) + k;
+    out[id] = t;
+    if (t) used[t] = true;
+  });
+  return out;
 }
 
 /** Chữ tiêu chuẩn hiện cho người kiểm và trên báo cáo. lang: 'vi' | 'zh' */
@@ -6554,8 +6579,14 @@ function pdfPara_(p, o) {
   p.setSpacingBefore(o.before || 0);
   p.setSpacingAfter(o.after || 0);
   if (o.line) p.setLineSpacing(o.line);
-  if (o.text !== undefined) pdfText_(p, o.size, o.color, o.bold, o.italic);
+  // Google: đoạn thêm vào thừa hưởng đậm/nghiêng của đoạn trước → luôn đặt rõ, kẻo dòng chú thích nghiêng làm nghiêng cả phần sau (d1.50)
+  if (o.text !== undefined) pdfText_(p, o.size, o.color, !!o.bold, !!o.italic);
   return p;
+}
+
+/** Thêm bảng vào thân tài liệu: chữ thường (bảng cũng thừa hưởng đậm/nghiêng của đoạn trước, d1.50); chỗ cần đậm/nghiêng thì đặt sau */
+function pdfAppendTable_(pd, cells) {
+  return pdfText_(pd.body.appendTable(cells), null, null, false, false);
 }
 
 /**
@@ -6622,7 +6653,7 @@ var PDF_TITLE_LOGO_PX_H_ = 84; // logo cạnh tiêu đề phiếu máy (≈ 63 p
 function pdfTitleLogo_(pd, logo, vi, zh, right, o) {
   o = o || {};
   var side = Math.round(pd.width * 0.25);
-  var t = pdfPlain_(pd.body.appendTable([['', vi || zh || '', (right || []).join('\n')]]));
+  var t = pdfPlain_(pdfAppendTable_(pd, [['', vi || zh || '', (right || []).join('\n')]]));
   t.setColumnWidth(0, side).setColumnWidth(1, pd.width - 2 * side).setColumnWidth(2, side);
   // o.wideLogo (báo cáo năm d1.40): cột logo rộng theo tỷ lệ logo (25–42 % bề ngang), cột phải 22 % — logo ngang dài vẫn to
   var r = t.getRow(0);
@@ -6701,7 +6732,7 @@ function pdfCellLine_(c, line) {
 /** Thông tin hai cột: trái (kỳ, khu vực, lọc), phải (số báo cáo, ngày lập, người lập — căn phải). lines = [[nhãn, giá trị]] */
 function pdfMeta_(pd, left, right, size) {
   var fmt = function (l) { return l[1] ? l[0] + ': ' + l[1] : l[0]; };
-  var t = pdfPlain_(pd.body.appendTable([[left.map(fmt).join('\n'), right.map(fmt).join('\n')]]));
+  var t = pdfPlain_(pdfAppendTable_(pd, [[left.map(fmt).join('\n'), right.map(fmt).join('\n')]]));
   t.setColumnWidth(0, Math.round(pd.width * 0.56)).setColumnWidth(1, pd.width - Math.round(pd.width * 0.56));
   pdfText_(t, size || 9, PDF_C_.ink);
   var r = t.getRow(0);
@@ -6725,7 +6756,7 @@ function pdfTiles_(pd, items, o) {
     for (var j = 0; j < per; j++) row.push('');
     rows.push(row);
   }
-  var t = pd.body.appendTable(rows);
+  var t = pdfAppendTable_(pd, rows);
   t.setBorderWidth(3).setBorderColor(PDF_C_.white);
   var w = Math.floor(pd.width / per);
   for (var k = 0; k < per; k++) t.setColumnWidth(k, w);
@@ -6735,7 +6766,7 @@ function pdfTiles_(pd, items, o) {
     pdfCellPad_(c, o.compact ? 3 : 5, o.compact ? 5 : 7);
     var p0 = c.getChild(0).asParagraph();
     p0.setText(it.label);
-    pdfText_(p0, o.compact ? 7 : 8, PDF_C_.muted, false);
+    pdfText_(p0, o.compact ? 7 : 8, PDF_C_.muted, false, false);
     var p1 = c.appendParagraph(it.value);
     var vs = o.compact ? (per > 4 || it.value.length > 14 ? 10 : 12) : (it.value.length > 18 ? 10 : 13);
     pdfPara_(p1, { before: o.compact ? 1 : 2, text: true, size: vs, color: PDF_C_.navy, bold: true });
@@ -6779,7 +6810,7 @@ function pdfBars_(pd, title, items, color, lightColor) {
     var n = it.value === null || !(max > 0) ? 0 : Math.max(it.value > 0 ? 1 : 0, Math.round(it.value / max * maxChars));
     return [it.label, n ? new Array(n + 1).join('\u2588') : '', it.text];
   });
-  var t = pdfPlain_(pd.body.appendTable(cells));
+  var t = pdfPlain_(pdfAppendTable_(pd, cells));
   t.setColumnWidth(0, wl).setColumnWidth(1, wb).setColumnWidth(2, wv);
   pdfText_(t, 8, PDF_C_.ink);
   items.forEach(function (it, i) {
@@ -6839,7 +6870,7 @@ function pdfTable_(pd, head, rows, types, opts) {
   var ty = numbered ? ['num'].concat(types) : types.slice();
   var data = rows.map(function (r, i) { return numbered ? [String(i + 1)].concat(r) : r; });
   if (!data.length) data = [h.map(function (x, i) { return i === (numbered ? 1 : 0) ? (opts.empty || lab_('field.no_records')) : ''; })];
-  var t = pd.body.appendTable([h].concat(data));
+  var t = pdfAppendTable_(pd, [h].concat(data));
   t.setBorderWidth(1).setBorderColor(PDF_C_.line);
   var widths = pdfColWidths_(h, data, ty, pd.width, numbered ? 24 : 0);
   widths.forEach(function (w, i) { t.setColumnWidth(i, w); });
@@ -6882,7 +6913,7 @@ function pdfTable_(pd, head, rows, types, opts) {
 /** Bảng nhãn – giá trị (hồ sơ, phiếu): cột nhãn nền nhạt */
 function pdfKv_(pd, kv) {
   var data = kv.length ? kv : [[lab_('field.no_records'), '']];
-  var t = pd.body.appendTable(data);
+  var t = pdfAppendTable_(pd, data);
   t.setBorderWidth(1).setBorderColor(PDF_C_.line);
   var wl = Math.round(pd.width * 0.32);
   t.setColumnWidth(0, wl).setColumnWidth(1, pd.width - wl);
@@ -6906,7 +6937,7 @@ function pdfSign_(pd, preparedName, compact, leftKey, noName) {
   // noName (biểu mẫu trống d1.43): không có hàng tên in sẵn — ký và ghi tên tay ở hàng trống
   var rows = [[lab_(leftKey || 'rpt.prepared_by'), lab_('rpt.approved_by')], [hint, hint], [gap, gap]];
   if (!noName) rows.push([preparedName || '', '']);
-  var t = pdfPlain_(pd.body.appendTable(rows));
+  var t = pdfPlain_(pdfAppendTable_(pd, rows));
   var half = Math.floor(pd.width / 2);
   t.setColumnWidth(0, half).setColumnWidth(1, pd.width - half);
   pdfText_(t, 9, PDF_C_.ink);
@@ -6943,7 +6974,10 @@ function gridCellText_(r) {
  */
 function monthGrid_(md, tpl, shift, people, me) {
   var periods = monthPeriods_(tpl.frequency, md.ym, shift);
-  var asg = md.assignments.filter(function (a) { return a.template_id === tpl.template_id; })[0] || null;
+  // Gán cũ đã ngừng và gán mới của cùng mẫu: ưu tiên gán đang dùng (như Bảng tháng trên app, d1.50)
+  var asgs = md.assignments.filter(function (a) { return a.template_id === tpl.template_id; });
+  var asg = asgs.filter(function (a) { return a.active; })[0] || asgs[0] || null;
+  var inUse = !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
   var runs = md.runs.filter(function (r) { return r.template_id === tpl.template_id && (tpl.frequency !== 'SHIFT' || String(r.shift) === String(shift)); });
   var runBy = {};
   runs.forEach(function (r) { runBy[r.period_key] = r; });
@@ -6962,7 +6996,10 @@ function monthGrid_(md, tpl, shift, people, me) {
     });
   });
   // Bảo dưỡng định kỳ (d1.25): phần B sau phần kiểm tra hằng ngày, như biểu giấy — ô trắng ngày có lịch, ô xám ngày không có lịch
-  var plan = pmPlan_(tpl);
+  var planAll = pmPlan_(tpl), plan = {};
+  // Đợt trước ngày gán máy không phải của máy này (như pm.report và app, d1.50)
+  Object.keys(planAll).forEach(function (k) { plan[k] = planAll[k].filter(function (d) { return !asg || !asg.start_date || d >= asg.start_date; }); });
+  var planIn = function (key, per) { return (plan[key] || []).some(function (d) { return d >= per.date && d <= per.last; }); };
   var pmKeys = keys.filter(function (k) { return k.pm; });
   keys = keys.filter(function (k) { return !k.pm; });
   pmKeys = pmKeys.filter(function (k) {
@@ -6986,7 +7023,8 @@ function monthGrid_(md, tpl, shift, people, me) {
     // Ngày nghỉ theo lịch (d1.11): không phải kiểm, không bỏ sót, ô xám
     var off = !!tplOffDay_(tpl, per.date, md.frz ? md.frz.cal : null); // tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
     // Bỏ sót chỉ khi gán mẫu, mẫu và máy đều còn dùng (như Chờ xử lý và Bảng tháng trên app)
-    var due = ended && inScope && !off && !(gone && per.date > lastRun) && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
+    var due = ended && inScope && !off && !(gone && per.date > lastRun) && inUse;
+    if (missedBy[per.key]) due = true; // đã ghi lý do bỏ sót: vẫn là bỏ sót dù sau đó ngừng gán (như app, d1.50)
     if (run) { counts.due++; counts.done++; counts.fail += run.fail_count || 0; counts.warn += run.warn_count || 0; } else if (due) counts.due++;
     return { run: run, miss: !run && due, excused: !!missedBy[per.key], future: !started, off: off };
   });
@@ -7032,12 +7070,9 @@ function monthGrid_(md, tpl, shift, people, me) {
   var pmStat = { plan: 0, done: 0, open: 0 };
   // Việc bảo dưỡng làm ở M&E (d1.41, người dùng 19/12/2026: "biểu đầy đủ từ checksheet và lần bảo dưỡng"): thêm vào phần B như biểu giấy
   var meRows = byDay && Array.isArray(me) ? me : [];
-  if ((pmKeys.length || meRows.length) && byDay) {
+  if (pmKeys.length || meRows.length) {
     var todayIso = todayVN_();
     pmKeys.forEach(function (k, i) {
-      var dates = plan[k.key] || [];
-      var planSet = {};
-      dates.forEach(function (d) { planSet[d] = true; });
       var row = ['B' + (i + 1), (k.vi || '') + (k.zh ? (periods.length > 12 ? '\n' : ' · ') + k.zh : ''),
         (k.cycle ? lab_('cycle.' + k.cycle).split(' · ')[0] + (k.std ? ' · ' : '') : '') + (k.std || '')];
       var col = [null, null, null];
@@ -7046,15 +7081,16 @@ function monthGrid_(md, tpl, shift, people, me) {
         if (x && x.result !== 'EMPTY') {
           row.push(gridCellText_(x));
           col.push(x.result === 'WARN' || x.result === 'FAIL' ? PDF_CELL_C_[x.result] : (gridCellText_(x) === '✓' ? PDF_CELL_C_.OKMARK : null));
-        } else { row.push(''); col.push(planSet[periods[j].date] ? null : PDF_CELL_C_.OFF); }
+        } else { row.push(''); col.push(planIn(k.key, periods[j]) ? null : PDF_CELL_C_.OFF); }
       });
       rows.push(row); colors.push(col); meta.push({ t: 'B', key: k.key });
       // Thống kê đợt kế hoạch trong tháng (mục lục hồ sơ tháng): đã làm (đúng ngày/muộn trong tháng) · chưa làm tới hôm nay
       var doneDates = [];
       runs.forEach(function (r) { (r.results_json || []).forEach(function (x) { if (x.item_key === k.key && x.result !== 'EMPTY') doneDates.push({ d: String(r.work_date) }); }); });
       doneDates.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
-      pmOccur_(dates, doneDates, todayIso).forEach(function (o) {
-        if (o.plan.slice(0, 7) !== md.ym) return;
+      pmOccur_(planAll[k.key] || [], doneDates, todayIso).forEach(function (o) {
+        // Đợt trước ngày gán, hoặc biểu/máy đã ngừng: chỉ tính đợt đã làm
+        if (o.plan.slice(0, 7) !== md.ym || (!o.done && (!inUse || (plan[k.key] || []).indexOf(o.plan) < 0))) return;
         pmStat.plan++;
         if (o.status === 'DONE' || o.status === 'LATE') pmStat.done++;
         else if (o.status === 'MISSED' || o.status === 'OVERDUE') pmStat.open++;
@@ -7089,13 +7125,13 @@ function monthGrid_(md, tpl, shift, people, me) {
       ids.forEach(function (id) { if (!people.map[id]) { people.list.push(id); people.map[id] = people.list.length; } });
       var names = ids.map(function (id) { return people.short ? people.short(id) || String(people.map[id]) : String(people.map[id]); });
       (meBy[periods[j].date] || []).forEach(function (full) {
-        var sh = meShortName_(full);
+        var sh = people.shortMe ? people.shortMe(full) : meShortName_(full);
         people.ext = people.ext || {};
         if (sh && !people.ext[sh]) people.ext[sh] = full;
         if (sh && names.indexOf(sh) < 0) names.push(sh);
       });
       pw.push(names.join(' '));
-      var planned = pmKeys.some(function (k) { return (plan[k.key] || []).indexOf(periods[j].date) >= 0; }) || !!meOn[periods[j].date];
+      var planned = pmKeys.some(function (k) { return planIn(k.key, periods[j]); }) || !!meOn[periods[j].date];
       pc.push(names.length || planned ? null : PDF_CELL_C_.OFF);
     });
     rows.push(pw); colors.push(pc); meta.push({ t: 'maint' }); extra.push(rows.length - 1);
@@ -7248,7 +7284,7 @@ function pdfGridFit_(g, many, rest, budget, wPer) {
 }
 
 function pdfGrid_(pd, g, budget) {
-  var t = pd.body.appendTable([g.head].concat(g.rows));
+  var t = pdfAppendTable_(pd, [g.head].concat(g.rows));
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
   var F = 3; // số cột trước các cột kỳ: #, Hạng mục, Tiêu chuẩn
   var nPer = g.nCols - F, many = nPer > 20;
@@ -7376,8 +7412,21 @@ function machineSheet_(pd, md, tpls, o) {
   ]);
   var dir = o.dir || userDirectory_();
   var nm = function (id) { var u = dir[id]; return u ? u.employee_code + ' ' + u.display_name : ''; };
-  var shortNm = function (id) { var u = dir[id]; var w = u ? String(u.display_name || '').trim().split(/\s+/) : []; return w.length ? w[w.length - 1].slice(0, 6) : ''; };
-  var people = { list: [], map: {}, short: shortNm };
+  // Tên ngắn trong ô (chữ cuối của tên); trùng nhau thì thêm chữ đầu tên đệm để phân biệt (shortNames_, d1.50)
+  var who = [];
+  md.runs.forEach(function (r) {
+    [r.checked_by].concat((r.results_json || []).map(function (x) { return x.by; })).forEach(function (id) { if (id) who.push([id, dir[id] ? dir[id].display_name : '']); });
+  });
+  var known = who.map(function (w) { return w[1]; });
+  ((o.me && o.me.plans) || []).forEach(function (pl) { (pl.occ || []).forEach(function (x) { if (x.by && known.indexOf(x.by) < 0) who.push(['me:' + x.by, x.by]); }); });
+  var shorts = shortNames_(who);
+  var shortNm = function (id) { return shorts[id] || ''; };
+  var shortMe = function (full) {
+    if (shorts['me:' + full]) return shorts['me:' + full];
+    var same = who.filter(function (w) { return w[1] === full; })[0];
+    return same ? shortNm(same[0]) : meShortName_(full);
+  };
+  var people = { list: [], map: {}, short: shortNm, shortMe: shortMe };
   var shiftsAll = (md.frz && md.frz.shifts) || shiftsCfg_();
   // Đếm số bảng: một bảng thì không in dòng tên mẫu (người dùng bỏ dòng "MS-…" 07/12/2026); nhiều bảng thì dòng ngắn tên mẫu · ca
   var shiftsOf = function (tpl) {
@@ -7422,8 +7471,11 @@ function machineSheet_(pd, md, tpls, o) {
   pdfText_(pdfNote_(pd, sheetLegend_(grids, people, shortNm, nm)), 7);
   if (o.meNote) pdfText_(pdfNote_(pd, o.meNote), 7);
   if (meLeft) meTable_(pd, meLeft, md.ym);
-  var abn = md.abnormals.filter(function (a) { return tpls.some(function (t) { return t.template_id === a.template_id; }); })
-    .sort(function (a, b) { return String(a.work_date + a.shift).localeCompare(String(b.work_date + b.shift)); });
+  // In một ca: bất thường và lý do bỏ sót cũng chỉ của ca đó (mẫu không theo ca thì giữ, d1.50)
+  var inSheet = function (a) { return tpls.some(function (t) { return t.template_id === a.template_id && (!o.shift || t.frequency !== 'SHIFT' || shiftsOf(t).indexOf(String(a.shift)) >= 0); }); };
+  var byDate = function (a, b) { return String(a.work_date + a.shift).localeCompare(String(b.work_date + b.shift)); };
+  var abn = md.abnormals.filter(inSheet)
+    .sort(byDate);
   pdfHeading_(pd, lab_('rpt.abnormals'), 6, 9);
   if (!abn.length) pdfNote_(pd, lab_('rpt.no_abnormals'));
   else pdfTable_(pd, [lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_value'), lab_('rpt.col_std'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_status')],
@@ -7432,7 +7484,7 @@ function machineSheet_(pd, md, tpls, o) {
         a.note || '', (a.resolution_vi || a.resolution_zh || '') + (a.resolved_by ? ' (' + nm(a.resolved_by) + ')' : ''), lab_('abn_status.' + a.status)];
     }), ['date', 'text', 'text', 'text', 'text', 'text', 'text'],
     { numbered: true, empty: lab_('rpt.no_abnormals'), cellColor: function (r, c) { return c === 6 ? (abn[r].status === 'OPEN' ? PDF_C_.bad : PDF_C_.good) : null; } });
-  var miss = md.missed.filter(function (m) { return tpls.some(function (t) { return t.template_id === m.template_id; }); });
+  var miss = md.missed.filter(inSheet).sort(byDate);
   if (miss.length) {
     pdfHeading_(pd, lab_('rpt.missed_reasons'), 6, 9);
     pdfTable_(pd, [lab_('rpt.col_date'), lab_('rpt.col_reason'), lab_('rpt.col_by')],
@@ -10940,7 +10992,7 @@ function pdfDayGrid_(pd, days, head, types, rowOf, mark, o) {
       dayAt.push([i, j < days.length ? j : -1]);
     } else { cells.push(left); dayAt.push([i, -1]); }
   }
-  var t = pd.body.appendTable(cells);
+  var t = pdfAppendTable_(pd, cells);
   t.setBorderWidth(1).setBorderColor(PDF_C_.grid);
   var wHalf = split ? Math.floor(pd.width / 2) : pd.width;
   var wDay = Math.round(wHalf * (o.wFirst || (nc <= 2 ? 0.5 : (nc >= 4 ? 0.3 : 0.36))));
@@ -11642,10 +11694,12 @@ function dossierOpen_(job) {
 
 /** Bước trước hỏng giữa chừng: bỏ các phần tử đã thêm sau mốc đã lưu (để không in trùng nửa phiếu) */
 function dossierTrim_(pd, n) {
-  if (!n) return;
-  for (var i = pd.body.getNumChildren() - 1; i >= n; i--) {
-    var el = pd.body.getChild(i);
-    if (!pdfTry_('trim', function () { el.removeFromParent(); })) break;
+  if (!n || pd.body.getNumChildren() <= n) return;
+  // Google không cho xóa đoạn đứng cuối tài liệu: thêm một đoạn trống nhỏ làm đoạn cuối rồi xóa hết phần dở trước nó (d1.50;
+  // trước đây dừng ngay ở đoạn cuối nên nửa phiếu còn lại, phiếu đó in hai lần)
+  pdfPara_(pd.body.appendParagraph(' '), { text: true, size: 1, color: PDF_C_.ink });
+  for (var i = pd.body.getNumChildren() - 2; i >= n; i--) {
+    (function (el) { pdfTry_('trim', function () { el.removeFromParent(); }); })(pd.body.getChild(i));
   }
 }
 
@@ -11690,7 +11744,7 @@ function dossierCover_(pd, job, logo) {
   var rows = [head];
   job.sections.forEach(function () { rows.push(head.map(function () { return ''; })); });
   var tocIdx = pd.body.getNumChildren();
-  var t = pd.body.appendTable(rows);
+  var t = pdfAppendTable_(pd, rows);
   t.setBorderWidth(1).setBorderColor(PDF_C_.line);
   var w = pd.width, ws = [22, Math.round(w * 0.30), Math.round(w * 0.20), Math.round(w * 0.12), 0, Math.round(w * 0.11)];
   ws[4] = w - ws.reduce(function (a, x) { return a + x; }, 0);
@@ -11869,11 +11923,19 @@ function dossierFillToc_(pd, job) {
       else {
         var g = e.grids || [];
         g.forEach(function (x) { tot.done += x.done; tot.due += x.due; tot.miss += x.miss.length; tot.open += x.open; tot.fail += x.fail; });
-        cells = [String(i + 1), name,
-          g.map(function (x) { return (x.f || '—') + shiftTxt(x.s); }).join('\n'),
-          g.map(function (x) { return x.done + '/' + x.due + (x.pm ? '\n' + lab_('ds.pm_done', { N: x.pm[0], M: x.pm[1] }) : ''); }).join('\n'),
-          g.map(function (x) { return (x.miss.length ? dossierDays_(x.miss) : '—') + (x.exc ? ' (' + lab_('ds.excused', { N: x.exc }) + ')' : '') + (x.pm && x.pm[2] ? '\n' + lab_('ds.pm_open', { N: x.pm[2] }) : ''); }).join('\n'),
-          g.map(function (x) { return x.open ? String(x.open) : '—'; }).join('\n')];
+        // Mỗi biểu chiếm số dòng bằng nhau ở cả bốn cột (dòng bảo dưỡng ở cột này thì cột kia để dòng trống) — biểu sau không lệch dòng (d1.50)
+        var cols = [[], [], [], []];
+        g.forEach(function (x) {
+          var part = [
+            [(x.f || '—') + shiftTxt(x.s)],
+            [x.done + '/' + x.due].concat(x.pm ? [lab_('ds.pm_done', { N: x.pm[0], M: x.pm[1] })] : []),
+            [(x.miss.length ? dossierDays_(x.miss) : '—') + (x.exc ? ' (' + lab_('ds.excused', { N: x.exc }) + ')' : '')].concat(x.pm && x.pm[2] ? [lab_('ds.pm_open', { N: x.pm[2] })] : []),
+            [x.open ? String(x.open) : '—']
+          ];
+          var h = Math.max.apply(null, part.map(function (p) { return p.length; }));
+          part.forEach(function (p, c) { while (p.length < h) p.push(''); cols[c] = cols[c].concat(p); });
+        });
+        cells = [String(i + 1), name].concat(cols.map(function (c) { return c.join('\n').replace(/\n+$/, ''); }));
       }
     }
     for (var c = 0; c < cells.length; c++) {
@@ -13112,6 +13174,7 @@ function pmReport_(ctx) {
   var totals = { plan: 0, done: 0, late: 0, missed: 0, overdue: 0, due: 0, planned: 0 };
   var rows = asgs.map(function (a) {
     var t = tplBy[a.template_id], m = macs[a.machine_id], ar = areaBy[m.area_id];
+    var inUse = !!a.active && !!m.active && t.active !== false;
     var items = templateItems_(t.template_id, t.revision);
     var nameOf = {};
     items.forEach(function (it) { nameOf[it.item_key] = it; });
@@ -13123,7 +13186,8 @@ function pmReport_(ctx) {
       var done = (doneBy[a.assignment_id + '|' + it.item_key] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
       // Đợt trước ngày gán máy (start_date) không tính, trừ đợt đã làm (máy ngừng rồi dùng lại, gán lại: start_date dời tới ngày đó, d1.48)
       var occ = pmOccur_(plan[it.item_key], done, today).filter(function (o) {
-        return o.plan.slice(0, 4) === year && (!a.start_date || o.plan >= a.start_date || !!o.done);
+        // Biểu hoặc máy đã ngừng: chỉ còn các đợt đã làm, không báo bỏ/quá hạn (như bản in tháng, Chờ xử lý — d1.50)
+        return o.plan.slice(0, 4) === year && (!!o.done || (inUse && (!a.start_date || o.plan >= a.start_date)));
       }).map(function (o) {
         totals.plan++;
         totals[{ DONE: 'done', LATE: 'late', MISSED: 'missed', OVERDUE: 'overdue', DUE: 'due', PLANNED: 'planned' }[o.status]]++;
@@ -13134,7 +13198,7 @@ function pmReport_(ctx) {
     return {
       assignment_id: a.assignment_id, machine_id: m.machine_id, machine_code: m.machine_code, machine_name_vi: m.name_vi, machine_name_zh: m.name_zh,
       area: ar ? (ar.name_vi || ar.name_zh || '') : '', template_id: t.template_id, template_code: t.template_code, template_name_vi: t.name_vi,
-      template_name_zh: t.name_zh, form_code: t.form_code || '', active: !!a.active && !!m.active && t.active !== false, items: out
+      template_name_zh: t.name_zh, form_code: t.form_code || '', active: inUse, items: inUse ? out : out.filter(function (x) { return x.occ.length; })
     };
   }).filter(function (r) { return r.items.length; });
   rows.sort(function (x, y) { return macCmp_(macs[x.machine_id], macs[y.machine_id]) || String(x.template_code).localeCompare(String(y.template_code)); });
@@ -14872,7 +14936,7 @@ function blankFormSheet_(pd, tpl, items, o) {
   pdfGrid_(pd, g, blankFormBudget_(pd, notes));
   notes.forEach(function (n) { pdfText_(pdfNote_(pd, n), 7); });
   pdfHeading_(pd, lab_('rpt.abnormals'), 4, 8);
-  var t = pdfPlain_(pd.body.appendTable([[lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_by')]]
+  var t = pdfPlain_(pdfAppendTable_(pd, [[lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_by')]]
     .concat([0, 1].map(function () { return ['', '', '', '', '']; }))));
   pdfTry_('bf.abn', function () {
     t.setBorderWidth(1).setBorderColor(PDF_C_.grid);

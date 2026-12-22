@@ -1538,3 +1538,39 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.49`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Thử nhanh: Báo cáo → Hồ sơ tháng → chọn một tháng đã chốt → bản in lại vẫn ghi *Bản chốt* và số liệu như bản đã ký.
+
+## Phần BF — Bản 1.0.0-d1.50: Rà soát phiên 5 — Báo cáo và bản in
+
+**Vì sao:** phiên 5 của `LO_TRINH_RA_SOAT.md` rà báo cáo máy, Hồ sơ tháng, biểu mẫu trống, Kế hoạch – Thực hiện và Excel, đối chiếu với 3 PDF thật. Lỗi nào cũng dựng lại được bằng test trước khi sửa.
+
+**Đã sửa — bản in PDF:**
+- **Chữ nghiêng lan sang bảng và khối ký** (thấy ở PDF thật): chỉ dòng chú thích còn nghiêng.
+- **Số nhỏ bị làm tròn:** tiêu chuẩn 0,00125 trước đây in thành 0,001. Giờ in đủ số đã gõ, cả trên app.
+- **Hai người trùng chữ cuối tên** (ví dụ cùng tên Nam): ô người kiểm ghi `V.Nam`, `H.Nam`, chú giải ghi theo.
+- **Việc bảo dưỡng nằm trong biểu tuần / biểu tháng:** trước đây PDF không in, giờ có phần B.
+- **Lý do bỏ sót** xếp theo ngày.
+- Máy có gán cũ đã ngừng rồi gán lại đúng biểu đó: bảng lấy gán đang dùng, không mất dấu bỏ sót.
+
+**Đã sửa — Hồ sơ tháng:**
+- Dựng dở bị ngắt rồi chạy tiếp: không còn nửa phiếu thừa trong tập.
+- Trang mục lục: máy có nhiều biểu, trong đó có biểu kèm bảo dưỡng, thì số đã kiểm, bỏ sót, chưa xử lý thẳng hàng với đúng biểu của nó. Trước đây bị lệch dòng.
+- Số thiết bị xem trước khớp với tập in ra, kể cả máy đã chuyển khu vực sau khi chốt.
+
+**Đã sửa — Kế hoạch – Thực hiện:**
+- Đợt bảo dưỡng trước ngày gán máy, hoặc của máy / biểu đã ngừng: không còn tính là *chưa làm*. Đợt đã làm vẫn giữ.
+- Đổi năm lúc đang tải: nhận ngay lựa chọn mới.
+
+**Đã sửa — màn Báo cáo và Excel:**
+- Bấm chuyển tháng nhanh: số của tháng trước về muộn không đè lên tháng đang xem.
+- Đang lọc một biểu rồi mở máy khác: không còn ra trang trống.
+- Lọc một biểu: bất thường, số Không đạt, người kiểm chỉ của biểu đó, như PDF.
+- Excel: kỳ bỏ sót đã ghi lý do hiện `–` như PDF (trước để trống); bất thường xếp theo ngày.
+- Phần B trên app và Excel cùng số thứ tự với PDF: chỉ hiện việc có lịch hoặc đã làm trong tháng.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/adoring-pasteur-mm582p/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.50`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh: Báo cáo → chọn một máy → **Tải PDF** → chữ trong bảng và khối ký đứng thẳng, chỉ dòng chú thích nghiêng.

@@ -393,6 +393,12 @@ function areaOfMonth(locks, ym, areaId, macId) {
   return areaId;
 }
 
+/** Hàm tra khu vực của máy trong tháng ym (đọc một lần, d1.50): m → area_id */
+export async function areaInMonth(ym) {
+  const locks = await recs('MONTH_LOCK');
+  return (m) => areaOfMonth(locks, ym, m.area_id, m.machine_id);
+}
+
 /** Tháng ym đã chốt cho khu vực areaId (macId: của máy này) → dòng chốt (ưu tiên cả nhà máy), không thì null */
 export async function monthLock(ym, areaId, macId = '') { return (await lockChecker())(ym, areaId, macId); }
 

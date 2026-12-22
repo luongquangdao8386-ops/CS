@@ -177,10 +177,12 @@ function dossierOpen_(job) {
 
 /** Bước trước hỏng giữa chừng: bỏ các phần tử đã thêm sau mốc đã lưu (để không in trùng nửa phiếu) */
 function dossierTrim_(pd, n) {
-  if (!n) return;
-  for (var i = pd.body.getNumChildren() - 1; i >= n; i--) {
-    var el = pd.body.getChild(i);
-    if (!pdfTry_('trim', function () { el.removeFromParent(); })) break;
+  if (!n || pd.body.getNumChildren() <= n) return;
+  // Google không cho xóa đoạn đứng cuối tài liệu: thêm một đoạn trống nhỏ làm đoạn cuối rồi xóa hết phần dở trước nó (d1.50;
+  // trước đây dừng ngay ở đoạn cuối nên nửa phiếu còn lại, phiếu đó in hai lần)
+  pdfPara_(pd.body.appendParagraph(' '), { text: true, size: 1, color: PDF_C_.ink });
+  for (var i = pd.body.getNumChildren() - 2; i >= n; i--) {
+    (function (el) { pdfTry_('trim', function () { el.removeFromParent(); }); })(pd.body.getChild(i));
   }
 }
 
@@ -225,7 +227,7 @@ function dossierCover_(pd, job, logo) {
   var rows = [head];
   job.sections.forEach(function () { rows.push(head.map(function () { return ''; })); });
   var tocIdx = pd.body.getNumChildren();
-  var t = pd.body.appendTable(rows);
+  var t = pdfAppendTable_(pd, rows);
   t.setBorderWidth(1).setBorderColor(PDF_C_.line);
   var w = pd.width, ws = [22, Math.round(w * 0.30), Math.round(w * 0.20), Math.round(w * 0.12), 0, Math.round(w * 0.11)];
   ws[4] = w - ws.reduce(function (a, x) { return a + x; }, 0);
@@ -404,11 +406,19 @@ function dossierFillToc_(pd, job) {
       else {
         var g = e.grids || [];
         g.forEach(function (x) { tot.done += x.done; tot.due += x.due; tot.miss += x.miss.length; tot.open += x.open; tot.fail += x.fail; });
-        cells = [String(i + 1), name,
-          g.map(function (x) { return (x.f || '—') + shiftTxt(x.s); }).join('\n'),
-          g.map(function (x) { return x.done + '/' + x.due + (x.pm ? '\n' + lab_('ds.pm_done', { N: x.pm[0], M: x.pm[1] }) : ''); }).join('\n'),
-          g.map(function (x) { return (x.miss.length ? dossierDays_(x.miss) : '—') + (x.exc ? ' (' + lab_('ds.excused', { N: x.exc }) + ')' : '') + (x.pm && x.pm[2] ? '\n' + lab_('ds.pm_open', { N: x.pm[2] }) : ''); }).join('\n'),
-          g.map(function (x) { return x.open ? String(x.open) : '—'; }).join('\n')];
+        // Mỗi biểu chiếm số dòng bằng nhau ở cả bốn cột (dòng bảo dưỡng ở cột này thì cột kia để dòng trống) — biểu sau không lệch dòng (d1.50)
+        var cols = [[], [], [], []];
+        g.forEach(function (x) {
+          var part = [
+            [(x.f || '—') + shiftTxt(x.s)],
+            [x.done + '/' + x.due].concat(x.pm ? [lab_('ds.pm_done', { N: x.pm[0], M: x.pm[1] })] : []),
+            [(x.miss.length ? dossierDays_(x.miss) : '—') + (x.exc ? ' (' + lab_('ds.excused', { N: x.exc }) + ')' : '')].concat(x.pm && x.pm[2] ? [lab_('ds.pm_open', { N: x.pm[2] })] : []),
+            [x.open ? String(x.open) : '—']
+          ];
+          var h = Math.max.apply(null, part.map(function (p) { return p.length; }));
+          part.forEach(function (p, c) { while (p.length < h) p.push(''); cols[c] = cols[c].concat(p); });
+        });
+        cells = [String(i + 1), name].concat(cols.map(function (c) { return c.join('\n').replace(/\n+$/, ''); }));
       }
     }
     for (var c = 0; c < cells.length; c++) {

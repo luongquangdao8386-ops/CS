@@ -129,8 +129,33 @@ function judgeItem_(it, input) {
 /** Số kiểu Việt: phần lẻ dấu phẩy, tối đa 3 chữ số lẻ */
 function fmtNumVi_(n) {
   if (n === null || n === undefined || n === '' || !isFinite(Number(n))) return '';
-  var s = String(Math.round(Number(n) * 1000) / 1000);
+  // Số đã gõ in đủ chữ số lẻ (0,00125 không thành 0,001 — d1.50); số tính ra dài hơn 9 số lẻ (10/3, 380 × 0,93) làm tròn 3 số
+  var v = Number(n), t = Number(v.toFixed(9));
+  if (Math.abs(v - t) > 1e-12 * Math.max(1, Math.abs(v))) t = Math.round(v * 1000) / 1000;
+  var s = String(t);
+  if (/e-/.test(s)) s = t.toFixed(9).replace(/0+$/, '');
   return s.replace('.', ',');
+}
+
+/**
+ * Tên ngắn in trong ô bảng tháng: chữ cuối của tên (≤ 6 ký tự). Hai người trùng chữ cuối → thêm chữ đầu của chữ liền trước ("V.Nam", "H.Nam"),
+ * vẫn trùng → thêm số. list = [[mã, tên đầy đủ]]; trả {mã: tên ngắn} (d1.50)
+ */
+function shortNames_(list) {
+  var name = {}, group = {}, out = {}, used = {};
+  list.forEach(function (x) { name[x[0]] = String(x[1] || '').trim().split(/\s+/); });
+  var ids = Object.keys(name).sort();
+  var last = function (id) { return name[id][name[id].length - 1].slice(0, 6); };
+  ids.forEach(function (id) { group[last(id)] = (group[last(id)] || 0) + 1; });
+  ids.forEach(function (id) {
+    var w = name[id], s = last(id);
+    if (s && group[s] > 1 && w.length > 1) s = (w[w.length - 2][0].toUpperCase() + '.' + s).slice(0, 6);
+    var t = s;
+    for (var k = 2; t && used[t]; k++) t = s.slice(0, 5) + k;
+    out[id] = t;
+    if (t) used[t] = true;
+  });
+  return out;
 }
 
 /** Chữ tiêu chuẩn hiện cho người kiểm và trên báo cáo. lang: 'vi' | 'zh' */

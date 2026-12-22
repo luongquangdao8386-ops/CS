@@ -9,7 +9,7 @@ import { loadXlsx, workbookFile } from '../xlsx.js';
 import { pmPlan } from '../judge.js';
 import { meDue } from '../me-pm.js';
 import { reportLogo, logoBytes, logoSize } from '../report-logo.js';
-import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy } from './month.js';
+import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy, pmPlanned } from './month.js';
 
 const f = { m: '', ym: '', t: '', shift: '' };
 
@@ -32,7 +32,10 @@ export async function reportTabsFor(active) {
   return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start'), pm, bf: await can('template.formPdf') });
 }
 
+let renderNo = 0; // bấm chuyển tháng / máy nhanh: lần vẽ trước hỏi máy chủ xong muộn thì bỏ, kẻo màn hiện tháng này mà nút PDF tải tháng khác (d1.50)
+
 export async function renderReports(view, { shell, query }) {
+  const my = ++renderNo;
   shell.setScreen({ title: 'nav.reports', wide: true });
   const tabs = await reportTabsFor('mac');
   if (query.m) f.m = query.m;
@@ -47,6 +50,8 @@ export async function renderReports(view, { shell, query }) {
   const again = () => renderReports(view, { shell, query: {} });
   // Ô chọn mẫu: chỉ mẫu đang gán cho máy (mẫu đã ngừng gán vẫn hiện trong "Tất cả mẫu" nếu tháng có lượt kiểm)
   const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id && a.active));
+  // Còn lọc biểu của máy trước (mở máy khác từ màn Thiết bị / Bảng tháng) mà máy này không có: bỏ lọc (d1.50)
+  if (f.t && !tpls.some((t) => t.template_id === f.t)) f.t = '';
   const head = `${tabs}<div class="toolbar rp-filters">
       <select class="inp sel" id="rp-m" aria-label="${esc(biText('rpt.machine'))}">${macs.map((m) => `<option value="${esc(m.machine_id)}"${m.machine_id === f.m ? ' selected' : ''}>${esc(m.machine_code)} · ${esc(nameText(m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="rp-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
@@ -66,6 +71,7 @@ export async function renderReports(view, { shell, query }) {
   };
   wire();
   const d = await monthData(f.m, f.ym);
+  if (my !== renderNo) return;
   if (!d.ok) {
     view.innerHTML = head + `<div class="card empty-state"><p class="muted">${d.code === 'NETWORK_ERROR' ? bi('month.need_network') : esc(resMsg(d))}</p></div>`;
     wire();
@@ -75,13 +81,17 @@ export async function renderReports(view, { shell, query }) {
   markBy(d, um);
   const model = monthModel(d, f.ym, { templateId: f.t });
   const logo = await reportLogo().catch(() => null);
-  const checkers = [...new Set(d.runs.map((r) => r.__by).filter(Boolean))];
-  const abn = d.abnormals.slice().sort((a, b) => String(a.work_date).localeCompare(String(b.work_date)));
+  if (my !== renderNo) return;
+  // Lọc một biểu: lượt kiểm, bất thường chỉ của biểu đang xem, như PDF (d1.50)
+  const shown = new Set(model.map((g) => g.tpl.template_id));
+  const runs = d.runs.filter((r) => shown.has(r.template_id));
+  const checkers = [...new Set(runs.map((r) => r.__by).filter(Boolean))];
+  const abn = d.abnormals.filter((a) => shown.has(a.template_id)).sort((a, b) => String(a.work_date + (a.shift || '')).localeCompare(String(b.work_date + (b.shift || ''))));
   const missedRows = model.flatMap((g) => g.cols.filter((c) => c.state === 'REASON').map((c) => ({ g, c })));
   const tiles = (() => {
     const cols = model.flatMap((g) => g.cols);
     const due = cols.filter((c) => c.state).length, done = cols.filter((c) => c.run).length;
-    return { due, done, rate: due ? Math.round(done / due * 100) : 0, fail: d.runs.reduce((s, r) => s + (r.fail_count || 0), 0), warn: d.runs.reduce((s, r) => s + (r.warn_count || 0), 0) };
+    return { due, done, rate: due ? Math.round(done / due * 1000) / 10 : 0, fail: runs.reduce((s, r) => s + (r.fail_count || 0), 0), warn: runs.reduce((s, r) => s + (r.warn_count || 0), 0) };
   })();
   const formCodes = [...new Set(model.map((g) => String(g.tpl.form_code || '').trim()).filter(Boolean))];
   view.innerHTML = head + `
@@ -94,7 +104,7 @@ export async function renderReports(view, { shell, query }) {
       <div class="paper-meta small"><span>${bi('rpt.machine')}: <strong>${esc(d.machine.machine_code)} · ${esc(nameText(d.machine))}</strong></span>
         <span>${bi('rpt.area')}: <strong>${esc(nameText(d.area) || '—')}</strong></span>${d.machine.model ? `<span>${bi('mac.model')}: ${esc(d.machine.model)}</span>` : ''}</div>
       <div class="paper-sumline small"><span>${bi('rpt.tile_runs')}: <strong>${tiles.done}/${tiles.due}</strong></span>
-        <span>${bi('rpt.tile_rate')}: <strong>${tiles.rate} %</strong></span>
+        <span>${bi('rpt.tile_rate')}: <strong>${String(tiles.rate).replace('.', ',')} %</strong></span>
         <span>${bi('rpt.tile_fail')}: <strong class="${tiles.fail ? 't-red-text' : ''}">${tiles.fail}</strong></span>
         <span>${bi('rpt.tile_warn')}: <strong class="${tiles.warn ? 't-amber-text' : ''}">${tiles.warn}</strong></span></div>
       ${model.map((g) => `${model.length > 1 ? `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>` : ''}${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted">${bi('month.no_data')}</p>`}
@@ -129,7 +139,7 @@ export async function renderReports(view, { shell, query }) {
     const btn = ev.currentTarget;
     busy(btn, true);
     try {
-      const file = await buildExcel(d, model, logo, um);
+      const file = await buildExcel(d, model, abn, logo, um);
       busy(btn, false);
       offerFile(file, bi('rp.excel_ready'));
     } catch (e) {
@@ -172,7 +182,7 @@ export function offerFile(file, titleHtml) {
 }
 
 /** Excel: mỗi mẫu/ca một sheet như phiếu giấy (logo ở sheet đầu), thêm sheet Bất thường */
-async function buildExcel(d, model, logo, um) {
+async function buildExcel(d, model, abn, logo, um) {
   const X = await loadXlsx();
   const wb = X.utils.book_new();
   const used = new Set();
@@ -198,10 +208,8 @@ async function buildExcel(d, model, logo, um) {
     g.rows.forEach((row) => {
       aoa.push([nameText(row), row.std_vi || '', ...g.cols.map((c, k) => {
         const r = resBy[k].get(row.item_key);
-        if (!r) return c.state === 'MISSED' ? '–' : '';
-        const t = cellText(r);
-        const n = Number(String(t).replace(',', '.'));
-        return r.input_type === 'NUMBER' && t !== '' && Number.isFinite(n) ? n : t;
+        if (!r) return c.state === 'MISSED' || c.state === 'REASON' ? '–' : ''; // có lý do hay chưa vẫn là bỏ sót, như PDF (d1.50)
+        return r.input_type === 'NUMBER' && !r.sym && typeof r.value === 'number' ? r.value : cellText(r);
       })]);
     });
     aoa.push([biText('rpt.row_checker'), '', ...g.cols.map((c) => (c.run ? c.run.__by || '' : ''))]);
@@ -211,7 +219,7 @@ async function buildExcel(d, model, logo, um) {
       g.pmRows.forEach((row, n) => {
         aoa.push([`B${n + 1}. ${nameText(row)}`, (row.cycle ? biText('cycle.' + row.cycle).split(' · ')[0] + ' · ' : '') + (row.std_vi || ''), ...g.cols.map((c, k) => {
           const r = resBy[k].get(row.item_key);
-          return r && r.result && r.result !== 'EMPTY' ? cellText(r) : row.plan.has(c.date) ? '·' : '';
+          return r && r.result && r.result !== 'EMPTY' ? cellText(r) : pmPlanned(row, c) ? '·' : '';
         })]);
       });
       aoa.push([biText('rpt.row_maint'), '', ...g.cols.map((c, k) => [...new Set(g.pmRows.map((row) => resBy[k].get(row.item_key)).filter((r) => r && r.result && r.result !== 'EMPTY').map((r) => r.__by || ''))].join(', '))]);
@@ -223,7 +231,7 @@ async function buildExcel(d, model, logo, um) {
     X.utils.book_append_sheet(wb, ws, sheetName(`${g.tpl.template_code}${g.shift ? ' C' + g.shift : ''}`));
   });
   const ab = [[biText('rpt.abnormals')], [], [biText('rp.date'), biText('rpt.col_item'), biText('pend.value'), biText('rpt.col_std'), biText('chk.note'), biText('col.status'), biText('pend.resolution')]];
-  d.abnormals.forEach((a) => ab.push([fmtDate(a.work_date) + (a.shift ? ' · ' + biText('shift.n', { N: a.shift }) : ''), nameText({ name_vi: a.item_name_vi, name_zh: a.item_name_zh }), a.value_text, a.std_text, a.note || '',
+  abn.forEach((a) => ab.push([fmtDate(a.work_date) + (a.shift ? ' · ' + biText('shift.n', { N: a.shift }) : ''), nameText({ name_vi: a.item_name_vi, name_zh: a.item_name_zh }), a.value_text, a.std_text, a.note || '',
     biText('abn_status.' + a.status), [a.resolution_vi, a.resolution_zh].filter(Boolean).join(' · ') + (a.resolved_by ? ` (${userName(um, a.resolved_by)})` : '')]));
   const ws2 = X.utils.aoa_to_sheet(ab);
   ws2['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 16 }, { wch: 18 }, { wch: 30 }, { wch: 14 }, { wch: 34 }];

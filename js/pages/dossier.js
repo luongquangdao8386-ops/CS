@@ -6,7 +6,7 @@
 // Chốt tháng (d1.22): in, ký xong thì bấm Chốt tháng (PIN) — không ai ghi, sửa dữ liệu tháng đó nữa; mở khóa có lý do + PIN, giữ lịch sử.
 import { bi, biText, esc, api, resMsg, fmtDateTime, nameText, b64ToBytes } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, mapOf, inMyAreas, myAreas, today, nowMs, shifts, can, users, userName, areaChain, lockChecker, macCmp } from '../data.js';
+import { recs, mapOf, inMyAreas, myAreas, today, nowMs, shifts, can, users, userName, areaChain, areaInMonth, lockChecker, macCmp } from '../data.js';
 import { shiftAt } from '../judge.js';
 import { busy, writeWithPin, writeFail } from '../form.js';
 import { app, afterCommit } from '../app.js';
@@ -40,12 +40,18 @@ function descendants(areas, id) {
   return out;
 }
 
-/** Ước lượng trên máy (máy chủ tính lại khi in): máy khu vực mình có gán mẫu còn dùng (theo bộ lọc) */
-async function previewOf(areas) {
+/** Máy khu vực mình trong tháng đang chọn: máy chuyển khu vực sau khi tháng đó chốt thì theo khu vực cũ, như máy chủ (d1.50) */
+async function monthMacs() {
+  const areaOf = await areaInMonth(F.ym);
+  return (await recs('MACHINE')).map((m) => { const a = areaOf(m); return a === m.area_id ? m : { ...m, area_id: a }; }).filter((m) => inMyAreas(m.area_id));
+}
+
+/** Ước lượng trên máy (máy chủ tính lại khi in): máy khu vực mình có gán mẫu còn dùng, gán từ trước hết tháng (theo bộ lọc) */
+async function previewOf(areas, myMacs) {
   const tpls = await mapOf('TEMPLATE');
-  const asg = (await recs('ASSIGNMENT')).filter((a) => !F.t || a.template_id === F.t);
+  const asg = (await recs('ASSIGNMENT')).filter((a) => (!F.t || a.template_id === F.t) && (!a.start_date || String(a.start_date) <= F.ym + '-31'));
   const inArea = F.a ? descendants(areas, F.a) : null;
-  const macs = (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id) && (!inArea || inArea.has(m.area_id)));
+  const macs = myMacs.filter((m) => !inArea || inArea.has(m.area_id));
   const byMac = new Map();
   for (const a of asg) {
     const t = tpls.get(a.template_id);
@@ -68,7 +74,7 @@ export async function renderDossier(view, { shell, isCurrent, query = {} }) {
   const hasMeters = (await recs('METER')).some((m) => inMyAreas(m.area_id));
   const tabs = await reportTabsFor('ds');
   const areas = await mapOf('AREA');
-  const myMacs = (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id));
+  const myMacs = await monthMacs();
   const usedAreas = [...new Set(myMacs.map((m) => m.area_id).filter(Boolean))].map((id) => areas.get(id)).filter(Boolean)
     .sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
   const macIds = new Set(myMacs.map((m) => m.machine_id));
@@ -77,7 +83,7 @@ export async function renderDossier(view, { shell, isCurrent, query = {} }) {
     .sort((a, b) => String(a.form_code || a.template_code).localeCompare(String(b.form_code || b.template_code)));
   if (F.a && !usedAreas.some((a) => a.area_id === F.a)) F.a = '';
   if (F.t && !tplList.some((t) => t.template_id === F.t)) F.t = '';
-  const pv = await previewOf(areas);
+  const pv = await previewOf(areas, myMacs);
   const nTpl = pv.reduce((n, x) => n + x.tpls.length, 0);
   if (isCurrent && !isCurrent()) return;
   view.innerHTML = `${tabs}

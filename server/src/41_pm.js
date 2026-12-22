@@ -192,6 +192,7 @@ function pmReport_(ctx) {
   var totals = { plan: 0, done: 0, late: 0, missed: 0, overdue: 0, due: 0, planned: 0 };
   var rows = asgs.map(function (a) {
     var t = tplBy[a.template_id], m = macs[a.machine_id], ar = areaBy[m.area_id];
+    var inUse = !!a.active && !!m.active && t.active !== false;
     var items = templateItems_(t.template_id, t.revision);
     var nameOf = {};
     items.forEach(function (it) { nameOf[it.item_key] = it; });
@@ -203,7 +204,8 @@ function pmReport_(ctx) {
       var done = (doneBy[a.assignment_id + '|' + it.item_key] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
       // Đợt trước ngày gán máy (start_date) không tính, trừ đợt đã làm (máy ngừng rồi dùng lại, gán lại: start_date dời tới ngày đó, d1.48)
       var occ = pmOccur_(plan[it.item_key], done, today).filter(function (o) {
-        return o.plan.slice(0, 4) === year && (!a.start_date || o.plan >= a.start_date || !!o.done);
+        // Biểu hoặc máy đã ngừng: chỉ còn các đợt đã làm, không báo bỏ/quá hạn (như bản in tháng, Chờ xử lý — d1.50)
+        return o.plan.slice(0, 4) === year && (!!o.done || (inUse && (!a.start_date || o.plan >= a.start_date)));
       }).map(function (o) {
         totals.plan++;
         totals[{ DONE: 'done', LATE: 'late', MISSED: 'missed', OVERDUE: 'overdue', DUE: 'due', PLANNED: 'planned' }[o.status]]++;
@@ -214,7 +216,7 @@ function pmReport_(ctx) {
     return {
       assignment_id: a.assignment_id, machine_id: m.machine_id, machine_code: m.machine_code, machine_name_vi: m.name_vi, machine_name_zh: m.name_zh,
       area: ar ? (ar.name_vi || ar.name_zh || '') : '', template_id: t.template_id, template_code: t.template_code, template_name_vi: t.name_vi,
-      template_name_zh: t.name_zh, form_code: t.form_code || '', active: !!a.active && !!m.active && t.active !== false, items: out
+      template_name_zh: t.name_zh, form_code: t.form_code || '', active: inUse, items: inUse ? out : out.filter(function (x) { return x.occ.length; })
     };
   }).filter(function (r) { return r.items.length; });
   rows.sort(function (x, y) { return macCmp_(macs[x.machine_id], macs[y.machine_id]) || String(x.template_code).localeCompare(String(y.template_code)); });

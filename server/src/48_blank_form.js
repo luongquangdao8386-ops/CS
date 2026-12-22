@@ -144,7 +144,7 @@ function blankFormSheet_(pd, tpl, items, o) {
   pdfGrid_(pd, g, blankFormBudget_(pd, notes));
   notes.forEach(function (n) { pdfText_(pdfNote_(pd, n), 7); });
   pdfHeading_(pd, lab_('rpt.abnormals'), 4, 8);
-  var t = pdfPlain_(pd.body.appendTable([[lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_by')]]
+  var t = pdfPlain_(pdfAppendTable_(pd, [[lab_('rpt.col_date'), lab_('rpt.col_item'), lab_('rpt.col_note'), lab_('rpt.col_resolution'), lab_('rpt.col_by')]]
     .concat([0, 1].map(function () { return ['', '', '', '', '']; }))));
   pdfTry_('bf.abn', function () {
     t.setBorderWidth(1).setBorderColor(PDF_C_.grid);

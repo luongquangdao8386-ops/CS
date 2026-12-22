@@ -123,7 +123,35 @@ export function judgeItem(it, input = {}) {
 /** Số kiểu Việt: phần lẻ dấu phẩy, tối đa 3 chữ số lẻ */
 export function fmtNumVi(n) {
   if (n === null || n === undefined || n === '' || !Number.isFinite(Number(n))) return '';
-  return String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
+  // Số đã gõ in đủ chữ số lẻ (0,00125 không thành 0,001 — d1.50); số tính ra dài hơn 9 số lẻ (10/3, 380 × 0,93) làm tròn 3 số
+  const v = Number(n);
+  let t = Number(v.toFixed(9));
+  if (Math.abs(v - t) > 1e-12 * Math.max(1, Math.abs(v))) t = Math.round(v * 1000) / 1000;
+  let s = String(t);
+  if (/e-/.test(s)) s = t.toFixed(9).replace(/0+$/, '');
+  return s.replace('.', ',');
+}
+
+/**
+ * Tên ngắn trong ô bảng tháng: chữ cuối của tên (≤ 6 ký tự). Hai người trùng chữ cuối → thêm chữ đầu của chữ liền trước ("V.Nam", "H.Nam"),
+ * vẫn trùng → thêm số. list = [[mã, tên đầy đủ]]; trả {mã: tên ngắn} — như shortNames_ của máy chủ (d1.50)
+ */
+export function shortNames(list) {
+  const name = {}, group = {}, out = {}, used = {};
+  list.forEach((x) => { name[x[0]] = String(x[1] || '').trim().split(/\s+/); });
+  const ids = Object.keys(name).sort();
+  const last = (id) => name[id][name[id].length - 1].slice(0, 6);
+  ids.forEach((id) => { group[last(id)] = (group[last(id)] || 0) + 1; });
+  ids.forEach((id) => {
+    const w = name[id];
+    let s = last(id);
+    if (s && group[s] > 1 && w.length > 1) s = (w[w.length - 2][0].toUpperCase() + '.' + s).slice(0, 6);
+    let t = s;
+    for (let k = 2; t && used[t]; k++) t = s.slice(0, 5) + k;
+    out[id] = t;
+    if (t) used[t] = true;
+  });
+  return out;
 }
 
 /** Số điền lại vào ô nhập: đủ chữ số lẻ như đã gõ (d1.48: trước đây làm tròn 3 số lẻ, mở phiếu/mẫu ra lưu lại là số bị đổi) */

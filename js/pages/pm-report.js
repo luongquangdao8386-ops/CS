@@ -68,7 +68,10 @@ export function mergeMe(rows, me, macs) {
   return out;
 }
 
+let renderNo = 0; // đổi năm / khu vực nhanh: lần vẽ trước trả lời muộn thì bỏ (d1.50)
+
 export async function renderPmReport(view, { shell, query }) {
+  const my = ++renderNo;
   shell.setScreen({ title: 'nav.reports', wide: true });
   const tabs = await reportTabsFor('pm');
   if (query.y && /^\d{4}$/.test(query.y)) F.y = query.y;
@@ -86,6 +89,7 @@ export async function renderPmReport(view, { shell, query }) {
         <button type="button" class="btn small" id="pr-xlsx">${ICON.excel}<span>${bi('rp.excel')}</span></button></div></div>`;
   if (!online()) { view.innerHTML = head + `<p class="banner warn">${bi('pmr.need_network')}</p>`; wire(view, shell, null); return; }
   view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
+  wire(view, shell, null); // đang tải vẫn đổi được năm, khu vực (d1.50: trước đây lựa chọn lúc này bị bỏ qua)
   const key = [F.y, F.a].join('|');
   let c = cache && cache.key === key && Date.now() - cache.at < 60000 ? cache : null;
   if (!c) {
@@ -95,6 +99,7 @@ export async function renderPmReport(view, { shell, query }) {
       api('pm.report', { year: F.y, area_id: F.a || undefined }, { retry: true }),
       withMe ? api('pm.me', { year: Number(F.y), area_id: F.a || undefined }, { retry: true }).catch(() => null) : Promise.resolve(null)
     ]);
+    if (my !== renderNo) return;
     if (!r.ok) {
       const mig = (r.errors || []).some((e) => e.code === 'MIGRATE_REQUIRED');
       view.innerHTML = head + `<p class="banner warn">${mig ? bi('pmr.migrate') : esc(resMsg(r))}</p>`;
@@ -198,8 +203,9 @@ function wire(view, shell, ctx) {
   if (rf) {
     rf.addEventListener('click', async () => {
       busy(rf, true);
+      const mine = cache; // đổi năm trong lúc chờ: không ghi số M&E năm này vào dữ liệu năm khác (d1.50)
       const r = await api('pm.me', { year: Number(F.y), area_id: F.a || undefined, refresh: true }, { retry: true }).catch(() => null);
-      if (cache) cache.me = r && r.ok ? r.data : { linked: true, ok: false, code: (r && r.code) || 'NETWORK', plans: [] };
+      if (mine) mine.me = r && r.ok ? r.data : { linked: true, ok: false, code: (r && r.code) || 'NETWORK', plans: [] };
       go();
     });
   }
