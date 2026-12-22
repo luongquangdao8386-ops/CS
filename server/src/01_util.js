@@ -222,6 +222,19 @@ function cmpVersion_(a, b) {
   return 0;
 }
 
+/** Phiên bản app dạng a.b.c hoặc a.b.c-dX.Y → 5 số (không có phần -d thì 0.0, tức cũ hơn mọi bản -d); sai dạng → null */
+function appVersionParts_(v) {
+  var m = /^(\d+)\.(\d+)\.(\d+)(?:-d(\d+)\.(\d+))?$/.exec(String(v || ''));
+  return m ? m.slice(1).map(function (x) { return Number(x || 0); }) : null;
+}
+
+/** So hai phiên bản app kể cả phần -dX.Y (cmpVersion_ bỏ phần đó: mọi bản tới nay đều là 1.0.0-d…); sai dạng coi như cũ nhất */
+function cmpAppVersion_(a, b) {
+  var pa = appVersionParts_(a) || [0, 0, 0, 0, 0], pb = appVersionParts_(b) || [0, 0, 0, 0, 0];
+  for (var i = 0; i < 5; i++) if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+  return 0;
+}
+
 /** Trong một request (doPost/doGet) ScriptProperties chỉ đọc một lần; hàm chạy tay thì đọc trực tiếp */
 var PROPS_MEMO_ = null, PROPS_MEMO_ON_ = false;
 

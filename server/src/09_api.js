@@ -217,7 +217,7 @@ function dispatchInner_(req, viaPush) {
   if (!HANDLERS_[req.action]) throw apiError_('FEATURE_NOT_ENABLED');
   if (req.action !== 'system.health' && req.action !== 'system.getPublicState') {
     // feed.isoEvidence do máy chủ ISO gọi (app_version là phiên bản máy chủ ISO): không theo phiên bản app Checksheet tối thiểu
-    if (req.action !== 'feed.isoEvidence' && cmpVersion_(req.app_version, setting_('min_client_version')) < 0) throw apiError_('CLIENT_UPDATE_REQUIRED');
+    if (req.action !== 'feed.isoEvidence' && cmpAppVersion_(req.app_version, setting_('min_client_version')) < 0) throw apiError_('CLIENT_UPDATE_REQUIRED');
     if (!isUuidV4_(req.device_id)) throw validationError_([fieldError_('device_id', 'ID_INVALID')]);
   }
   if (sysProps_().maintenance_mode && !MAINTENANCE_ALLOW_[req.action]) throw apiError_('SYSTEM_MAINTENANCE');

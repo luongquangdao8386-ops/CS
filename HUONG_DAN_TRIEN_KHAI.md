@@ -1,11 +1,13 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.35 (tổng hợp 17/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.54 (tổng hợp 22/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
-Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web app, mở trang app trên GitHub Pages.
+Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
 
-> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký.
+**Chỉ cần đọc từ đây tới hết mục *Khôi phục từ bản sao lưu*.** Các phần A, B, C… phía sau là hướng dẫn và lịch sử của từng bản, mở ra khi cần tra; phần **Cài** trong các bản cũ hơn d1.54 (dán Code.gs) không phải làm nữa.
 
-## Tổng hợp — đọc trước (cập nhật d1.33)
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`).
+
+## Tổng hợp — đọc trước (cập nhật d1.54)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -20,22 +22,26 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 | Việc bảo dưỡng làm ở M&E: xem trên phiếu, ở Kiểm tra hôm nay và trong Kế hoạch – Thực hiện (chỉ đọc) | Phiếu kiểm (khung Bảo dưỡng ở M&E); Báo cáo → Kế hoạch – Thực hiện | AN |
 | Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
-| Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI |
+| Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI, AP |
+| Điện nước: số ước lượng cho ngày nghỉ, nhập cả bảng, báo cáo năm | Điện nước → Nhập bảng; Báo cáo → Điện nước → Theo năm | AR, AS, AT, AU, AV |
 | Báo cáo một máy (PDF/Excel một trang) | Bảng tháng / Báo cáo | T–Z |
+| Biểu mẫu trống của từng biểu, mã biểu tự động | Báo cáo → Biểu mẫu trống | AX, AY, BA |
 | Hồ sơ tháng (in cả tập, lưu Drive), Chốt tháng (tháng đã chốt giữ nguyên bản đã ký) | Báo cáo → Hồ sơ tháng | AB, AD, AO |
 | Nhắc chuẩn bị năm mới (ngày lễ/Tết, lịch bảo dưỡng năm sau) | Chờ xử lý; Trang chủ; Trạng thái hệ thống | AO |
 | Ảnh nền đăng nhập/trang chủ | Quản trị → Ảnh nền | AE |
 | Lưu trữ năm (từ 01/01/2028 cho năm 2026) | Quản trị → Lưu trữ năm | AK |
 | App ISO đọc ngày có hồ sơ (cả điện nước BM-CĐ-08-01) | — (máy chủ ISO tự hỏi mỗi giờ) | AL |
 | Sao lưu, đổi mã kết nối, owner quên PIN | Quản trị → Sao lưu; trình soạn Apps Script | Lưu ý an toàn |
+| Khôi phục dữ liệu từ bản sao lưu | Trình soạn Apps Script | Khôi phục từ bản sao lưu |
+| Cài máy chủ tự động từ GitHub | — | BJ |
 
-### Cài một bản mới (mọi lần, chỉ THẬT)
+### Cài một bản mới
 1. Checksheet → Tài khoản → Quản trị → **Sao lưu → Sao lưu ngay**, đợi *Đã kiểm chứng*.
-2. `CS_MayChu_THAT` → Tiện ích mở rộng → Apps Script → **Code.gs** → xóa hết → dán mã ở link raw Claude gửi → **Lưu**.
-3. Chỉ khi Claude dặn: chọn hàm **`migrateSchema`** → **Chạy** → nhật ký có `schema_version=…`.
-4. **Triển khai → Quản lý bản triển khai → bút chì → Phiên bản mới → Triển khai** (link `/exec` giữ nguyên).
-5. App → Quản trị → **Trạng thái hệ thống**: máy chủ đúng số bản mới.
-6. Nhắn **"phát hành Checksheet"** → trang app lên bản mới. iPhone: đóng hẳn app rồi mở lại; máy tính: Ctrl+Shift+R.
+2. Nhắn Claude **"phát hành Checksheet"**. GitHub tự cài máy chủ rồi hỏi lại số bản; Claude đọc kết quả và báo lại. Không phải dán Code.gs.
+3. App đang mở tự lên bản mới; chưa lên thì đóng hẳn app rồi mở lại (máy tính: Ctrl+Shift+R).
+4. Quản trị → **Trạng thái hệ thống**: máy chủ đúng số bản mới.
+- Bản cần `migrateSchema`: Claude sẽ dặn, làm theo Phần BJ mục *Từ đó về sau*.
+- GitHub không cài được thì dán tay: `CS_MayChu_THAT` → Apps Script → **Code.gs** → xóa hết → dán mã ở link raw Claude gửi → **Lưu** → **Triển khai → Quản lý bản triển khai → bút chì → Phiên bản mới → Triển khai** (link `/exec` giữ nguyên).
 - Lỗi lạ sau khi cài: xem dòng "Lỗi máy chủ (chi tiết)" trong thông báo, hoặc Tài khoản → **Nhật ký kết nối**, chụp gửi Claude.
 
 ### Việc định kỳ
@@ -49,14 +55,55 @@ Cách làm giống hệt M&E: dán `Code.gs` vào Apps Script, triển khai web 
 ### Kiểm nhanh khi có chuyện
 | Hiện tượng | Thường do | Làm |
 | --- | --- | --- |
-| Nút/màn mới không có, hoặc báo *Không có quyền* với tính năng mới | Máy chủ chưa dán Code.gs bản mới / chưa Phiên bản mới | Làm lại bước 2–4 ở trên |
-| Báo *chưa chạy migrateSchema* | Bản có thêm sheet/cột mà chưa chạy `migrateSchema` | Chạy `migrateSchema` rồi Phiên bản mới |
+| Nút/màn mới không có, hoặc báo *Không có quyền* với tính năng mới | Máy chủ chưa lên bản mới | So số bản ở Trạng thái hệ thống, chụp gửi Claude |
+| Báo *chưa chạy migrateSchema* | Bản có thêm sheet/cột mà chưa chạy `migrateSchema` | Chạy `migrateSchema`, rồi nhắn Claude "đã migrate" |
+| Dữ liệu bị xóa hoặc hỏng nhiều, bảng tính mất | Sửa tay hoặc xóa nhầm bảng tính | Mục *Khôi phục từ bản sao lưu* ở dưới |
+| Báo *Dữ liệu đã được đặt lại*, bắt đăng nhập lại | Quản trị vừa khôi phục từ bản sao lưu | Đăng nhập lại; phiếu chưa gửi xem ở Tài khoản → Nháp chờ gửi |
+| App báo cần cập nhật | Quản trị đặt *Phiên bản app tối thiểu* cao hơn bản đang chạy | App tự lấy bản mới; chưa được thì đóng hẳn rồi mở lại |
 | Phiếu nằm mãi "Đã lưu trên máy · chờ gửi" | Mất mạng, hoặc máy chủ từ chối (kỳ đã kiểm ở máy khác) | Tài khoản → Nháp chờ gửi xem lý do; Phần AC |
 | Không ghi/sửa được, báo tháng đã chốt | Tháng đã Chốt tháng | Trưởng bộ phận mở khóa có lý do (Phần AD) |
 | App ISO thẻ Checksheet báo "App kia từ chối" | Máy chủ Checksheet chưa có d1.30, hoặc mã kết nối khác | Phần AL |
 | Kế hoạch – Thực hiện báo *máy chủ M&E chưa có cửa đọc lịch* | M&E chưa dán Code.gs d4.54 / chưa Phiên bản mới | Phần AN |
 | Lịch ngày nghỉ / lịch bảo dưỡng không bấm được ngày một tháng, nhãn *Đã chốt* | Tháng đó đã Chốt tháng | Mở khóa, sửa, in lại, chốt lại (Phần AD, AO) |
 | In lại tháng đã chốt khác tờ đã ký | Tháng chốt trước d1.33 (chưa có bản chụp) | Phần AO — Lưu ý |
+
+## Lưu ý an toàn
+
+- **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.
+- **Mã kết nối cho app ISO** (`FEED_KEY_ISO`, d1.30) cũng giống mật khẩu: chỉ dán ở app ISO. Lộ mã: xóa `FEED_KEY_ISO` → chạy lại `adminCreateFeedKeyIso` → dán mã mới bên ISO (Phần AL).
+- Không chia sẻ, không sửa tay hai bảng tính `CS_NghiepVu` / `CS_BaoMat` trong thư mục `CS_HeThong`.
+- **Owner quên PIN**: Thuộc tính tập lệnh thêm `OWNER_RESET_TEMP_PIN` = 6 số → chạy **`adminResetOwnerPin`** → đăng nhập bằng PIN tạm và đổi ngay.
+- **Sao lưu** tự động hằng tuần (Chủ nhật 1 giờ, giữ 8 bản trong `CS_Backups`); **Quản trị → Sao lưu → Sao lưu ngay** trước khi sửa lớn.
+- **Khôi phục**: làm theo mục *Khôi phục từ bản sao lưu* ngay dưới.
+- **Bảo trì** (tạm dừng ghi): chạy `adminMaintenanceOn` / `adminMaintenanceOff`.
+- **Kiểm tra sức khỏe**: chạy `healthCheck` hoặc Quản trị → **Trạng thái hệ thống** (kết nối M&E, trigger, sao lưu, số ô bảng tính).
+- Lượt kiểm giữ trên điện thoại 40 ngày gần nhất; tháng cũ hơn xem ở Bảng tháng/Báo cáo khi có mạng.
+
+## Khôi phục từ bản sao lưu (d1.54)
+
+**Chỉ làm khi dữ liệu trong app bị mất hoặc hỏng nhiều.** Muốn xem lại vài số cũ thì mở thẳng bản sao lưu trong Drive (`CS_HeThong` → `CS_Backups` → thư mục theo ngày), không cần khôi phục. Mất vài dòng thì hỏi Claude trước.
+
+**Trước khi làm, cần biết:**
+- App quay về đúng lúc sao lưu. **Mọi thứ ghi sau lúc đó không còn trong app** (sao lưu tự động mỗi tuần một lần, nên có thể mất tới 7 ngày). Bảng tính cũ không bị xóa, vẫn mở ra xem và chép lại được.
+- Mọi người phải đăng nhập lại. PIN, người bị khóa, quyền, khu vực phụ trách cũng quay về lúc sao lưu.
+- Phiếu chưa gửi trên điện thoại không tự gửi vào dữ liệu đã khôi phục; nằm ở **Nháp chờ gửi → Nháp thế hệ dữ liệu cũ** để xem và nhập lại.
+- Ảnh và PDF Hồ sơ tháng trên Drive không nằm trong bản sao lưu. Đừng xóa thư mục `CS_HeThong` và dự án `CS_MayChu_THAT`: khóa mã hóa PIN chỉ có ở đó, mất dự án thì bản sao lưu không đăng nhập được.
+
+**Các bước (máy tính, đúng tài khoản Google giữ `CS_MayChu_THAT`):**
+1. Mở `CS_MayChu_THAT` trong Apps Script → ô chọn hàm → **`adminRestoreBackup`** → **Chạy**. Lần này chưa đổi gì, chỉ in danh sách bản sao lưu ở **Nhật ký thực thi**, ví dụ `2026-12-20_0200`.
+2. **Cài đặt dự án** (bánh răng) → **Thuộc tính tập lệnh** → thêm `RESTORE_REF` = tên bản muốn lấy → **Lưu**.
+3. Quay lại trình soạn → **`adminRestoreBackup`** → **Chạy** lần nữa. Máy chủ tự dừng ghi, chép bản sao lưu ra, đếm lại số dòng, rồi mới đổi sang dùng. Thường vài phút, đừng đóng trang.
+4. Nhật ký ghi **Đã khôi phục dữ liệu về bản …** là xong. `RESTORE_REF` tự xóa.
+5. Vào app, đăng nhập lại, xem: lượt kiểm mới nhất, **Quản trị → Người dùng** (ai đã nghỉ thì khóa lại), **Trạng thái hệ thống**. Đúng rồi thì bấm **Sao lưu ngay**.
+
+**Nếu báo lỗi:**
+- *Chưa khôi phục: dữ liệu đang dùng không đổi*: app vẫn chạy như trước. Chọn bản khác hoặc chụp nhật ký gửi Claude.
+- *Đã trỏ sang bản khôi phục nhưng còn bước lỗi*: app đang ở chế độ bảo trì (chỉ xem). Chụp nhật ký gửi Claude, chưa chạy lại.
+- Chọn nhầm bản: làm lại từ bước 1 với bản khác. Bảng tính trước khi khôi phục vẫn ở `CS_HeThong`, tên có *(thay …)*.
+
+---
+
+# Hướng dẫn và lịch sử từng bản (tra khi cần)
 
 ## Hai môi trường
 
@@ -709,17 +756,6 @@ cả nhà máy (nhờ người phụ trách mọi khu vực).
 Quên bước 3: nút Chốt tháng báo *Máy chủ chưa chạy migrateSchema*; mọi thứ khác vẫn chạy, chưa khóa tháng nào. Chạy bước 3 là xong.
 Bản này gồm cả d1.21 (sửa "Đã lưu trên máy, chờ gửi").
 
-## Lưu ý an toàn
-
-- **Mã kết nối M&E** giống mật khẩu: chỉ dán ở màn Kết nối M&E. Lộ mã: bên M&E xóa thuộc tính `FEED_KEY_CS` → chạy lại `adminCreateFeedKey` → nhập mã mới bên Checksheet.
-- **Mã kết nối cho app ISO** (`FEED_KEY_ISO`, d1.30) cũng giống mật khẩu: chỉ dán ở app ISO. Lộ mã: xóa `FEED_KEY_ISO` → chạy lại `adminCreateFeedKeyIso` → dán mã mới bên ISO (Phần AL).
-- Không chia sẻ, không sửa tay hai bảng tính `CS_NghiepVu` / `CS_BaoMat` trong thư mục `CS_HeThong`.
-- **Owner quên PIN**: Thuộc tính tập lệnh thêm `OWNER_RESET_TEMP_PIN` = 6 số → chạy **`adminResetOwnerPin`** → đăng nhập bằng PIN tạm và đổi ngay.
-- **Sao lưu** tự động hằng tuần (Chủ nhật 1 giờ, giữ 8 bản trong `CS_Backups`); **Quản trị → Sao lưu → Sao lưu ngay** trước khi sửa lớn.
-- **Bảo trì** (tạm dừng ghi): chạy `adminMaintenanceOn` / `adminMaintenanceOff`.
-- **Kiểm tra sức khỏe**: chạy `healthCheck` hoặc Quản trị → **Trạng thái hệ thống** (kết nối M&E, trigger, sao lưu, số ô bảng tính).
-- Lượt kiểm giữ trên điện thoại 40 ngày gần nhất; tháng cũ hơn xem ở Bảng tháng/Báo cáo khi có mạng.
-
 ## Phần AE — Bản 1.0.0-d1.23: Thay ảnh nền trang đăng nhập và trang chủ
 
 Quản trị tự thay ảnh nền ở đầu **trang đăng nhập** và **trang chủ** (làm được trên iPhone).
@@ -942,7 +978,7 @@ Mở tệp bằng tài khoản Google của máy chủ Checksheet; tải Excel: 
 3. Giữ trang mở: máy chủ **tự sao lưu trước** (phải *Đã kiểm chứng*, không thì dừng, chưa chuyển gì), tạo tệp, rồi chuyển từng bảng. Thường vài phút.
 4. Xong: mục **Đã lưu trữ** có nút **Mở tệp lưu trữ**.
 - Đóng trang giữa chừng: mở lại màn Lưu trữ năm → **Chạy tiếp**.
-- Lỗi giữa chừng: bấm **Chạy lại** — dùng tiếp tệp cũ, không chép trùng. Muốn lấy lại như trước: khôi phục từ bản sao lưu ghi ở sheet Thông tin (hỏi người code).
+- Lỗi giữa chừng: bấm **Chạy lại** — dùng tiếp tệp cũ, không chép trùng. Muốn lấy lại như trước: khôi phục từ bản sao lưu ghi ở sheet Thông tin (mục *Khôi phục từ bản sao lưu* ở đầu tài liệu).
 
 ## Phần AL — Bản 1.0.0-d1.30: Điện nước Phiên 6 — nối app ISO + rà soát cuối
 
@@ -1732,3 +1768,27 @@ rm -rf ~/.clasprc.json ~/cs; clear
 - **Thu hồi khóa:** `https://myaccount.google.com/connections` → *clasp* → xóa quyền. Sau đó GitHub không cài được nữa, app vẫn chạy bình thường.
 
 **Giữ khóa này như mật khẩu.** Nó không mở thẳng Drive hay Gmail, nhưng sửa và triển khai được **mọi** dự án Apps Script của tài khoản đó (cả M&E, ISO). Ai có khóa thì thay được mã máy chủ, tức là xem được dữ liệu trong app. Nghi bị lộ thì thu hồi ngay như trên.
+
+## Phần BK — Bản 1.0.0-d1.54: Rà soát phiên 9 — Vận hành và tổng kết
+
+**Vì sao:** phiên cuối của `LO_TRINH_RA_SOAT.md`, rà phần chạy ngầm: lấy thiết bị từ M&E, lịch M&E, sao lưu, cấu hình, dọn dữ liệu, dịch, nâng bản app. Lỗi nào cũng dựng lại được bằng test trước khi sửa.
+
+**Mới — cách khôi phục từ bản sao lưu:** trước đây app chỉ biết sao lưu, chưa có cách lấy lại. Giờ có, và đã thử cả lượt trên máy chủ giả lập với điện thoại đang mở (chưa thử trên Google thật). Các bước ở mục **Khôi phục từ bản sao lưu** đầu tài liệu.
+
+**Đã sửa — máy chủ:**
+- **Sao lưu ngay bị kẹt:** bấm *Sao lưu ngay* rồi đổi thứ, giờ sao lưu thì bản đang chờ bị hủy, app báo *Đang chờ sao lưu* mãi và không bấm lại được.
+- **Phiếu ghi dở:** Google lỗi đúng lúc đang ghi mà điện thoại gửi phiếu không mở lại thì máy khác không bao giờ thấy phiếu đó. Giờ máy chủ tự ghi nốt sau khoảng một giờ. Trong lúc đó có người khác sửa phiếu thì giữ bản sửa, không thành hai dòng Không đạt cho một mục.
+- **Máy trùng dòng:** bấm *Cập nhật từ M&E* đúng lúc máy chủ tự lấy danh sách mỗi giờ thì máy mới bị thêm hai dòng.
+- **Danh sách máy không tới điện thoại:** Google lỗi ngay sau khi ghi danh sách máy thì điện thoại vẫn giữ tên cũ.
+- **Phiếu tháng 1 và tháng 12:** việc M&E kế hoạch tháng 12 mà làm sang tháng 1 (hoặc làm sớm hơn, từ tháng 12) giờ có ở phiếu của tháng đã làm.
+
+**Đã sửa — nâng bản app:**
+- *Phiên bản app tối thiểu* (Cấu hình) trước đây không ép được máy đang chạy bản cũ. Giờ gõ đủ số bản, ví dụ `1.0.0-d1.54`, là chặn đúng máy cũ hơn.
+- Gõ số cao hơn bản đang chạy thì không lưu được. Trước đây lưu được, và mọi máy kể cả Quản trị bị chặn, không vào sửa lại được.
+- App đang mở mà bị báo bản quá cũ thì tự lấy bản mới và chạy tiếp, phiếu chờ gửi giữ nguyên. Trước đây chỉ hiện lời báo.
+- Máy mở app lần đầu rồi để đó: khi có bản mới, app tự tải lại. Trước đây lần đầu đó bị bỏ qua.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. Nói **"phát hành Checksheet"**. Đây là lần đầu GitHub tự cài lên máy chủ thật; Claude theo dõi tới khi xong và báo kết quả.
+3. App: Quản trị → Trạng thái hệ thống ghi `1.0.0-d1.54`.

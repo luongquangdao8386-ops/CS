@@ -3,7 +3,7 @@
 App kiểm tra thiết bị hằng ngày (checksheet): Google Sheets + Apps Script (máy chủ) + PWA trên GitHub Pages (iPhone và máy tính).
 Cùng bố cục, màu sắc và lõi đăng nhập/đồng bộ với app M&E. Giao diện luôn song ngữ Việt · 中文. Đăng nhập bằng mã nhân viên + PIN 6 số.
 
-**Trạng thái:** bản `1.0.0-d1.1` — THỬ chạy từ 28/10/2026 (nối M&E THỬ); phát hành THẬT 28/10/2026 (`/CS/` → `CS_MayChu_THAT`, nối M&E THẬT 1.0.0-d4.12). Trang thử riêng `/CS-thu/` (repo `CS-thu`).
+**Trạng thái:** đang chạy THẬT; bản mới nhất ở cuối danh sách dưới. Bản `1.0.0-d1.1` — THỬ chạy từ 28/10/2026 (nối M&E THỬ); phát hành THẬT 28/10/2026 (`/CS/` → `CS_MayChu_THAT`, nối M&E THẬT 1.0.0-d4.12). Trang thử riêng `/CS-thu/` (repo `CS-thu`).
 Bản `1.0.0-d1.2` (30/10/2026, nhánh `claude/iso-templates`): bộ mẫu theo biểu ISO cơ điện BM-CĐ-xx + mã biểu mẫu trên PDF/Excel Bảng tháng — xem Phần J của HUONG_DAN_TRIEN_KHAI.md.
 Bản `1.0.0-d1.3` (05/11/2026, nhánh `claude/daily-templates`, phát hành THẬT 05/11/2026 — máy chủ THẬT/THỬ dán Code.gs theo Phần K): bộ mẫu hằng ngày 7 loại máy + bỏ mục "nếu có" theo từng máy — xem Phần K.
 Bản `1.0.0-d1.4` (05/11/2026, phát hành THẬT): số tiêu chuẩn đề xuất cho bộ mẫu hằng ngày (vượt là báo đỏ), mục phải đặt theo từng máy hiện "Chưa đặt tiêu chuẩn", nút *Cập nhật tiêu chuẩn đề xuất* cho mẫu đã tạo — xem Phần L.
@@ -73,6 +73,8 @@ Bản `1.0.0-d1.51` (22/12/2026, nhánh `claude/youthful-heisenberg-707w2e`, **p
 Bản `1.0.0-d1.52` (22/12/2026, nhánh `claude/ecstatic-volta-f7mx96`, **phát hành THẬT 22/12/2026**; dán Code.gs + Phiên bản mới, không migrate): **rà soát phiên 7 – Điện nước, báo cáo** — đồng hồ thêm mới hoặc đã tháo không làm tháng khác thành thiếu số; sửa đồng hồ sau khi chốt không đổi báo cáo tháng đã chốt; tháng trước, năm trước bằng đúng báo cáo của kỳ đó; đổi tháng nhanh không hiện nhầm số; trục biểu đồ, dấu trong Excel đúng (HUONG_DAN Phần BH).
 
 Bản `1.0.0-d1.53` (22/12/2026, nhánh `claude/gallant-albattani-21hwu2`, **phát hành THẬT 22/12/2026**; dán Code.gs + Phiên bản mới, không migrate): **rà soát phiên 8 – Đăng nhập, quyền, bảo mật** — sửa người dùng không làm mất khu vực đã ngừng dùng; Nhật ký thao tác theo khu vực phụ trách; máy dùng chung đổi người thì xóa dữ liệu người trước; cấp PIN tạm mất phản hồi báo phải cấp lại; tên thao tác lạ bị từ chối; lời báo lỗi không kèm link, mã tệp (HUONG_DAN Phần BI).
+
+Bản `1.0.0-d1.54` (22/12/2026, nhánh `claude/gallant-albattani-21hwu2`, **chờ phát hành**; máy chủ + app, không migrate): **rà soát phiên 9 – Vận hành và tổng kết** — khôi phục từ bản sao lưu (`adminRestoreBackup`, chạy từ trình soạn Apps Script); *Sao lưu ngay* không còn kẹt; phiếu ghi dở được máy chủ ghi nốt; máy mới từ M&E không còn trùng dòng; *Phiên bản app tối thiểu* so đủ số bản, app đang mở tự lấy bản mới; việc M&E tháng 12 làm sang tháng 1 có ở phiếu tháng 1 (HUONG_DAN Phần BK, mục *Khôi phục từ bản sao lưu*; tổng kết 9 phiên ở `LO_TRINH_RA_SOAT.md`).
 
 **Cài máy chủ tự động** (22/12/2026, không đổi số bản): `main` có `Code.gs` mới thì GitHub Actions tự đưa lên Apps Script THẬT và kiểm lại số bản; cần lưu khóa một lần theo HUONG_DAN Phần BJ.
 

@@ -44,6 +44,34 @@ function cleanupOld_(force) {
   });
 }
 
+/** Thao tác đứt giữa chừng quá 1 giờ (OP_STALE_MS_) mà điện thoại không gửi lại; mỗi lượt trigger tối đa OP_STALE_MAX_ thao tác, mới nhất trước
+ * (dòng kẹt từ trước d1.47 không ghi nốt được, không để chiếm hết lượt) */
+var OP_STALE_MS_ = 3600000;
+var OP_STALE_MAX_ = 20;
+
+/**
+ * Google lỗi giữa lượt ghi rồi điện thoại gửi nó không mở lại (mất máy, xóa app): các dòng đã ghi nằm trong bảng mà máy khác không bao giờ
+ * nhận, phần còn lại (bất thường…) không có. Trigger làm thay lần gửi lại đó (resumePrepared_): đã ghi một phần → ghi nốt; chưa ghi dòng
+ * nào → bỏ dòng dở, không tự ghi thay (điện thoại gửi lại sau này vẫn lưu bình thường). Trả số thao tác đã xong.
+ */
+function resumeStaleOps_() {
+  var cut = now_().getTime() - OP_STALE_MS_, n = 0;
+  readCols_('Operations', ['state', 'received_at']).filter(function (r) {
+    var t = parseTime_(r.received_at);
+    return r.state === 'PREPARED' && t && t.getTime() < cut;
+  }).reverse().slice(0, OP_STALE_MAX_).forEach(function (r) {
+    try {
+      withWriteLock_(function () {
+        var ex = findOne_('Operations', 'operation_id', r.operation_id);
+        if (!ex || ex.state !== 'PREPARED') return;
+        resumePrepared_({ user: { user_id: ex.user_id } }, ex);
+        n++;
+      });
+    } catch (e) { console.warn('resumeStaleOps_ ' + r.operation_id + ' ' + (e && e.apiCode || e && e.message || e)); }
+  });
+  return n;
+}
+
 /** Chạy tay từ trình soạn: dọn ngay và in số dòng đã xóa */
 function adminCleanupNow() {
   dbReset_();

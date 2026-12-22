@@ -5,7 +5,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.53';
+var SERVER_VERSION = '1.0.0-d1.54';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -65,7 +65,7 @@ var SETTINGS_DEFAULTS = [
   ['mt_sync_budget_seconds', 'INT', 6, false, 1, 'Thời gian dịch tối đa khi lưu (giây)', '保存时翻译最长时间（秒）'],
   ['mt_daily_budget', 'INT', 3000, false, 1, 'Số lượt dịch tối đa mỗi ngày', '每日最多翻译次数'],
   ['app_base_url', 'STRING', '', false, 1, 'Địa chỉ app', '应用地址'],
-  ['min_client_version', 'STRING', '1.0.0', true, 1, 'Phiên bản app tối thiểu', '最低应用版本'],
+  ['min_client_version', 'STRING', '1.0.0', true, 1, 'Phiên bản app tối thiểu (vd 1.0.0-d1.54; không cao hơn bản máy chủ)', '最低应用版本（如1.0.0-d1.54；不得高于服务器版本）'],
   ['client_timeout_seconds', 'INT', 30, true, 1, 'Thời gian chờ request thường (giây)', '普通请求超时（秒）'],
   ['client_long_timeout_seconds', 'INT', 55, true, 1, 'Thời gian chờ request dài (giây)', '长请求超时（秒）'],
   ['sync_page_size', 'INT', 500, true, 1, 'Số dòng mỗi trang đồng bộ', '同步每页行数'],

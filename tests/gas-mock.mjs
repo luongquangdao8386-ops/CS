@@ -305,6 +305,7 @@ function makeDrive() {
     setSharing: (a, p) => { if (drive._failSharing) throw new Error('sharing failed'); rec.access = a; rec.permission = p; },
     getSharingAccess: () => rec.access, getSharingPermission: () => rec.permission,
     setTrashed: (t) => { rec.trashed = !!t; }, isTrashed: () => rec.trashed,
+    setName: (n) => { rec.name = n; return mkFile(rec); },
     makeCopy: (name, folder) => {
       const id = 'f_' + crypto.randomBytes(8).toString('hex');
       const c = { ...rec, id, name, access: 'PRIVATE', permission: 'EDIT', trashed: false, parent: folder ? folder.getId() : rec.parent };
@@ -319,6 +320,7 @@ function makeDrive() {
   });
   const mkFolder = (rec) => ({
     getId: () => rec.id, getName: () => rec.name,
+    getParents: () => { let p = rec.parent ? folders.get(rec.parent) : null; return { hasNext: () => !!p, next: () => { const f = mkFolder(p); p = null; return f; } }; },
     createFolder: (name) => newFolder(name, rec.id),
     createFile: (blob) => {
       const id = 'f_' + crypto.randomBytes(8).toString('hex');

@@ -63,7 +63,33 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 6 | ✅ 22/12/2026, đã phát hành THẬT | `claude/youthful-heisenberg-707w2e` | d1.51 | Sửa 12 lỗi máy chủ + 14 lỗi app về chỉ số, số ước lượng, thay đồng hồ, bảng nhập, Excel, tháng đã chốt; thêm 13 test máy chủ + 15 test giao diện; HUONG_DAN Phần BG |
 | 7 | ✅ 22/12/2026, đã phát hành THẬT | `claude/ecstatic-volta-f7mx96` | d1.52 | Sửa 12 lỗi máy chủ + 9 lỗi app về đồng hồ thêm/tháo, tháng đã chốt, tổng – nhánh, báo cáo năm, biểu đồ, Excel; tính tay đối chiếu trong test (chưa có PDF, sổ giấy thật để so); thêm 14 test máy chủ + 9 test giao diện; HUONG_DAN Phần BH |
 | 8 | ✅ 22/12/2026, đã phát hành THẬT | `claude/gallant-albattani-21hwu2` | d1.53 | Sửa 6 lỗi máy chủ + 5 lỗi app về khu vực phụ trách, nhật ký, máy dùng chung, PIN tạm, tên thao tác lạ, lời báo lỗi; gọi thẳng máy chủ mọi thao tác × từng cấp × ngoài khu vực, mở mọi màn với chữ có mã HTML; thêm 11 test máy chủ + 7 test giao diện; HUONG_DAN Phần BI |
-| 9 | Chưa làm | | | |
+| 9 | ✅ 22/12/2026, chờ phát hành | `claude/gallant-albattani-21hwu2` | d1.54 | Sửa 9 lỗi máy chủ + 2 lỗi app về sao lưu, phiếu ghi dở, lấy máy từ M&E, lịch M&E đầu/cuối năm, nâng bản app; viết và thử cách khôi phục từ bản sao lưu; đo tốc độ 2 năm × 40 máy; dọn đầu HUONG_DAN; thêm 15 test máy chủ + 2 test giao diện; HUONG_DAN Phần BK |
+
+## Tổng kết 9 phiên (22/12/2026)
+
+- **Đã rà hết** mã máy chủ và app theo danh sách tệp của từng phiên. Bắt đầu ở d1.45, kết thúc ở d1.54.
+- **Sửa khoảng 140 lỗi**, lỗi nào cũng có test dựng lại được. Test máy chủ 145 → 272, test giao diện 68 → 144.
+
+| Trước đây | Bây giờ |
+| --- | --- |
+| Mất mạng hoặc Google lỗi giữa chừng có thể kẹt phiếu, thành hai phiếu một kỳ, mất ảnh | Tự gửi lại hoặc tự ghi nốt, không trùng |
+| Báo cáo tháng đã chốt có thể đổi khi sau đó đổi máy, ca, đồng hồ | Tháng đã chốt giữ như lúc chốt (trừ phần ghi ở bảng dưới) |
+| Tuần nối hai tháng, việc làm sang tháng sau in thành bỏ sót | Có ở phiếu của tháng đã làm |
+| Người phụ trách một khu vực có thể thành phụ trách mọi khu vực, xem được nhật ký khu vực khác | Đúng khu vực được giao |
+| Có sao lưu nhưng không có cách khôi phục | Có hàm khôi phục và các bước làm |
+
+**Biết mà chưa sửa** (ít gặp, hoặc sửa thì phải đổi cách dùng):
+
+| Việc | Ảnh hưởng |
+| --- | --- |
+| Sao lưu tự động mỗi tuần một lần | Khôi phục có thể mất tới 7 ngày dữ liệu trong app |
+| Báo cáo điện nước **năm** dùng đồng hồ tổng, ngưỡng, khu vực hiện tại cho cả 12 tháng | Đổi đồng hồ tổng giữa năm thì bảng năm lệch với các tờ tháng đã ký |
+| Tháng tháo đồng hồ giữa chừng | Báo thiếu số cuối kỳ |
+| Bảng nhập điện nước hiểu `12,345` là mười hai phẩy ba | Gõ số nghìn thì không gõ dấu |
+| Càng nhiều dữ liệu, ghi một chỉ số và mở trang một đồng hồ càng chậm | Lưu trữ năm giữ dữ liệu trong 2 năm nên không tăng mãi |
+| 4 dòng ở Cấu hình không có tác dụng: 3 dòng về dịch tự động, 1 dòng cỡ tệp tối đa trên điện thoại | Để nguyên, không phải chỉnh |
+
+**Chưa kiểm được ngoài thực tế:** khôi phục và tự cài máy chủ mới chỉ thử trên máy chủ giả lập (tự cài đã thử phần đọc với Google thật); báo cáo điện nước chưa so với sổ giấy thật.
 
 ---
 
@@ -135,8 +161,12 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 - App: `me-pm` + `css/app.css i18n/labels.json tools/`
 - Nghi vấn (từ phiên 2, chưa tái hiện): `min_client_version` so bản bỏ phần `-d1.x` nên không ép được máy đang chạy bản cũ; thao tác bị ngắt một phần mà điện thoại gửi nó không bao giờ mở lại thì các máy khác không nhận những dòng đã ghi.
 - Nghi vấn (từ phiên 5, chưa tái hiện): `mePmMonth_` (`45_me_pm`) lấy lịch M&E theo năm của tháng in, đợt kế hoạch tháng 12 mà làm sang tháng 1 năm sau có thể thiếu ở phiếu tháng 1.
-- Kiểm: sao lưu khi đang có người ghi, viết và thử cách khôi phục; dữ liệu 2 năm × 40 máy; chạy lại toàn bộ test; viết tổng kết.
-- Đầu `HUONG_DAN_TRIEN_KHAI.md` còn ghi bản d1.35 → cập nhật.
+- Đã kiểm (d1.54):
+  - Hai nghi vấn phiên 2 và nghi vấn phiên 5: **có lỗi thật, đã sửa**.
+  - Sao lưu khi đang có người ghi: **đúng** (báo Không nhất quán, 15 phút sau tự chạy lại, đạt).
+  - Khôi phục: viết `adminRestoreBackup`, thử cả khi bảng tính đang dùng đã mất, bản sao lỗi, có người ghi cùng lúc, điện thoại đang mở có phiếu chưa gửi.
+  - Tốc độ, dữ liệu giả 2 năm × 40 máy × 30 đồng hồ (32 920 lượt kiểm): 3,08 triệu ô (Google cho 10 triệu, Trạng thái hệ thống cảnh báo từ 5 triệu). Số ô đọc mỗi lượt: ghi phiếu 735, đồng bộ 165, bảng tháng 186 nghìn, PDF 179 nghìn, mở app lần đầu 116–311 nghìn, **ghi một chỉ số và mở trang đồng hồ 518 nghìn**. Lưu trữ năm 2026 chạy hết.
+  - Nhãn hai thứ tiếng: không trùng khóa, đủ chỗ điền số; CSS không dùng biến thiếu.
 
 ## Ghi chú cho phiên sau
 - **Không gửi thẻ skill, không nhắc người dùng lưu skill** (21/12/2026: người dùng làm trên điện thoại, đã thử cả `.skill` và `.plugin` đều không lưu được). Quy tắc này thay phần "đóng gói skill gửi người dùng bấm Lưu" trong skill `checksheet-cs`. Skill trong tài khoản dừng ở d1.45; điều gì mới thì ghi vào mục này.
@@ -214,3 +244,13 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - Claude tự chạy được từ phiên trên web: `gh api -X POST repos/{owner}/{repo}/actions/workflows/cai-may-chu.yml/dispatches -f ref=main -f 'inputs[viec]=kiem-tra'`, đọc nhật ký ở `actions/jobs/{id}/logs`.
   - Đổi schema: lượt chạy tự dừng sau khi đưa mã lên; người dùng chạy `migrateSchema` rồi chạy lại với việc `cai-sau-migrate`.
   - Nhật ký Actions của repo công khai ai cũng đọc được: không in thêm gì ngoài số bản; lời của Google phải qua `clean()`.
+- **d1.54 (phiên 9):**
+  - `adminRestoreBackup` (`23_backup`), thuộc tính `RESTORE_REF`: không đi qua `setMaintenance_` lúc bắt đầu vì bảng tính đang dùng có thể đã mất. Đổi `DATASET_EPOCH` nên mọi phiên cũ nhận `DATASET_RESET` (`requireSession_` xét ngay sau chữ ký, trước khi tra phiên). Thêm bộ đệm mới giữ dữ liệu bảng tính thì xóa ở đây. Thuộc tính tập lệnh (khóa PIN) không có trong bản sao lưu.
+  - `pruneBackups_` không bao giờ xóa thư mục chứa tệp đang dùng làm dữ liệu.
+  - Trigger chạy một lần của *Sao lưu ngay*: `oneShotIds_()` chỉ tính trigger còn thật; `installTriggers` giữ lại trigger đang chờ.
+  - `resumeStaleOps_` (`30_cleanup`, chạy trong `runBackgroundJobs`): thao tác PREPARED quá 1 giờ được ghi nốt, tối đa 20 mỗi lượt, mới nhất trước. `dropStaleAbnormals_` (`08_ops`): phiếu đã có người sửa sau lượt đứt thì không ghi nốt bất thường của bản cũ.
+  - `systemWrite_` lỗi giữa chừng vẫn tăng `sync_revision` rồi mới ném lỗi. `syncMachines_` so và ghi trong cùng một khóa.
+  - So bản app dùng `cmpAppVersion_` (có phần `-dX.Y`); `cmpVersion_` chỉ dùng cho `schema_version`. Máy chủ không nhận `min_client_version` cao hơn `SERVER_VERSION`.
+  - `mePmMonth_`: tháng 1–3 đọc thêm lịch năm trước, tháng 12 đọc thêm lịch năm sau, gộp theo `plan_id`.
+  - App: `askNewVersion` (`main.js`) gọi `reg.update()` khi bị báo `CLIENT_UPDATE_REQUIRED`. Thử nâng bản: `openApp({ transform })` bật Service Worker và giả trang đang phát hành bản khác (`tests/ui/audit9.test.mjs`).
+  - Biết mà không sửa: `reading.create`, `meter.view` đọc cả khối `MeterReadings` vì dòng của các đồng hồ xen nhau; gửi gộp 20 chỉ số có thể phải chia nhiều lượt. Settings không dùng: `mt_chunk_chars`, `mt_max_fields_per_request`, `mt_daily_budget`, `doc_mobile_upload_max_bytes`. Khôi phục về trước lần Lưu trữ năm thì phải lưu trữ lại năm đó.

@@ -225,22 +225,37 @@ function pmMe_(ctx) {
 /**
  * Việc M&E của tháng ym theo máy (d1.41 — biểu đầy đủ: phần B có cả việc làm ở M&E): {linked, ok, code, by: {machine_id: [{plan_id,
  * plan_code, title_vi/zh, cycle, occ}]}}. occ giữ đợt có ngày KH hoặc ngày làm trong tháng. Chưa nối / M&E cũ (FORBIDDEN) / lỗi → by rỗng.
+ * M&E trả lịch theo năm của ngày KH: tháng 1–3 đọc thêm năm trước (KH tháng 12 làm muộn sang năm mới), tháng 12 đọc thêm năm sau (KH
+ * tháng 1 làm sớm) — d1.54, trước đây các việc đó không có ở phiếu của tháng đã làm.
  */
 function mePmMonth_(ym) {
   var out = { linked: meLinked_(), ok: false, code: '', by: {} };
   if (!out.linked) return out;
-  var r;
-  try { r = mePmFeed_(ym.slice(0, 4), false); } catch (e) { r = { ok: false, code: mePmErrCode_(e) }; }
+  var read = function (y) { try { return mePmFeed_(y, false); } catch (e) { return { ok: false, code: mePmErrCode_(e) }; } };
+  var year = Number(ym.slice(0, 4)), mm = Number(ym.slice(5, 7));
+  // Năm của tháng in đọc sau cùng: dòng Lịch bảo dưỡng M&E ở Trạng thái hệ thống ghi lần đọc cuối
+  var side = mm <= 3 ? read(year - 1) : mm === 12 ? read(year + 1) : null;
+  var r = read(year);
   if (!r.ok) { out.code = r.code || 'ERROR'; return out; }
   out.ok = true;
   if (r.stale) out.code = r.code || '';
+  else if (side && (!side.ok || side.stale)) out.code = side.code || '';
+  var plans = {}, order = [];
+  [r, side].forEach(function (f) {
+    ((f && f.ok && f.data.plans) || []).forEach(function (pl) {
+      var k = String(pl.plan_id);
+      if (!plans[k]) { plans[k] = { pl: pl, occ: [] }; order.push(k); }
+      plans[k].occ = plans[k].occ.concat(pl.occurrences || []);
+    });
+  });
   var today = todayVN_();
   var macs = {}, byCode = {};
   readRows_('Machines').forEach(function (m) { macs[m.machine_id] = m; if (m.machine_code) byCode[m.machine_code] = m; });
-  (r.data.plans || []).forEach(function (pl) {
+  order.forEach(function (k) {
+    var pl = plans[k].pl;
     var mac = macs[pl.equipment_id] || (pl.equipment_code && byCode[pl.equipment_code]) || null;
     if (!mac) return;
-    var occ = (pl.occurrences || []).filter(function (o) { return isDateStr_(String(o.date || '')); }).map(function (o) { return mePmOcc_(o, today); })
+    var occ = plans[k].occ.filter(function (o) { return isDateStr_(String(o.date || '')); }).map(function (o) { return mePmOcc_(o, today); })
       .filter(function (o) { return o.date.slice(0, 7) === ym || String(o.done || '').slice(0, 7) === ym; });
     if (!occ.length) return;
     occ.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });

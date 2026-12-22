@@ -11,7 +11,8 @@ const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAA
 export const EXEC = 'https://script.google.com/macros/s/TESTONLY_fake_cs_deployment_id_00/exec';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
-export function startStatic() {
+/** transform(tệp, nội dung) → nội dung: giả lập trang đang phát hành bản khác (chỉ config.js, sw.js) */
+export function startStatic(transform = null) {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
@@ -24,9 +25,11 @@ export function startStatic() {
       res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
       // config.js trỏ tới /exec thật: trong test thay bằng link giả để mọi request đi vào máy chủ giả lập
       if (p === 'config.js') {
-        res.end(fs.readFileSync(f, 'utf8').replace(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/g, EXEC));
+        const cfg = fs.readFileSync(f, 'utf8').replace(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/g, EXEC);
+        res.end(transform ? transform(p, cfg) : cfg);
         return;
       }
+      if (p === 'sw.js' && transform) { res.end(transform(p, fs.readFileSync(f, 'utf8'))); return; }
       fs.createReadStream(f).pipe(res);
     });
     srv.listen(0, '127.0.0.1', () => resolve({ srv, origin: `http://127.0.0.1:${srv.address().port}` }));
@@ -36,16 +39,17 @@ export function startStatic() {
 /**
  * Mở trình duyệt; mọi POST tới EXEC đi vào máy chủ giả lập `env`.
  * now: giờ cố định (ISO) cho đồng hồ trình duyệt — đặt cùng giờ với máy chủ giả (freshServer({now})).
+ * transform: bật Service Worker, xem startStatic (thử nâng bản app).
  * site: 'CS-thu' (mặc định) hoặc 'CS'. offline(): chặn mạng tới máy chủ. delays: {action: ms} giả lập máy chủ chậm.
  */
-export async function openApp({ env = freshServer(), viewport = { width: 390, height: 844 }, mobile = true, site = 'CS-thu', now = null, hash = '', delays = {} } = {}) {
-  const { srv, origin } = await startStatic();
+export async function openApp({ env = freshServer(), viewport = { width: 390, height: 844 }, mobile = true, site = 'CS-thu', now = null, hash = '', delays = {}, transform = null } = {}) {
+  const { srv, origin } = await startStatic(transform);
   const base = `${origin}/${site}/`;
   const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport, deviceScaleFactor: mobile ? 3 : 1, isMobile: mobile, hasTouch: mobile,
     userAgent: mobile ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1' : undefined,
-    serviceWorkers: 'block'
+    serviceWorkers: transform ? 'allow' : 'block'
   });
   if (now) await context.clock.setFixedTime(new Date(now));
   const calls = [];

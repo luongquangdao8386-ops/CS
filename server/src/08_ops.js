@@ -176,6 +176,17 @@ function opProgress_(ex, it) {
   return 'PART';
 }
 
+/** Phiếu đã có người sửa sau lượt đứt: bản sửa đó đã tính lại bất thường, không ghi nốt bất thường của bản cũ (thành hai dòng một mục) */
+function dropStaleAbnormals_(writes) {
+  var newer = {};
+  writes.forEach(function (w) {
+    if (w.sheet !== 'Runs' || w.mode !== 'insert') return;
+    var cur = findOne_('Runs', 'run_id', w.row.run_id);
+    if (cur && Number(cur.record_version || 0) > Number(w.row.record_version || 0)) newer[w.row.run_id] = true;
+  });
+  return writes.filter(function (w) { return !(w.sheet === 'Abnormals' && w.row && newer[w.row.run_id]); });
+}
+
 function resumePrepared_(ctx, ex) {
   var it = opIntent_(ex);
   var prog = opProgress_(ex, it);
@@ -184,6 +195,7 @@ function resumePrepared_(ctx, ex) {
   var st = readState_();
   var oldRev = Number(ex.sync_revision || 0), rev = Number(stateGet_(st, 'sync_revision', 0)) + 1;
   if (it.writes) {
+    it.writes = dropStaleAbnormals_(it.writes);
     it.writes.forEach(function (w) { if (w.row && w.row.sync_revision !== undefined) w.row.sync_revision = rev; });
     applyWrites_(it.writes, true);
   }
@@ -491,10 +503,16 @@ function systemWrite_(writes, audit) {
       if (w.row && sheetSchema_(w.sheet).cols.indexOf('sync_revision') >= 0) w.row.sync_revision = rev;
       touched[w.sheet] = true;
     });
-    applyWrites_(writes, false);
     var su = { sync_revision: ['INT', rev] };
     Object.keys(touched).forEach(function (s) { su['table_rev.' + s] = ['INT', rev]; });
-    stateWrite_(st, su, SYSTEM_USER);
+    try {
+      applyWrites_(writes, false);
+      stateWrite_(st, su, SYSTEM_USER);
+    } catch (e) {
+      // Google lỗi khi có thể đã ghi vài dòng: vẫn tăng mốc, không thì các dòng đó không tới máy nào (lần sau so lại thấy đã khớp nên không ghi nữa)
+      try { stateWrite_(readState_(), su, SYSTEM_USER); } catch (e2) { /* lỗi kéo dài */ }
+      throw e;
+    }
     if (audit) writeAudit_({ user_id: SYSTEM_USER, action: audit.action, entity_type: audit.entity_type || '', entity_id: audit.entity_id || '', before_json: null, after_json: audit.after_json || null, auth_basis: 'SYSTEM' });
     return rev;
   });

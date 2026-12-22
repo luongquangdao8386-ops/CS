@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.53
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.54
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.53';
+var SERVER_VERSION = '1.0.0-d1.54';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -73,7 +73,7 @@ var SETTINGS_DEFAULTS = [
   ['mt_sync_budget_seconds', 'INT', 6, false, 1, 'Thời gian dịch tối đa khi lưu (giây)', '保存时翻译最长时间（秒）'],
   ['mt_daily_budget', 'INT', 3000, false, 1, 'Số lượt dịch tối đa mỗi ngày', '每日最多翻译次数'],
   ['app_base_url', 'STRING', '', false, 1, 'Địa chỉ app', '应用地址'],
-  ['min_client_version', 'STRING', '1.0.0', true, 1, 'Phiên bản app tối thiểu', '最低应用版本'],
+  ['min_client_version', 'STRING', '1.0.0', true, 1, 'Phiên bản app tối thiểu (vd 1.0.0-d1.54; không cao hơn bản máy chủ)', '最低应用版本（如1.0.0-d1.54；不得高于服务器版本）'],
   ['client_timeout_seconds', 'INT', 30, true, 1, 'Thời gian chờ request thường (giây)', '普通请求超时（秒）'],
   ['client_long_timeout_seconds', 'INT', 55, true, 1, 'Thời gian chờ request dài (giây)', '长请求超时（秒）'],
   ['sync_page_size', 'INT', 500, true, 1, 'Số dòng mỗi trang đồng bộ', '同步每页行数'],
@@ -385,6 +385,19 @@ function cmpVersion_(a, b) {
     var x = pa[i] || 0, y = pb[i] || 0;
     if (x !== y) return x < y ? -1 : 1;
   }
+  return 0;
+}
+
+/** Phiên bản app dạng a.b.c hoặc a.b.c-dX.Y → 5 số (không có phần -d thì 0.0, tức cũ hơn mọi bản -d); sai dạng → null */
+function appVersionParts_(v) {
+  var m = /^(\d+)\.(\d+)\.(\d+)(?:-d(\d+)\.(\d+))?$/.exec(String(v || ''));
+  return m ? m.slice(1).map(function (x) { return Number(x || 0); }) : null;
+}
+
+/** So hai phiên bản app kể cả phần -dX.Y (cmpVersion_ bỏ phần đó: mọi bản tới nay đều là 1.0.0-d…); sai dạng coi như cũ nhất */
+function cmpAppVersion_(a, b) {
+  var pa = appVersionParts_(a) || [0, 0, 0, 0, 0], pb = appVersionParts_(b) || [0, 0, 0, 0, 0];
+  for (var i = 0; i < 5; i++) if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
   return 0;
 }
 
@@ -1668,6 +1681,8 @@ function requireSession_(req, action) {
   if (!ctEqualStr_(signToken_(sid, exp), parts[3])) throw authRequired_('INVALID');
   var nowSec = unixNow_();
   if (exp <= nowSec) throw apiError_('SESSION_EXPIRED');
+  // Dữ liệu vừa khôi phục (thế hệ khác): phiên tạo sau lần sao lưu không còn trong bảng, vẫn phải báo để app bỏ dữ liệu cũ trên máy
+  if (req.dataset_epoch !== sysProps_().dataset_epoch) throw apiError_('DATASET_RESET');
 
   var c = cache_();
   var got = c.getAll(['ss:' + sid, 'rv:' + sid]);
@@ -2287,6 +2302,17 @@ function opProgress_(ex, it) {
   return 'PART';
 }
 
+/** Phiếu đã có người sửa sau lượt đứt: bản sửa đó đã tính lại bất thường, không ghi nốt bất thường của bản cũ (thành hai dòng một mục) */
+function dropStaleAbnormals_(writes) {
+  var newer = {};
+  writes.forEach(function (w) {
+    if (w.sheet !== 'Runs' || w.mode !== 'insert') return;
+    var cur = findOne_('Runs', 'run_id', w.row.run_id);
+    if (cur && Number(cur.record_version || 0) > Number(w.row.record_version || 0)) newer[w.row.run_id] = true;
+  });
+  return writes.filter(function (w) { return !(w.sheet === 'Abnormals' && w.row && newer[w.row.run_id]); });
+}
+
 function resumePrepared_(ctx, ex) {
   var it = opIntent_(ex);
   var prog = opProgress_(ex, it);
@@ -2295,6 +2321,7 @@ function resumePrepared_(ctx, ex) {
   var st = readState_();
   var oldRev = Number(ex.sync_revision || 0), rev = Number(stateGet_(st, 'sync_revision', 0)) + 1;
   if (it.writes) {
+    it.writes = dropStaleAbnormals_(it.writes);
     it.writes.forEach(function (w) { if (w.row && w.row.sync_revision !== undefined) w.row.sync_revision = rev; });
     applyWrites_(it.writes, true);
   }
@@ -2602,10 +2629,16 @@ function systemWrite_(writes, audit) {
       if (w.row && sheetSchema_(w.sheet).cols.indexOf('sync_revision') >= 0) w.row.sync_revision = rev;
       touched[w.sheet] = true;
     });
-    applyWrites_(writes, false);
     var su = { sync_revision: ['INT', rev] };
     Object.keys(touched).forEach(function (s) { su['table_rev.' + s] = ['INT', rev]; });
-    stateWrite_(st, su, SYSTEM_USER);
+    try {
+      applyWrites_(writes, false);
+      stateWrite_(st, su, SYSTEM_USER);
+    } catch (e) {
+      // Google lỗi khi có thể đã ghi vài dòng: vẫn tăng mốc, không thì các dòng đó không tới máy nào (lần sau so lại thấy đã khớp nên không ghi nữa)
+      try { stateWrite_(readState_(), su, SYSTEM_USER); } catch (e2) { /* lỗi kéo dài */ }
+      throw e;
+    }
     if (audit) writeAudit_({ user_id: SYSTEM_USER, action: audit.action, entity_type: audit.entity_type || '', entity_id: audit.entity_id || '', before_json: null, after_json: audit.after_json || null, auth_basis: 'SYSTEM' });
     return rev;
   });
@@ -2842,7 +2875,7 @@ function dispatchInner_(req, viaPush) {
   if (!HANDLERS_[req.action]) throw apiError_('FEATURE_NOT_ENABLED');
   if (req.action !== 'system.health' && req.action !== 'system.getPublicState') {
     // feed.isoEvidence do máy chủ ISO gọi (app_version là phiên bản máy chủ ISO): không theo phiên bản app Checksheet tối thiểu
-    if (req.action !== 'feed.isoEvidence' && cmpVersion_(req.app_version, setting_('min_client_version')) < 0) throw apiError_('CLIENT_UPDATE_REQUIRED');
+    if (req.action !== 'feed.isoEvidence' && cmpAppVersion_(req.app_version, setting_('min_client_version')) < 0) throw apiError_('CLIENT_UPDATE_REQUIRED');
     if (!isUuidV4_(req.device_id)) throw validationError_([fieldError_('device_id', 'ID_INVALID')]);
   }
   if (sysProps_().maintenance_mode && !MAINTENANCE_ALLOW_[req.action]) throw apiError_('SYSTEM_MAINTENANCE');
@@ -3061,17 +3094,17 @@ function syncMachines_(force, link, confirm) {
       throw e3;
     }
   }
-  var writes = withWriteLock_(function () {
+  // So và ghi trong cùng một lần giữ khóa (d1.54): trigger mỗi giờ và nút Cập nhật từ M&E chạy cùng lúc từng cùng thấy một máy mới → hai dòng
+  withWriteLock_(function () {
     var w = diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
       .concat(diffRows_('Machines', 'machine_id', machines,
         ['machine_code', 'name_vi', 'name_zh', 'area_id', 'me_status', 'category_vi', 'category_zh', 'model', 'qr_key', 'active', 'source'], cm));
-    return w.concat(restartAssignments_(w), areaMoveWrites_(w));
-  });
-  if (writes.length) {
-    var rev = systemWrite_(writes, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });
+    w = w.concat(restartAssignments_(w), areaMoveWrites_(w));
+    if (!w.length) return;
+    var rev = systemWrite_(w, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });
     // Máy đổi khu vực: app mọi máy tải lại toàn bộ (như khi đổi cài đặt) — người khu vực mới nhận cả gán mẫu, lượt kiểm của máy đó
-    if (cm.moved) withWriteLock_(function () { var st = readState_(); stateWrite_(st, { settings_rev: ['INT', rev], data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] }, SYSTEM_USER); });
-  }
+    if (cm.moved) { var st = readState_(); stateWrite_(st, { settings_rev: ['INT', rev], data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] }, SYSTEM_USER); }
+  });
   noteMeSync_('OK', '', data.rev);
   return { unchanged: false, rev: data.rev, areas: ca, machines: cm, total_machines: machines.length };
 }
@@ -4366,10 +4399,14 @@ function adminResetOwnerPin() {
 
 var TRIGGER_FUNCS_ = ['syncMachinesHourly', 'runBackgroundJobs', 'backupData'];
 
-/** Xóa trigger trùng tên rồi tạo lại đúng 3 trigger định kỳ: lấy thiết bị từ M&E mỗi giờ, dịch bù mỗi 3 giờ, sao lưu hằng tuần */
+/**
+ * Xóa trigger trùng tên rồi tạo lại đúng 3 trigger định kỳ: lấy thiết bị từ M&E mỗi giờ, dịch bù mỗi 3 giờ, sao lưu hằng tuần.
+ * Lần sao lưu một lần đang chờ (Sao lưu ngay, chạy lại sau 15 phút) giữ nguyên.
+ */
 function installTriggers() {
+  var once = oneShotIds_();
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (TRIGGER_FUNCS_.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+    if (TRIGGER_FUNCS_.indexOf(t.getHandlerFunction()) >= 0 && once.indexOf(t.getUniqueId()) < 0) ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('syncMachinesHourly').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('runBackgroundJobs').timeBased().everyHours(3).create();
@@ -5969,6 +6006,7 @@ function runBackgroundJobs() {
   dbReset_();
   // Dọn phiên, nhật ký đăng nhập, thao tác cũ (tối đa 1 lần/ngày); lỗi không chặn dịch bù
   try { cleanupOld_(false); } catch (e) { console.warn('cleanupOld_ ' + (e && e.message || e)); }
+  try { resumeStaleOps_(); } catch (e) { console.warn('resumeStaleOps_ ' + (e && e.message || e)); }
   try { recomputePartialRunsOnce_(); } catch (e) { console.warn('recomputePartialRunsOnce_ ' + (e && e.message || e)); }
   if (!mtEnabled_()) { recordTriggerRun_('runBackgroundJobs', t0); return; }
   var done = 0;
@@ -6006,7 +6044,7 @@ function i18nSuggest_(ctx) {
 // ===== 23_backup.js =====
 /* 23_backup: sao lưu có kiểm chứng (hằng tuần + Sao lưu ngay), lấy từ M&E.
  * Bản sao ở thư mục Backups riêng tư: <yyyy-mm-dd_HHmm>/ gồm 2 spreadsheet + manifest.json.
- * ScriptProperties không nằm trong bản sao. Không chép ảnh. Khôi phục làm thủ công (hỏi người code). */
+ * ScriptProperties không nằm trong bản sao. Không chép ảnh. Khôi phục: adminRestoreBackup (chạy từ trình soạn, HUONG_DAN mục Khôi phục). */
 
 /** Sheet ghi không qua sync_revision (đăng nhập, phiên): không dùng để kiểm chứng số dòng */
 var BACKUP_VOLATILE_ = { AuthAttempts: 1, Sessions: 1, AuditLogs: 1, Operations: 1 };
@@ -6050,9 +6088,17 @@ function listBackups_() {
   return out;
 }
 
-/** Trigger chạy một lần của backupData (Sao lưu ngay, chạy lại sau INCONSISTENT) */
+/**
+ * Trigger chạy một lần của backupData (Sao lưu ngay, chạy lại sau INCONSISTENT) còn trong danh sách trigger của dự án. Trigger đã mất
+ * (xóa tay, cài lại trigger) thì không tính (d1.54: trước đây Sao lưu ngay báo "đang chờ" tới lần sao lưu tuần sau).
+ */
 function oneShotIds_() {
-  try { return JSON.parse(prop_('BACKUP_ONESHOT_IDS') || '[]'); } catch (e) { return []; }
+  var ids;
+  try { ids = JSON.parse(prop_('BACKUP_ONESHOT_IDS') || '[]'); } catch (e) { return []; }
+  if (!ids.length) return ids;
+  var live = {};
+  ScriptApp.getProjectTriggers().forEach(function (t) { live[t.getUniqueId()] = true; });
+  return ids.filter(function (id) { return live[id]; });
 }
 function scheduleBackupOnce_(afterMs) {
   var t = ScriptApp.newTrigger('backupData').timeBased().after(afterMs).create();
@@ -6062,8 +6108,8 @@ function scheduleBackupOnce_(afterMs) {
   return t.getUniqueId();
 }
 function clearOneShotTriggers_() {
+  if (!prop_('BACKUP_ONESHOT_IDS') || prop_('BACKUP_ONESHOT_IDS') === '[]') return;
   var ids = oneShotIds_();
-  if (!ids.length) return;
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'backupData' && ids.indexOf(t.getUniqueId()) >= 0) ScriptApp.deleteTrigger(t);
   });
@@ -6142,16 +6188,21 @@ function backupDataRun_() {
   return manifest;
 }
 
-/** Giữ backup_keep_count bản VERIFIED mới nhất; thư mục cũ hơn bản giữ cuối cùng vào thùng rác (chỉ trong Backups) */
+/**
+ * Giữ backup_keep_count bản VERIFIED mới nhất; thư mục cũ hơn bản giữ cuối cùng vào thùng rác (chỉ trong Backups). Bản mà máy chủ đang
+ * dùng thẳng làm dữ liệu (ai đó trỏ ID vào tệp sao lưu) thì không bao giờ xóa.
+ */
 function pruneBackups_() {
   var keep = Number(setting_('backup_keep_count') || 8);
   var list = listBackups_();
   var verified = list.filter(function (b) { return b.manifest && b.manifest.status === 'VERIFIED'; });
   if (verified.length <= keep) return 0;
   var cut = verified[keep - 1].name;
+  var live = [prop_('BUSINESS_SPREADSHEET_ID'), prop_('SECURITY_SPREADSHEET_ID')];
   var n = 0;
   list.forEach(function (b) {
-    if (b.name >= cut) return;
+    var fl = (b.manifest && b.manifest.files) || {};
+    if (b.name >= cut || live.indexOf(fl.business) >= 0 || live.indexOf(fl.security) >= 0) return;
     var it = b.folder.getFiles();
     while (it.hasNext()) it.next().setTrashed(true);
     b.folder.setTrashed(true);
@@ -6160,9 +6211,83 @@ function pruneBackups_() {
   return n;
 }
 
+/* ---------------- Khôi phục (d1.54, chạy từ trình soạn) ---------------- */
+
+/** Yêu cầu đã vào chờ khóa ghi (tối đa 10 giây, 05_lock) vẫn giữ ID bảng tính cũ: giữ bảo trì lâu hơn thế rồi mới mở */
+var RESTORE_DRAIN_MS_ = 12000;
+
+/**
+ * Đưa dữ liệu về một bản sao lưu đã kiểm chứng. Chưa đặt RESTORE_REF: in danh sách bản có thể chọn, không làm gì.
+ * Có RESTORE_REF (tên thư mục, vd 2026-12-20_0200): bật bảo trì → chép hai bảng tính của bản đó ra bản mới → so số dòng → trỏ máy chủ sang
+ * bản mới, đổi thế hệ dữ liệu → tắt bảo trì. Bảng tính đang dùng chỉ đổi tên, không xóa; bản sao lưu không bị đụng tới. Lỗi trước lúc trỏ
+ * sang bản mới thì app chạy tiếp với dữ liệu cũ.
+ */
+function adminRestoreBackup() {
+  if (!prop_('DRIVE_BACKUP_FOLDER_ID')) throw new Error('Chưa setup');
+  var ref = trimStr_(prop_('RESTORE_REF'));
+  var usable = listBackups_().filter(function (b) { return b.manifest && b.manifest.status === 'VERIFIED' && b.manifest.files && b.manifest.files.business; });
+  if (!ref) {
+    log_('Chưa khôi phục gì. Các bản sao lưu đã kiểm chứng (mới nhất trước):');
+    usable.slice(0, 15).forEach(function (b) { log_('  ' + b.name + ' · máy chủ ' + b.manifest.server_version + ' · ' + (b.manifest.counts.Runs || 0) + ' lượt kiểm, ' + (b.manifest.counts.MeterReadings || 0) + ' chỉ số điện nước'); });
+    log_('Muốn khôi phục: Cài đặt dự án → Thuộc tính tập lệnh → thêm RESTORE_REF = tên bản (vd ' + (usable[0] ? usable[0].name : '2026-12-20_0200') + ') → Lưu → chạy lại adminRestoreBackup.');
+    return null;
+  }
+  delProp_('RESTORE_REF');
+  var pick = usable.filter(function (b) { return b.name === ref; })[0];
+  if (!pick) throw new Error('Không có bản sao lưu đã kiểm chứng tên "' + ref + '". Để trống RESTORE_REF rồi chạy lại để xem danh sách.');
+  var m = pick.manifest;
+  if (m.env && m.env !== envName_()) throw new Error('Bản sao lưu của máy chủ ' + m.env + ', máy chủ này là ' + envName_() + '.');
+  if (cmpVersion_(m.schema_version, SCHEMA_VERSION) > 0) throw new Error('Bản sao lưu có cấu trúc ' + m.schema_version + ' mới hơn mã máy chủ (' + SCHEMA_VERSION + '): cài Code.gs mới trước.');
+  var wasOn = prop_('MAINTENANCE_MODE') === 'true', switched = false, out;
+  // Không qua setMaintenance_: bảng tính đang dùng có thể đã hỏng / bị xóa, chính là lý do khôi phục
+  setProp_('MAINTENANCE_MODE', 'true');
+  clearSysCaches_();
+  try {
+    out = withWriteLock_(function () {
+      var stamp = backupStamp_(now_());
+      var old = [['NghiepVu', 'BUSINESS_SPREADSHEET_ID'], ['BaoMat', 'SECURITY_SPREADSHEET_ID']].map(function (x) { return { name: NAME_PREFIX + x[0] + (envName_() === 'THU' ? '_THU' : ''), id: prop_(x[1]) }; });
+      var up = backupRoot_().getParents();
+      var parent = up.hasNext() ? up.next() : backupRoot_();
+      var biz = DriveApp.getFileById(m.files.business).makeCopy(old[0].name, parent), sec = DriveApp.getFileById(m.files.security).makeCopy(old[1].name, parent);
+      var counts = {};
+      countRows_(SpreadsheetApp.openById(biz.getId()), counts);
+      countRows_(SpreadsheetApp.openById(sec.getId()), counts);
+      var bad = Object.keys(m.copied_counts).filter(function (k) { return counts[k] !== m.copied_counts[k]; });
+      if (bad.length) throw new Error('Bản chép ra lệch số dòng so với lúc sao lưu: ' + bad.join(', ') + '. Chưa đổi gì, chọn bản khác.');
+      PropertiesService.getScriptProperties().setProperties({ BUSINESS_SPREADSHEET_ID: biz.getId(), SECURITY_SPREADSHEET_ID: sec.getId(), DATASET_EPOCH: uuid_() });
+      switched = true;
+      propsReset_(false);
+      dbReset_();
+      clearSysCaches_();
+      old.forEach(function (o) { try { DriveApp.getFileById(o.id).setName(o.name + ' (thay ' + stamp + ')'); } catch (e) { /* tệp cũ đã mất */ } });
+      // Bản đệm người dùng, phiên bản quyền của dữ liệu trước khi khôi phục: còn thì đăng nhập xong vẫn bị báo phiên cũ tới 6 giờ
+      var keys = ['users:dir', 'glossary:approved'];
+      readRows_('Users').forEach(function (u) { keys.push('us:' + u.user_id, 'av:' + u.user_id); });
+      cache_().removeAll(keys);
+      if (String(stateGet_(readState_(), 'schema_version', '')) !== SCHEMA_VERSION) migrateSchema();
+      stateWrite_(readState_(), {
+        dataset_epoch: ['STRING', prop_('DATASET_EPOCH')], last_restore_at: ['DATETIME', isoVN_(now_())], restored_from_ref: ['STRING', ref],
+        restored_backup_at: ['DATETIME', m.created_at], restored_by: ['STRING', SYSTEM_USER]
+      }, SYSTEM_USER);
+      writeAudit_({ user_id: SYSTEM_USER, action: 'system.restore', entity_type: 'SYSTEM', entity_id: 'RESTORE', before_json: null, after_json: { ref: ref, backup_at: m.created_at }, auth_basis: 'OWNER' });
+      return { ref: ref, backup_at: m.created_at, counts: counts };
+    });
+    try { installTriggers(); } catch (e) { log_('Chưa cài lại được trigger (' + (e && e.message) + '): chạy installTriggers.'); }
+  } catch (e2) {
+    if (!switched) { setProp_('MAINTENANCE_MODE', wasOn ? 'true' : 'false'); clearSysCaches_(); }
+    log_(switched ? 'Đã trỏ sang bản khôi phục nhưng còn bước lỗi; app đang ở chế độ bảo trì. Gửi nhật ký này cho người code.' : 'Chưa khôi phục: dữ liệu đang dùng không đổi.');
+    throw e2;
+  }
+  Utilities.sleep(RESTORE_DRAIN_MS_);
+  setMaintenance_(wasOn);
+  clearSysCaches_();
+  log_('Đã khôi phục dữ liệu về bản ' + ref + ' (sao lưu lúc ' + String(m.created_at).slice(0, 16).replace('T', ' ') + '): ' + (out.counts.Runs || 0) + ' lượt kiểm, ' + (out.counts.MeterReadings || 0) + ' chỉ số.');
+  log_('Bảng tính trước khi khôi phục vẫn còn trong thư mục ' + NAME_PREFIX + 'HeThong, tên có "(thay …)". Mọi người phải đăng nhập lại. Vào app xem lại số liệu, người dùng, rồi bấm Sao lưu ngay.');
+  return out;
+}
+
 /* ---------------- Action ---------------- */
 
-/** backup.view: danh sách bản, trạng thái kiểm chứng, lần gần nhất, đang chờ chạy (C4) */
 /** Bản sao lưu mất bao lâu tối đa (thời hạn trigger 6 phút + dư) trước khi coi thư mục không manifest là thất bại */
 var BACKUP_RUNNING_MS_ = 30 * 60000;
 
@@ -6174,6 +6299,7 @@ function backupRunningRef_(b, nowMs) {
   return !isNaN(t) && nowMs - t < BACKUP_RUNNING_MS_;
 }
 
+/** backup.view: danh sách bản, trạng thái kiểm chứng, lần gần nhất, đang chờ chạy (C4) */
 function backupView_(ctx) {
   var st = readState_();
   var nowMs = now_().getTime();
@@ -6401,7 +6527,8 @@ function parseSettingInput_(def, v) {
   }
   var s = trimStr_(v);
   if (key === 'app_base_url' && s && !/^https:\/\/[^\s]+\/$/.test(s)) throw bad();
-  if (key === 'min_client_version' && !/^\d+\.\d+\.\d+$/.test(s)) throw bad();
+  // Cao hơn bản đang chạy thì mọi máy, kể cả máy Quản trị, bị chặn và không vào được để sửa lại
+  if (key === 'min_client_version' && (!appVersionParts_(s) || cmpAppVersion_(s, SERVER_VERSION) > 0)) throw bad();
   if (key === 'utility_form_code' && s.length > 40) throw bad();
   // Ngày nghỉ hằng tuần: "7" (Chủ nhật), "6,7"… hoặc trống (không nghỉ hằng tuần); chuẩn hóa thành dãy tăng, không trùng
   if (key === 'off_weekdays') {
@@ -6477,7 +6604,7 @@ function recordTriggerRun_(fn, startMs) {
   } catch (e) { /* không chặn trigger */ }
 }
 
-var TEMP_PROP_KEYS_ = ['SETUP_OWNER_CODE', 'SETUP_OWNER_NAME', 'SETUP_OWNER_TEMP_PIN', 'OWNER_RESET_TEMP_PIN'];
+var TEMP_PROP_KEYS_ = ['SETUP_OWNER_CODE', 'SETUP_OWNER_NAME', 'SETUP_OWNER_TEMP_PIN', 'OWNER_RESET_TEMP_PIN', 'RESTORE_REF'];
 var TEST_PROP_KEYS_ = ['TEST_TODAY', 'TEST_SESSION_SECONDS', 'TEST_MT_FAIL'];
 
 /** Kết quả kiểm tra: [{key, status: 'OK'|'WARN', value, note}] */
@@ -8813,6 +8940,34 @@ function cleanupOld_(force) {
     stateWrite_(st, { last_cleanup_at: ['DATETIME', isoVN_(now_())], last_cleanup_counts: ['STRING', JSON.stringify(out)] }, SYSTEM_USER);
     return out;
   });
+}
+
+/** Thao tác đứt giữa chừng quá 1 giờ (OP_STALE_MS_) mà điện thoại không gửi lại; mỗi lượt trigger tối đa OP_STALE_MAX_ thao tác, mới nhất trước
+ * (dòng kẹt từ trước d1.47 không ghi nốt được, không để chiếm hết lượt) */
+var OP_STALE_MS_ = 3600000;
+var OP_STALE_MAX_ = 20;
+
+/**
+ * Google lỗi giữa lượt ghi rồi điện thoại gửi nó không mở lại (mất máy, xóa app): các dòng đã ghi nằm trong bảng mà máy khác không bao giờ
+ * nhận, phần còn lại (bất thường…) không có. Trigger làm thay lần gửi lại đó (resumePrepared_): đã ghi một phần → ghi nốt; chưa ghi dòng
+ * nào → bỏ dòng dở, không tự ghi thay (điện thoại gửi lại sau này vẫn lưu bình thường). Trả số thao tác đã xong.
+ */
+function resumeStaleOps_() {
+  var cut = now_().getTime() - OP_STALE_MS_, n = 0;
+  readCols_('Operations', ['state', 'received_at']).filter(function (r) {
+    var t = parseTime_(r.received_at);
+    return r.state === 'PREPARED' && t && t.getTime() < cut;
+  }).reverse().slice(0, OP_STALE_MAX_).forEach(function (r) {
+    try {
+      withWriteLock_(function () {
+        var ex = findOne_('Operations', 'operation_id', r.operation_id);
+        if (!ex || ex.state !== 'PREPARED') return;
+        resumePrepared_({ user: { user_id: ex.user_id } }, ex);
+        n++;
+      });
+    } catch (e) { console.warn('resumeStaleOps_ ' + r.operation_id + ' ' + (e && e.apiCode || e && e.message || e)); }
+  });
+  return n;
 }
 
 /** Chạy tay từ trình soạn: dọn ngay và in số dòng đã xóa */
@@ -14589,22 +14744,37 @@ function pmMe_(ctx) {
 /**
  * Việc M&E của tháng ym theo máy (d1.41 — biểu đầy đủ: phần B có cả việc làm ở M&E): {linked, ok, code, by: {machine_id: [{plan_id,
  * plan_code, title_vi/zh, cycle, occ}]}}. occ giữ đợt có ngày KH hoặc ngày làm trong tháng. Chưa nối / M&E cũ (FORBIDDEN) / lỗi → by rỗng.
+ * M&E trả lịch theo năm của ngày KH: tháng 1–3 đọc thêm năm trước (KH tháng 12 làm muộn sang năm mới), tháng 12 đọc thêm năm sau (KH
+ * tháng 1 làm sớm) — d1.54, trước đây các việc đó không có ở phiếu của tháng đã làm.
  */
 function mePmMonth_(ym) {
   var out = { linked: meLinked_(), ok: false, code: '', by: {} };
   if (!out.linked) return out;
-  var r;
-  try { r = mePmFeed_(ym.slice(0, 4), false); } catch (e) { r = { ok: false, code: mePmErrCode_(e) }; }
+  var read = function (y) { try { return mePmFeed_(y, false); } catch (e) { return { ok: false, code: mePmErrCode_(e) }; } };
+  var year = Number(ym.slice(0, 4)), mm = Number(ym.slice(5, 7));
+  // Năm của tháng in đọc sau cùng: dòng Lịch bảo dưỡng M&E ở Trạng thái hệ thống ghi lần đọc cuối
+  var side = mm <= 3 ? read(year - 1) : mm === 12 ? read(year + 1) : null;
+  var r = read(year);
   if (!r.ok) { out.code = r.code || 'ERROR'; return out; }
   out.ok = true;
   if (r.stale) out.code = r.code || '';
+  else if (side && (!side.ok || side.stale)) out.code = side.code || '';
+  var plans = {}, order = [];
+  [r, side].forEach(function (f) {
+    ((f && f.ok && f.data.plans) || []).forEach(function (pl) {
+      var k = String(pl.plan_id);
+      if (!plans[k]) { plans[k] = { pl: pl, occ: [] }; order.push(k); }
+      plans[k].occ = plans[k].occ.concat(pl.occurrences || []);
+    });
+  });
   var today = todayVN_();
   var macs = {}, byCode = {};
   readRows_('Machines').forEach(function (m) { macs[m.machine_id] = m; if (m.machine_code) byCode[m.machine_code] = m; });
-  (r.data.plans || []).forEach(function (pl) {
+  order.forEach(function (k) {
+    var pl = plans[k].pl;
     var mac = macs[pl.equipment_id] || (pl.equipment_code && byCode[pl.equipment_code]) || null;
     if (!mac) return;
-    var occ = (pl.occurrences || []).filter(function (o) { return isDateStr_(String(o.date || '')); }).map(function (o) { return mePmOcc_(o, today); })
+    var occ = plans[k].occ.filter(function (o) { return isDateStr_(String(o.date || '')); }).map(function (o) { return mePmOcc_(o, today); })
       .filter(function (o) { return o.date.slice(0, 7) === ym || String(o.done || '').slice(0, 7) === ym; });
     if (!occ.length) return;
     occ.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });

@@ -186,7 +186,8 @@ function parseSettingInput_(def, v) {
   }
   var s = trimStr_(v);
   if (key === 'app_base_url' && s && !/^https:\/\/[^\s]+\/$/.test(s)) throw bad();
-  if (key === 'min_client_version' && !/^\d+\.\d+\.\d+$/.test(s)) throw bad();
+  // Cao hơn bản đang chạy thì mọi máy, kể cả máy Quản trị, bị chặn và không vào được để sửa lại
+  if (key === 'min_client_version' && (!appVersionParts_(s) || cmpAppVersion_(s, SERVER_VERSION) > 0)) throw bad();
   if (key === 'utility_form_code' && s.length > 40) throw bad();
   // Ngày nghỉ hằng tuần: "7" (Chủ nhật), "6,7"… hoặc trống (không nghỉ hằng tuần); chuẩn hóa thành dãy tăng, không trùng
   if (key === 'off_weekdays') {
@@ -262,7 +263,7 @@ function recordTriggerRun_(fn, startMs) {
   } catch (e) { /* không chặn trigger */ }
 }
 
-var TEMP_PROP_KEYS_ = ['SETUP_OWNER_CODE', 'SETUP_OWNER_NAME', 'SETUP_OWNER_TEMP_PIN', 'OWNER_RESET_TEMP_PIN'];
+var TEMP_PROP_KEYS_ = ['SETUP_OWNER_CODE', 'SETUP_OWNER_NAME', 'SETUP_OWNER_TEMP_PIN', 'OWNER_RESET_TEMP_PIN', 'RESTORE_REF'];
 var TEST_PROP_KEYS_ = ['TEST_TODAY', 'TEST_SESSION_SECONDS', 'TEST_MT_FAIL'];
 
 /** Kết quả kiểm tra: [{key, status: 'OK'|'WARN', value, note}] */

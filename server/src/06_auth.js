@@ -380,6 +380,8 @@ function requireSession_(req, action) {
   if (!ctEqualStr_(signToken_(sid, exp), parts[3])) throw authRequired_('INVALID');
   var nowSec = unixNow_();
   if (exp <= nowSec) throw apiError_('SESSION_EXPIRED');
+  // Dữ liệu vừa khôi phục (thế hệ khác): phiên tạo sau lần sao lưu không còn trong bảng, vẫn phải báo để app bỏ dữ liệu cũ trên máy
+  if (req.dataset_epoch !== sysProps_().dataset_epoch) throw apiError_('DATASET_RESET');
 
   var c = cache_();
   var got = c.getAll(['ss:' + sid, 'rv:' + sid]);

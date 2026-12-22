@@ -210,10 +210,14 @@ function adminResetOwnerPin() {
 
 var TRIGGER_FUNCS_ = ['syncMachinesHourly', 'runBackgroundJobs', 'backupData'];
 
-/** Xóa trigger trùng tên rồi tạo lại đúng 3 trigger định kỳ: lấy thiết bị từ M&E mỗi giờ, dịch bù mỗi 3 giờ, sao lưu hằng tuần */
+/**
+ * Xóa trigger trùng tên rồi tạo lại đúng 3 trigger định kỳ: lấy thiết bị từ M&E mỗi giờ, dịch bù mỗi 3 giờ, sao lưu hằng tuần.
+ * Lần sao lưu một lần đang chờ (Sao lưu ngay, chạy lại sau 15 phút) giữ nguyên.
+ */
 function installTriggers() {
+  var once = oneShotIds_();
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (TRIGGER_FUNCS_.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+    if (TRIGGER_FUNCS_.indexOf(t.getHandlerFunction()) >= 0 && once.indexOf(t.getUniqueId()) < 0) ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('syncMachinesHourly').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('runBackgroundJobs').timeBased().everyHours(3).create();

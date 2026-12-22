@@ -20,10 +20,13 @@ document.addEventListener('securitypolicyviolation', (e) => {
 
 if ('serviceWorker' in navigator) {
   // Bản mới của app được kích hoạt → tải lại một lần để không chạy lẫn mã cũ và mới (nháp ở IndexedDB giữ nguyên)
-  const hadController = !!navigator.serviceWorker.controller;
+  // Lần mở đầu tiên trên máy: lượt nhận quyền đầu là của chính bản đang chạy (bỏ qua); các lượt sau là bản mới thật (d1.54: trước đây cũng
+  // bỏ qua, app mở từ lần đầu mà không tắt thì chạy lõi cũ với các màn của bản mới)
+  let hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || reloaded) return;
+    if (!hadController) { hadController = true; return; }
+    if (reloaded) return;
     reloaded = true;
     location.reload();
   });
@@ -169,9 +172,21 @@ app.onChangePin = () => {
   });
 };
 
+/**
+ * Máy chủ báo bản đang chạy cũ hơn Phiên bản app tối thiểu (Cấu hình): hỏi ngay trang có bản mới không — có thì Service Worker mới lên thay và
+ * trang tự tải lại (controllerchange ở trên), nháp và phiếu chờ gửi ở IndexedDB giữ nguyên. App mở suốt ngày nên không tự hỏi. Mỗi phút một lần.
+ */
+let askedNewAt = 0;
+async function askNewVersion() {
+  if (!('serviceWorker' in navigator) || (askedNewAt && Date.now() - askedNewAt < 60000)) return;
+  askedNewAt = Date.now();
+  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { /* lần sau hỏi lại */ }
+}
+
 // Lỗi phiên từ bất kỳ request nào khi đang ở trong app
 let handlingAuth = false;
 import('./core.js').then(({ onApiEvent }) => onApiEvent(async (r) => {
+  if (r.code === 'CLIENT_UPDATE_REQUIRED') askNewVersion();
   if (!app.shell || handlingAuth) return;
   if (['AUTH_REQUIRED', 'SESSION_EXPIRED', 'DATASET_RESET', 'MUST_CHANGE_PIN'].includes(r.code) && r.request && r.request.action !== 'auth.login') {
     handlingAuth = true;

@@ -179,17 +179,17 @@ function syncMachines_(force, link, confirm) {
       throw e3;
     }
   }
-  var writes = withWriteLock_(function () {
+  // So và ghi trong cùng một lần giữ khóa (d1.54): trigger mỗi giờ và nút Cập nhật từ M&E chạy cùng lúc từng cùng thấy một máy mới → hai dòng
+  withWriteLock_(function () {
     var w = diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
       .concat(diffRows_('Machines', 'machine_id', machines,
         ['machine_code', 'name_vi', 'name_zh', 'area_id', 'me_status', 'category_vi', 'category_zh', 'model', 'qr_key', 'active', 'source'], cm));
-    return w.concat(restartAssignments_(w), areaMoveWrites_(w));
-  });
-  if (writes.length) {
-    var rev = systemWrite_(writes, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });
+    w = w.concat(restartAssignments_(w), areaMoveWrites_(w));
+    if (!w.length) return;
+    var rev = systemWrite_(w, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });
     // Máy đổi khu vực: app mọi máy tải lại toàn bộ (như khi đổi cài đặt) — người khu vực mới nhận cả gán mẫu, lượt kiểm của máy đó
-    if (cm.moved) withWriteLock_(function () { var st = readState_(); stateWrite_(st, { settings_rev: ['INT', rev], data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] }, SYSTEM_USER); });
-  }
+    if (cm.moved) { var st = readState_(); stateWrite_(st, { settings_rev: ['INT', rev], data_rev: ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1] }, SYSTEM_USER); }
+  });
   noteMeSync_('OK', '', data.rev);
   return { unchanged: false, rev: data.rev, areas: ca, machines: cm, total_machines: machines.length };
 }
