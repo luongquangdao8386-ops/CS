@@ -62,7 +62,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 5 | ✅ 22/12/2026, đã phát hành THẬT | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
 | 6 | ✅ 22/12/2026, đã phát hành THẬT | `claude/youthful-heisenberg-707w2e` | d1.51 | Sửa 12 lỗi máy chủ + 14 lỗi app về chỉ số, số ước lượng, thay đồng hồ, bảng nhập, Excel, tháng đã chốt; thêm 13 test máy chủ + 15 test giao diện; HUONG_DAN Phần BG |
 | 7 | ✅ 22/12/2026, đã phát hành THẬT | `claude/ecstatic-volta-f7mx96` | d1.52 | Sửa 12 lỗi máy chủ + 9 lỗi app về đồng hồ thêm/tháo, tháng đã chốt, tổng – nhánh, báo cáo năm, biểu đồ, Excel; tính tay đối chiếu trong test (chưa có PDF, sổ giấy thật để so); thêm 14 test máy chủ + 9 test giao diện; HUONG_DAN Phần BH |
-| 8 | ✅ 22/12/2026, chưa phát hành | `claude/gallant-albattani-21hwu2` | d1.53 | Sửa 6 lỗi máy chủ + 5 lỗi app về khu vực phụ trách, nhật ký, máy dùng chung, PIN tạm, tên thao tác lạ, lời báo lỗi; gọi thẳng máy chủ mọi thao tác × từng cấp × ngoài khu vực, mở mọi màn với chữ có mã HTML; thêm 11 test máy chủ + 7 test giao diện; HUONG_DAN Phần BI |
+| 8 | ✅ 22/12/2026, đã phát hành THẬT | `claude/gallant-albattani-21hwu2` | d1.53 | Sửa 6 lỗi máy chủ + 5 lỗi app về khu vực phụ trách, nhật ký, máy dùng chung, PIN tạm, tên thao tác lạ, lời báo lỗi; gọi thẳng máy chủ mọi thao tác × từng cấp × ngoài khu vực, mở mọi màn với chữ có mã HTML; thêm 11 test máy chủ + 7 test giao diện; HUONG_DAN Phần BI |
 | 9 | Chưa làm | | | |
 
 ---
