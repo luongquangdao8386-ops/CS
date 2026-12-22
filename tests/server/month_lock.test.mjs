@@ -108,9 +108,9 @@ test('month.lock: khu vực phụ trách — Trưởng BP khu vực A chỉ ch�
   // Máy khu vực A khóa, khu vực B vẫn ghi được
   assert.equal(errCode(owner.write('check.submit', { run_id: uuid(), assignment_id: asg['TB-0007'], template_revision: 1, work_date: '2026-10-31', results: res(50) })), 'MONTH_LOCKED');
   ok(owner.write('check.submit', { run_id: uuid(), assignment_id: asg['TB-0031'], template_revision: 1, work_date: '2026-10-31', results: res(50) }));
-  // Xác nhận cả ngày ('*') khi có khu vực đã chốt → chặn; khu vực B riêng được
-  assert.equal(errCode(owner.write('day.confirm', { work_date: '2026-10-31' })), 'MONTH_LOCKED');
-  ok(owner.write('day.confirm', { work_date: '2026-10-31', area_ids: ['loc-b'] }));
+  // Xác nhận cả ngày khi có khu vực đã chốt (d1.49): chỉ xác nhận khu vực còn mở (B); đòi đúng '*' thì vẫn chặn
+  assert.equal(errCode(owner.write('day.confirm', { work_date: '2026-10-31', area_ids: ['*'] })), 'MONTH_LOCKED');
+  assert.deepEqual(ok(owner.write('day.confirm', { work_date: '2026-10-31' })).data.confirms.map((c) => c.area_id), ['loc-b']);
   // Owner chốt cả nhà máy; Trưởng BP A không mở được '*'
   ok(owner.write('month.lock', { ym: '2026-10' }));
   assert.equal(errCode(owner.write('month.lock', { ym: '2026-10', area_ids: ['loc-b'] })), 'ALREADY_LOCKED');

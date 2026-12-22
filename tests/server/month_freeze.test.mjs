@@ -81,7 +81,7 @@ test('Tháng đã chốt giữ nguyên: sửa mẫu (phiên bản, tiêu chuẩn
   ok(owner.write('month.lock', { ym: '2026-10', dossier_code: p1.code }));
   const lockRow = env.rows('MonthLocks')[0];
   assert.ok(lockRow.summary_json.frz, 'dòng chốt có ảnh chụp');
-  assert.deepEqual(Object.keys(lockRow.summary_json.frz).sort(), ['asg', 'cal', 'tpl', 'v']);
+  assert.deepEqual(Object.keys(lockRow.summary_json.frz).sort(), ['asg', 'cal', 'sh', 'tpl', 'v']);
   assert.deepEqual(plain(lockRow.summary_json.frz.cal), { off_weekdays: '7', off_dates_json: [] }, 'lịch nghỉ tháng 10: chỉ Chủ nhật');
   // Sau khi chốt: sửa mẫu (tiêu chuẩn 60 → 70, thêm hạng mục, đổi tên, bỏ "Nghỉ theo lịch"), nghỉ cả Thứ Bảy, ngừng gán TB-0031
   const items = env.rows('TemplateItems').filter((x) => x.template_id === tid && Number(x.revision) === 1).sort((a, b) => a.step_no - b.step_no);

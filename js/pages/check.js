@@ -4,7 +4,7 @@
 import { bi, biText, esc, session, uuid, isoNowVN, fmtDate, fmtDateTime, nameText, blobToB64 } from '../core.js';
 import { ICON, toast, dialog, $, $$ } from '../ui.js';
 import { enqueue, supersedeStuck } from '../sync.js';
-import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, monthLock, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay, pmDoneIndex, pmDueFor } from '../data.js';
+import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayConfirms, monthLock, spillLock, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay, pmDoneIndex, pmDueFor } from '../data.js';
 import { effItem, storedItem, keepStd, judgeItem, stdText, warnText, fmtNumVi, numInput, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts, isPmItem } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
@@ -142,9 +142,9 @@ export async function renderCheck(view, { shell, params, query }) {
   if (!items.length) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('check.no_items')}</p></div>`; return; }
 
   // ---- Quyền sửa ----
-  const locked = await dayLocked(per.work_date, mac.area_id);
+  const locked = (await dayConfirms(per.work_date, mac)).length > 0;
   // Tháng đã chốt (d1.22): chỉ xem; mở khóa ở Báo cáo → Hồ sơ tháng (Trưởng bộ phận + PIN)
-  const mLock = await monthLock(String(per.work_date).slice(0, 7), mac.area_id);
+  const mLock = await monthLock(String(per.work_date).slice(0, 7), mac.area_id, mac.machine_id) || await spillLock(run, mac);
   const canCheck = await can('check.submit');
   // Người khác đã ghi (d1.25): người kiểm cấp 2 điền được mục còn trống của phiếu người khác (người bảo dưỡng ghi thêm phần bảo dưỡng),
   // mục người khác đã ghi thì chỉ xem; chủ phiếu và Trưởng bộ phận sửa được mọi mục
@@ -468,7 +468,7 @@ export async function renderCheck(view, { shell, params, query }) {
     } catch (err) { toast(bi('chk.photo_fail'), 'err'); }
   });
   const ub = $('#ck-unlock', R);
-  if (ub) ub.addEventListener('click', () => unconfirmDay(per.work_date, mac.area_id, ub));
+  if (ub) ub.addEventListener('click', () => unconfirmDay(per.work_date, mac, ub));
   const pb = $('#ck-period', R);
   if (pb) pb.addEventListener('click', () => pickPeriod(tpl, per, sh, asg));
 
@@ -572,8 +572,8 @@ async function pickPeriod(tpl, per, sh, asg) {
 }
 
 /** Trưởng BP bỏ xác nhận ngày (khu vực của máy) để kiểm bổ sung; cần lý do + PIN, ghi nhật ký */
-async function unconfirmDay(workDate, areaId, btn) {
-  const area_ids = [...new Set((await recs('DAY_CONFIRM')).filter((c) => c.work_date === workDate && (c.area_id === '*' || c.area_id === areaId)).map((c) => String(c.area_id)))];
+async function unconfirmDay(workDate, mac, btn) {
+  const area_ids = [...new Set((await dayConfirms(workDate, mac)).map((c) => String(c.area_id)))];
   if (!area_ids.length) { refresh(); return; }
   const reason = await dialog({
     title: bi('check.unconfirm'),

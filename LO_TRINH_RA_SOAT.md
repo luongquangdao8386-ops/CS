@@ -58,7 +58,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 1 | ✅ 21/12/2026, đã phát hành THẬT | `claude/quirky-bell-3uooio` | d1.46 | Sửa đủ L1–L6; thêm 12 test máy chủ + 3 test giao diện; HUONG_DAN Phần BB |
 | 2 | ✅ 21/12/2026, đã phát hành THẬT 22/12/2026 | `claude/focused-tesla-d9gwba` | d1.47 | Sửa 8 lỗi máy chủ + 12 lỗi app về lưu và đồng bộ; thêm 14 test máy chủ + 12 test giao diện; HUONG_DAN Phần BC |
 | 3 | ✅ 22/12/2026, đã phát hành THẬT | `claude/vigilant-shannon-wn6kw8` | d1.48 | Sửa 15 lỗi về phiếu kiểm, mẫu, ca, bảo dưỡng trong biểu; thêm 13 test máy chủ + 13 test giao diện; HUONG_DAN Phần BD |
-| 4 | Chưa làm | | | |
+| 4 | ✅ 22/12/2026, chưa phát hành | `claude/amazing-brown-s1p3j4` | d1.49 | Sửa 15 lỗi về chốt tháng, xác nhận ngày, Chờ xử lý, lưu trữ năm; thêm 16 test máy chủ + 9 test giao diện; HUONG_DAN Phần BE |
 | 5 | Chưa làm | | | |
 | 6 | Chưa làm | | | |
 | 7 | Chưa làm | | | |
@@ -97,13 +97,14 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 4 — Việc của Trưởng bộ phận
 - Máy chủ: `19_review 38_month_lock 43_archive 46_year_prep`
 - App: `pages/pending month archive`
-- Nghi vấn: tuần vắt tháng khi một trong hai tháng đã chốt (từ d1.46 lượt của tuần đó in ở cả hai tháng nhưng khóa chỉ xét tháng của *ngày kiểm*: tháng 12 đã chốt, kiểm W53 ngày 02/01 thì bản in lại tháng 12 đổi từ "–" thành có kết quả; Không đạt chưa xử lý của tuần đó đếm ở mục lục cả hai tháng); máy chuyển khu vực sau khi xác nhận/chốt; ghi lý do bỏ sót rồi mới có lượt kiểm gửi muộn.
+- Nghi vấn (**cả ba có lỗi, đã sửa d1.49**; riêng Không đạt của tuần đó đếm ở mục lục cả hai tháng là đúng ý, giữ nguyên): tuần vắt tháng khi một trong hai tháng đã chốt (từ d1.46 lượt của tuần đó in ở cả hai tháng nhưng khóa chỉ xét tháng của *ngày kiểm*: tháng 12 đã chốt, kiểm W53 ngày 02/01 thì bản in lại tháng 12 đổi từ "–" thành có kết quả; Không đạt chưa xử lý của tuần đó đếm ở mục lục cả hai tháng); máy chuyển khu vực sau khi xác nhận/chốt; ghi lý do bỏ sót rồi mới có lượt kiểm gửi muộn.
 
 ### Phiên 5 — Báo cáo và bản in
 - Máy chủ: `25_report 37_dossier 48_blank_form`
 - App: `report-logo xlsx labels` + `pages/reports dossier blank-forms pm-report`
 - Nghi vấn: `25_report.js:511` lấy gán mẫu đầu tiên, app lại ưu tiên gán đang dùng → PDF có thể thiếu "bỏ sót". Đã tái hiện khi gọi thẳng máy chủ; các màn trong app dùng lại gán cũ nên người dùng chưa gặp.
 - Nghi vấn (từ phiên 3, chưa tái hiện): `fmtNumVi` / `fmtNumVi_` làm tròn 3 số lẻ khi in chữ tiêu chuẩn và kết quả, giới hạn rất nhỏ (0,00125) in thành 0,001.
+- Nghi vấn (từ phiên 4, chưa tái hiện): ô xem trước "N thiết bị · M biểu" ở màn Hồ sơ tháng đếm theo khu vực hiện tại của máy, máy đã chuyển khu vực sau khi chốt thì có thể lệch với tập máy chủ in.
 - Chưa từng đo trên Google thật: thời gian dựng Hồ sơ tháng, số trang biểu mẫu trống.
 
 ### Phiên 6 — Điện nước: nhập số
@@ -155,4 +156,12 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - Nháp phiếu có `base`, `base_note` (giá trị lúc mở): chỉ ô khác `base` mới đè lên số máy chủ. Nháp cũ không có `base` thì đè như trước.
   - `numInput` (`js/judge.js`) để điền số vào **ô nhập**; `fmtNumVi` chỉ để hiện chữ.
   - Sửa mẫu: vẽ lại màn phải qua `redraw()` để giữ phần đang sửa.
+- **d1.49 (phiên 4):**
+  - Máy chuyển khu vực: `areaMoveWrites_` (`38_month_lock`, gọi trong `syncMachines_`) ghi `summary_json.mv` vào dòng chốt (`{machine_id: khu vực cũ}`) và dòng xác nhận ngày (`[machine_id]`, 62 ngày gần nhất). Chỗ nào cần khu vực của máy **trong một tháng** thì dùng `macAreaYm_` / `macInYm_`, không dùng `mac.area_id`; app truyền thêm mã máy: `monthLock(ym, area, macId)`, `lockChecker()(ngày, area, macId)`, `dayConfirms(ngày, mac)`.
+  - Tuần nối hai tháng: `spillAt_` cho bản in tháng đã chốt nhìn như lúc chốt; `assertSpillOpen_` (máy chủ) = `spillLock` (app) chặn sửa lượt đã nằm trong bản đã ký.
+  - Ảnh chụp lúc chốt thêm `sh` (giờ ca); tháng chốt trước d1.49 không có thì dùng giờ ca đang cài. `check.month` trả `frz.shifts`.
+  - `day.confirm` không kèm `area_ids`: một phần đã chốt thì xác nhận các khu vực còn mở; gửi đích danh `'*'` hay khu vực đã chốt thì vẫn báo MONTH_LOCKED.
+  - `arcWrite_(s, rows, table)`: ghi bảng chính sang tệp lưu trữ phải có `table` để đặt định dạng Văn bản.
+  - Test dùng chung `deptSetup` (`tests/helpers.mjs`): dựng biểu, kiểm, chốt, chuyển khu vực, in lại.
+  - Biết mà không sửa: đổi quan hệ khu vực cha/con sau khi chốt; máy chuyển vào khu vực đã xác nhận ngày đó thì ngày đó cũng khóa với máy (Trưởng bộ phận bỏ xác nhận được); lý do bỏ sót gửi thẳng máy chủ khi kỳ chưa hết; xóa hẳn mẫu làm mất dữ liệu cả tháng đã chốt (theo quyết định cũ).
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

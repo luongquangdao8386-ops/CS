@@ -535,12 +535,16 @@ function monthGrid_(md, tpl, shift, people, me) {
     return inMonth || runs.some(function (r) { return (r.results_json || []).some(function (x) { return x.item_key === k.key && x.result !== 'EMPTY'; }); });
   });
   // Ca mẫu (hoặc giờ ca) đã bỏ: chỉ tính phải kiểm tới lần kiểm cuối của ca đó trong tháng, sau đó để trống (d1.48; như Bảng tháng trên app)
-  var gone = tpl.frequency === 'SHIFT' && tplShifts_(tpl).indexOf(String(shift)) < 0;
+  var cfg = md.frz ? md.frz.shifts : null; // tháng đã chốt: giờ ca lúc chốt (d1.49)
+  var gone = tpl.frequency === 'SHIFT' && tplShifts_(tpl, cfg).indexOf(String(shift)) < 0;
   var lastRun = runs.reduce(function (m, r) { return String(r.work_date) > m ? String(r.work_date) : m; }, '');
   var nowMs = nowEffMs_(); // THỬ: dời theo TEST_TODAY như Bảng tháng trên app
+  // Tháng đã chốt nhìn như lúc chốt (d1.49): tuần nối sang tháng sau lúc đó chưa hết thì vẫn để trống, không thành bỏ sót
+  var frzAt = md.frz ? parseTime_(md.frz.at) : null;
+  if (frzAt) nowMs = Math.min(nowMs, frzAt.getTime() + nowMs - now_().getTime());
   var counts = { due: 0, done: 0, fail: 0, warn: 0 };
   var state = periods.map(function (per) {
-    var sp = periodSpan_(tpl.frequency, per, shift);
+    var sp = periodSpan_(tpl.frequency, per, shift, cfg);
     var run = runBy[per.key] || null;
     var started = sp.start <= nowMs, ended = sp.end <= nowMs;
     var inScope = !asg || !asg.start_date || per.last >= asg.start_date;
@@ -584,7 +588,7 @@ function monthGrid_(md, tpl, shift, people, me) {
       who.push(people.short ? people.short(st.run.checked_by) || String(people.map[st.run.checked_by]) : String(people.map[st.run.checked_by])); wc.push(null);
     } else { who.push(st.miss ? '–' : ''); wc.push(st.miss ? PDF_CELL_C_.MISS : (st.off ? PDF_CELL_C_.OFF : null)); }
     var per = periods[j];
-    var ok = (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') && dayLocked_(per.date, md.machine.area_id, md.confirms);
+    var ok = (tpl.frequency === 'DAY' || tpl.frequency === 'SHIFT') && dayLocked_(per.date, md.machine.area_id, md.confirms, md.machine.machine_id);
     // Ngày nghỉ: ô xám kéo hết xuống hàng Trưởng BP xác nhận (người dùng báo 07/12/2026)
     conf.push(ok ? '✓' : ''); cc.push(ok ? PDF_CELL_C_.OKMARK : (state[j].off && !state[j].run ? PDF_CELL_C_.OFF : null));
   });
@@ -939,10 +943,10 @@ function machineSheet_(pd, md, tpls, o) {
   var nm = function (id) { var u = dir[id]; return u ? u.employee_code + ' ' + u.display_name : ''; };
   var shortNm = function (id) { var u = dir[id]; var w = u ? String(u.display_name || '').trim().split(/\s+/) : []; return w.length ? w[w.length - 1].slice(0, 6) : ''; };
   var people = { list: [], map: {}, short: shortNm };
-  var shiftsAll = shiftsCfg_();
+  var shiftsAll = (md.frz && md.frz.shifts) || shiftsCfg_();
   // Đếm số bảng: một bảng thì không in dòng tên mẫu (người dùng bỏ dòng "MS-…" 07/12/2026); nhiều bảng thì dòng ngắn tên mẫu · ca
   var shiftsOf = function (tpl) {
-    var shifts = tpl.frequency === 'SHIFT' ? tplShifts_(tpl) : [''];
+    var shifts = tpl.frequency === 'SHIFT' ? tplShifts_(tpl, shiftsAll) : [''];
     if (tpl.frequency === 'SHIFT') md.runs.forEach(function (r) { if (r.template_id === tpl.template_id && r.shift && shifts.indexOf(String(r.shift)) < 0) shifts.push(String(r.shift)); });
     if (tpl.frequency === 'SHIFT' && o.shift && shifts.indexOf(String(o.shift)) >= 0) shifts = [String(o.shift)];
     return shifts;
@@ -1037,7 +1041,7 @@ function meTable_(pd, plans, ym) {
 function reportPdfAction_(ctx) {
   var p = ctx.req.payload || {};
   var md = monthData_(p.machine_id, trimStr_(p.ym));
-  assertMachineAreaRead_(ctx, md.machine);
+  assertMonthRead_(ctx, md);
   // Mẫu vào phiếu như Hồ sơ tháng: có lượt kiểm trong tháng, hoặc gán còn dùng — mẫu đã ngừng gán mà không có lượt kiểm
   // trong tháng thì không in (người dùng báo 19/12/2026: TB-0014 Bình tích khí ra cả bảng Máy phát dự phòng đã ngừng gán)
   var tplById = {}, runsTpl = {};

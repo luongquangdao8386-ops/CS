@@ -16,7 +16,8 @@ function abnormalResolve_(ctx) {
       var now = findOne_('Abnormals', 'abnormal_id', p.abnormal_id);
       assertVersion_(ctx, now, 'ABNORMAL', 'Abnormals');
       if (now.status !== 'OPEN') throw validationError_([fieldError_('status', 'STATUS_INVALID')]);
-      assertMonthOpen_(now.work_date, (findOne_('Machines', 'machine_id', now.machine_id) || {}).area_id, 'work_date');
+      // Năm đã lưu trữ (d1.49): lượt còn Không đạt chưa xử lý được giữ lại trong app để xử lý nốt
+      assertMonthOpen_(now.work_date, macAreaYm_(findOne_('Machines', 'machine_id', now.machine_id), String(now.work_date).slice(0, 7)), 'work_date', true);
       var row = Object.assign({}, now, tr.values, { status: 'RESOLVED', resolved_by: ctx.user.user_id, resolved_at: isoVN_(now_()), i18n_meta: tr.meta });
       delete row.__row;
       cUpdate_(ctx, row);
@@ -50,9 +51,10 @@ function missedReason_(ctx) {
   return executeWrite_(ctx, {
     entity_type: 'MISSED', entity_id: p.missed_id,
     build: function () {
-      assertMonthOpen_(wd, (findOne_('Machines', 'machine_id', asg.machine_id) || {}).area_id, 'work_date');
+      var mac = findOne_('Machines', 'machine_id', asg.machine_id);
+      assertMonthOpen_(wd, macAreaYm_(mac, wd.slice(0, 7)), 'work_date');
       var now = findOne_('MissedReasons', 'missed_id', p.missed_id);
-      if (now) assertVersion_(ctx, now, 'MISSED', 'MissedReasons');
+      if (now) { assertVersion_(ctx, now, 'MISSED', 'MissedReasons'); assertSpillOpen_(now, mac, 'work_date'); }
       else {
         var hasRun = findAllWhere2_('Runs', 'period_key', periodKey, 'assignment_id', asg.assignment_id).some(function (r) { return !r.archived_at; });
         if (hasRun) throw validationError_([fieldError_('period_key', 'STATUS_INVALID')]);
@@ -86,9 +88,25 @@ function dayMonthOpen_(wd, areaIds) {
   });
 }
 
+/** Khu vực xác nhận được khi một phần đã chốt tháng: bỏ khu vực đã chốt; '*' → các khu vực còn mở có máy đang dùng hoặc có lượt kiểm ngày đó. Không còn khu vực nào thì trả nguyên */
+function dayOpenAreas_(ym, want, macs, macArea, runs) {
+  var locks = activeLocks_().filter(function (l) { return l.ym === ym; });
+  if (!locks.length) return want;
+  var areasBy = areasById_(), list = want;
+  if (want.indexOf('*') >= 0) {
+    list = [];
+    var ran = {};
+    runs.forEach(function (r) { ran[r.machine_id] = true; });
+    macs.forEach(function (m) { var a = String(macArea[m.machine_id] || ''); if ((m.active || ran[m.machine_id]) && list.indexOf(a) < 0) list.push(a); });
+  }
+  var open = list.filter(function (a) { return !lockCovering_(locks, a, areasBy); });
+  return open.length ? open.sort() : want;
+}
+
 /**
  * day.confirm {work_date, area_ids?} (nhập lại PIN) — Trưởng bộ phận xác nhận ngày cho khu vực mình phụ trách.
  * Người không gán khu vực xác nhận cho mọi khu vực (area_id = '*'). Ngày đã xác nhận: lượt kiểm ngày đó khóa sửa.
+ * Không chỉ rõ khu vực mà một phần đã chốt tháng (d1.49): xác nhận các khu vực còn lại — trước đây cả ngày bị chặn, việc nằm mãi ở Chờ xử lý.
  */
 function dayConfirm_(ctx) {
   var p = ctx.req.payload || {};
@@ -96,18 +114,21 @@ function dayConfirm_(ctx) {
   if (!isDateStr_(wd)) throw validationError_([fieldError_('work_date', 'INVALID_DATE')]);
   if (wd > todayVN_()) throw validationError_([fieldError_('work_date', 'FUTURE_DATE')]);
   var mine = userAreas_(ctx.user);
-  var want = Array.isArray(p.area_ids) && p.area_ids.length ? p.area_ids.map(String) : (mine.length ? mine : ['*']);
+  var given = Array.isArray(p.area_ids) && p.area_ids.length > 0;
+  var want = given ? p.area_ids.map(String) : (mine.length ? mine : ['*']);
   if (mine.length && want.some(function (a) { return mine.indexOf(a) < 0; })) throw apiError_('FORBIDDEN');
   return executeWrite_(ctx, {
     entity_type: 'DAY', entity_id: wd,
     build: function () {
       var have = findAll_('DayConfirms', 'work_date', wd).filter(function (c) { return !c.archived_at; });
-      var todo = want.filter(function (a) { return !have.some(function (c) { return c.area_id === a || c.area_id === '*'; }); });
+      var macArea = {}, ym = wd.slice(0, 7), lockRows = lockReady_() ? readRows_('MonthLocks') : [];
+      var macs = readRows_('Machines');
+      macs.forEach(function (m) { macArea[m.machine_id] = macAreaYm_(m, ym, lockRows); });
+      var runs = findAll_('Runs', 'work_date', wd).filter(function (r) { return !r.archived_at; });
+      var ask = given ? want : dayOpenAreas_(ym, want, macs, macArea, runs);
+      var todo = ask.filter(function (a) { return !have.some(function (c) { return c.area_id === a || c.area_id === '*'; }); });
       if (!todo.length) throw validationError_([fieldError_('work_date', 'ALREADY_CONFIRMED')]);
       dayMonthOpen_(wd, todo);
-      var macArea = {};
-      readRows_('Machines').forEach(function (m) { macArea[m.machine_id] = m.area_id; });
-      var runs = findAll_('Runs', 'work_date', wd).filter(function (r) { return !r.archived_at; });
       var writes = todo.map(function (a) {
         var rs = runs.filter(function (r) { return a === '*' || macArea[r.machine_id] === a; });
         var summary = {

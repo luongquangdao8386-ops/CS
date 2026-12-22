@@ -3,7 +3,7 @@
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } from '../core.js';
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, macCmp } from '../data.js';
+import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, confirmCovers, macCmp } from '../data.js';
 import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay, inMonthPer, weekMonday } from '../judge.js';
 import { stateBadge } from './today.js';
 
@@ -41,7 +41,7 @@ export async function monthData(machineId, ym) {
   // Tháng đã chốt có ảnh chụp lúc chốt (d1.33): hỏi máy chủ khi có mạng — mẫu, gán, lịch nghỉ như bản đã ký
   if (local && navigator.onLine) {
     const m0 = await byId('MACHINE', machineId);
-    const lk = m0 ? await monthLock(ym, m0.area_id) : null;
+    const lk = m0 ? await monthLock(ym, m0.area_id, machineId) : null;
     if (lk && lk.summary_json && lk.summary_json.fz) local = false;
   }
   if (!local) {
@@ -66,14 +66,16 @@ export async function monthData(machineId, ym) {
     .filter((id) => tplFreq.get(id) === 'WEEK'));
   const inM = (r) => own(r) || (weekly.has(r.template_id) && inMonthPer(r, ym));
   const runs = inPer.filter(inM);
+  // Lý do bỏ sót của kỳ sau đó đã có lượt kiểm (phiếu gửi muộn, ghi bù — d1.49): kỳ đó không còn bỏ sót
+  const ran = new Set(runs.map((r) => r.assignment_id + '|' + r.period_key));
   const tplIds = new Set([...assignments.map((a) => a.template_id), ...runs.map((r) => r.template_id)]);
   const items = new Map();
   for (const ti of await recs('TEMPLATE_ITEM')) if (tplIds.has(ti.template_id)) (items.get(ti.template_id) || items.set(ti.template_id, []).get(ti.template_id)).push(ti);
   return {
     ok: true, source: 'local', machine: mac, area: await byId('AREA', mac.area_id), runs,
     abnormals: (await recs('ABNORMAL')).filter((a) => a.machine_id === machineId && inM(a) && a.status !== 'CANCELLED'),
-    missed: (await recs('MISSED')).filter((x) => x.machine_id === machineId && inM(x)),
-    confirms: (await recs('DAY_CONFIRM')).filter((c) => own(c) && (c.area_id === '*' || c.area_id === mac.area_id)),
+    missed: (await recs('MISSED')).filter((x) => x.machine_id === machineId && inM(x) && !ran.has(x.assignment_id + '|' + x.period_key)),
+    confirms: (await recs('DAY_CONFIRM')).filter((c) => own(c) && confirmCovers(c, mac.area_id, machineId)),
     assignments, templates: (await recs('TEMPLATE')).filter((t) => tplIds.has(t.template_id)), items
   };
 }
@@ -81,10 +83,10 @@ export async function monthData(machineId, ym) {
 /** Trạng thái ô của một kỳ: FAIL · WARN · DONE · PARTIAL · MISSED (bỏ sót) · REASON (bỏ sót có lý do) · '' (chưa tới/chưa gán/ngày nghỉ)
  * — cùng quy tắc với bảng của PDF (25_report.js): bỏ sót khi kỳ đã hết, gán mẫu, mẫu và máy còn dùng, kỳ không trước ngày gán,
  * không phải ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch") */
-function cellState(run, missedRec, span, asg, per, tpl, mac, off, gone) {
+function cellState(run, missedRec, span, asg, per, tpl, mac, off, gone, now) {
   if (run) return run.status === 'PARTIAL' ? 'PARTIAL' : run.fail_count ? 'FAIL' : run.warn_count ? 'WARN' : 'DONE';
   if (missedRec) return 'REASON';
-  if (off || gone || span.end > nowMs()) return '';
+  if (off || gone || span.end > now) return '';
   if (!asg || !asg.active || !tpl || !tpl.active || !mac || !mac.active || (asg.start_date && per.last < asg.start_date)) return '';
   return 'MISSED';
 }
@@ -94,7 +96,9 @@ function cellState(run, missedRec, span, asg, per, tpl, mac, off, gone) {
  * pmRows:[{…, cycle, plan: Set ngày KH}]} — pmRows (d1.25): phần B bảo dưỡng định kỳ (như PDF monthGrid_), không nằm trong rows
  */
 export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
-  const sh = shifts();
+  // Tháng đã chốt: giờ ca lúc chốt, kỳ lúc đó chưa hết (tuần nối sang tháng sau) vẫn để trống (d1.49; như monthGrid_ của máy chủ)
+  const sh = (d.frz && d.frz.shifts) || shifts();
+  const now = d.frz && d.frz.at ? Math.min(nowMs(), Date.parse(d.frz.at) + nowMs() - Date.now()) : nowMs();
   const out = [];
   // Một mẫu có thể có gán cũ đã ngừng và gán mới: ưu tiên gán đang dùng
   const asgByTpl = new Map();
@@ -121,7 +125,7 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
         const span = periodSpan(tpl.frequency, p, s, sh);
         // 'WEEKLY' | 'HOLIDAY' | 'TET' | '' — tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
         const off = d.frz ? tplOffDay(tpl, p.date, d.frz.cal) : offDay(tpl, p.date);
-        return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off, goneAfter !== null && p.date > goneAfter) };
+        return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off, goneAfter !== null && p.date > goneAfter, now) };
       });
       // Dòng: hạng mục phiên bản hiện tại, thêm hạng mục chỉ có trong lượt cũ
       const rows = [], pmRows = [];
@@ -294,7 +298,7 @@ export async function renderMonth(view, { shell, query }) {
   const go = (patch) => { Object.assign(state, patch); again(); };
   const um = await users();
   // Tháng đã chốt (d1.22): nhãn "Đã chốt" cạnh tháng, không còn nút Kiểm bù
-  const ml = await monthLock(ym, ((choices.find((c) => c.m.machine_id === state.m) || {}).m || {}).area_id);
+  const ml = await monthLock(ym, ((choices.find((c) => c.m.machine_id === state.m) || {}).m || {}).area_id, state.m);
   const head = `<div class="month-bar">
       <select class="inp sel" id="mo-m" aria-label="${esc(biText('rpt.machine'))}">${choices.map((c) => `<option value="${esc(c.m.machine_id)}"${c.m.machine_id === state.m ? ' selected' : ''}>${esc(c.m.machine_code)} · ${esc(nameText(c.m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="mo-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>

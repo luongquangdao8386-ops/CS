@@ -2,7 +2,7 @@
 // danh sách máy phải kiểm kỳ này, việc chờ Trưởng bộ phận (bất thường, bỏ sót, xác nhận ngày)
 import { session, todayVN } from './core.js';
 import { getRecords, getMeta, queueItems, KEY } from './sync.js';
-import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt } from './judge.js';
+import { weekMonday, shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt } from './judge.js';
 
 export { KEY };
 
@@ -384,28 +384,43 @@ export async function activeLocks() {
   return (await recs('MONTH_LOCK')).filter((l) => l.status === 'LOCKED');
 }
 
-/** Tháng ym đã chốt cho khu vực areaId → dòng chốt (ưu tiên cả nhà máy), không thì null */
-export async function monthLock(ym, areaId) {
-  const ls = (await activeLocks()).filter((l) => l.ym === ym);
-  if (!ls.length) return null;
-  const all = ls.find((l) => l.area_id === '*');
-  if (all) return all;
-  const chain = areaChain(await mapOf('AREA'), areaId);
-  return ls.find((l) => chain.includes(String(l.area_id))) || null;
+/** Khu vực của máy trong tháng ym: máy chuyển khu vực sau khi tháng đó chốt thì là khu vực cũ (d1.49; macAreaYm_ của máy chủ). locks: mọi dòng MONTH_LOCK */
+function areaOfMonth(locks, ym, areaId, macId) {
+  for (const l of macId ? locks : []) {
+    const mv = l.ym === ym && l.summary_json ? l.summary_json.mv : null;
+    if (mv && mv[macId] !== undefined) return String(mv[macId]);
+  }
+  return areaId;
 }
 
-/** Hàm tra nhanh (đọc một lần): (ngày hoặc tháng, khu vực) → dòng chốt | null — dùng khi lọc nhiều dòng (Chờ xử lý) */
+/** Tháng ym đã chốt cho khu vực areaId (macId: của máy này) → dòng chốt (ưu tiên cả nhà máy), không thì null */
+export async function monthLock(ym, areaId, macId = '') { return (await lockChecker())(ym, areaId, macId); }
+
+/** Hàm tra nhanh (đọc một lần): (ngày hoặc tháng, khu vực, máy) → dòng chốt | null — dùng khi lọc nhiều dòng (Chờ xử lý) */
 export async function lockChecker() {
-  const ls = await activeLocks();
+  const rows = await recs('MONTH_LOCK');
+  const ls = rows.filter((l) => l.status === 'LOCKED');
   if (!ls.length) return () => null;
   const areas = await mapOf('AREA');
-  return (dateOrYm, areaId) => {
+  return (dateOrYm, areaId, macId = '') => {
     const ym = String(dateOrYm || '').slice(0, 7);
     const m = ls.filter((l) => l.ym === ym);
     if (!m.length) return null;
-    const chain = areaChain(areas, areaId);
+    const chain = areaChain(areas, areaOfMonth(rows, ym, areaId, macId));
     return m.find((l) => l.area_id === '*') || m.find((l) => chain.includes(String(l.area_id))) || null;
   };
+}
+
+/**
+ * Lượt kiểm tuần nối hai tháng đã in trong tháng kia rồi tháng đó chốt → dòng chốt: phiếu chỉ xem (d1.49; assertSpillOpen_ của máy chủ).
+ * Lượt ghi sau lúc chốt không nằm trong bản đã ký nên vẫn sửa được.
+ */
+export async function spillLock(run, mac) {
+  if (!run || !/^\d{4}-W\d{2}$/.test(String(run.period_key || ''))) return null;
+  const mon = weekMonday(run.work_date), own = String(run.work_date).slice(0, 7);
+  const ym = [mon.slice(0, 7), addDaysIso(mon, 6).slice(0, 7)].find((x) => x !== own);
+  const l = ym ? await monthLock(ym, mac.area_id, mac.machine_id) : null;
+  return l && String(run.created_at || '') <= String(l.locked_at || '') ? l : null;
 }
 
 /**
@@ -427,7 +442,7 @@ export async function openAbnormals() {
   const locked = await lockChecker();
   return (await recs('ABNORMAL')).filter((x) => {
     const area = (macs.get(x.machine_id) || {}).area_id;
-    return x.status === 'OPEN' && inMyAreas(area) && !locked(x.work_date, area);
+    return x.status === 'OPEN' && inMyAreas(area) && !locked(x.work_date, area, x.machine_id);
   })
     .sort((a, b) => String(b.reported_at).localeCompare(String(a.reported_at)));
 }
@@ -451,8 +466,12 @@ export async function missedPeriods() {
     if (!tpl || !mac || !tpl.active || !mac.active || !inMyAreas(mac.area_id)) continue;
     for (const p of endedPeriods(tpl, now, days, sh, a.start_date || '')) {
       const k = a.assignment_id + '|' + p.period_key;
-      if (runIdx.has(k) || reasons.has(k) || queued.has(k) || offDay(tpl, p.work_date) || locked(p.work_date, mac.area_id)) continue;
-      out.push({ asg: a, tpl, mac, ...p });
+      // Phiếu máy chủ đã từ chối không gửi lại được: kỳ đó vẫn là bỏ sót (d1.49)
+      if (runIdx.has(k) || reasons.has(k) || (queued.has(k) && !queuedStuck(queued.get(k))) || offDay(tpl, p.work_date)) continue;
+      // Tuần nối hai tháng mà tháng trước đã chốt (d1.49): ghi lý do theo ngày cuối tuần, thuộc tháng còn mở
+      const wd = [p.work_date, tpl.frequency === 'WEEK' ? p.last : p.work_date].find((d) => !locked(d, mac.area_id, mac.machine_id));
+      if (!wd) continue;
+      out.push({ asg: a, tpl, mac, ...p, work_date: wd });
     }
   }
   out.sort((x, y) => y.end - x.end || macCmp(x.mac, y.mac));
@@ -466,14 +485,16 @@ export async function unconfirmedDays() {
   const macs = await mapOf('MACHINE');
   const confirms = await recs('DAY_CONFIRM');
   const mine = myAreas();
-  // Người phụ trách mọi khu vực xác nhận cả ngày ('*'); người có khu vực xác nhận từng khu vực của mình
+  // Người phụ trách mọi khu vực xác nhận cả ngày ('*'), hoặc các khu vực còn lại khi một phần đã chốt tháng (d1.49); người có khu vực xác
+  // nhận từng khu vực của mình
   const locked = await lockChecker();
-  const covered = (wd, area) => confirms.some((c) => c.work_date === wd && (c.area_id === '*' || (mine.length && c.area_id === area)));
+  const partYm = new Set((await activeLocks()).map((l) => String(l.ym)));
+  const covered = (wd, area, macId) => confirms.some((c) => c.work_date === wd && (c.area_id === '*' || ((mine.length || partYm.has(wd.slice(0, 7))) && confirmCovers(c, area, macId))));
   const by = new Map();
   for (const r of await recs('RUN')) {
     if (r.work_date < from || r.work_date > today()) continue;
     const area = (macs.get(r.machine_id) || {}).area_id || '';
-    if (!inMyAreas(area) || covered(r.work_date, area) || locked(r.work_date, area)) continue;
+    if (!inMyAreas(area) || covered(r.work_date, area, r.machine_id) || locked(r.work_date, area, r.machine_id)) continue;
     const d = by.get(r.work_date) || { work_date: r.work_date, runs: 0, fail: 0, warn: 0, partial: 0 };
     d.runs++;
     d.fail += r.fail_count || 0;
@@ -484,9 +505,17 @@ export async function unconfirmedDays() {
   return [...by.values()].sort((a, b) => b.work_date.localeCompare(a.work_date));
 }
 
-/** Ngày đã xác nhận cho khu vực của máy → lượt kiểm ngày đó khóa sửa */
-export async function dayLocked(workDate, areaId) {
-  return (await recs('DAY_CONFIRM')).some((c) => c.work_date === workDate && (c.area_id === '*' || c.area_id === areaId));
+/** Dòng xác nhận ngày c phủ máy macId ở khu vực areaId (máy chuyển khu vực sau khi xác nhận vẫn được phủ, d1.49; confirmCovers_ của máy chủ) */
+export function confirmCovers(c, areaId, macId = '') {
+  if (c.area_id === '*' || c.area_id === areaId) return true;
+  const mv = c.summary_json && c.summary_json.mv;
+  return !!macId && Array.isArray(mv) && mv.includes(macId);
+}
+
+/** Các dòng xác nhận ngày của máy → lượt kiểm ngày đó khóa sửa (rỗng: chưa xác nhận) */
+export async function dayConfirms(workDate, mac) {
+  const area = areaOfMonth(await recs('MONTH_LOCK'), String(workDate).slice(0, 7), mac.area_id, mac.machine_id);
+  return (await recs('DAY_CONFIRM')).filter((c) => c.work_date === workDate && confirmCovers(c, area, mac.machine_id));
 }
 
 /* ---------------- Chuẩn bị năm mới (d1.33) — như yearPrep_ của máy chủ (46_year_prep.js) ---------------- */
@@ -503,7 +532,8 @@ export async function yearPrep() {
   const years = m >= YEAR_PREP_FROM_MONTH ? [y + 1] : [y];
   const st = session.settings || {};
   const off = Array.isArray(st.off_dates_json) ? st.off_dates_json : [];
-  const used = new Set((await recs('ASSIGNMENT')).filter((a) => a.active).map((a) => a.template_id));
+  const macs = await mapOf('MACHINE');
+  const used = new Set((await recs('ASSIGNMENT')).filter((a) => a.active && (macs.get(a.machine_id) || {}).active).map((a) => a.template_id));
   const tpls = (await recs('TEMPLATE')).filter((x) => x.active && used.has(x.template_id));
   const rev = new Map(tpls.map((x) => [x.template_id, Number(x.revision)]));
   const hasPm = new Set((await recs('TEMPLATE_ITEM')).filter((it) => rev.get(it.template_id) === Number(it.revision) && isPmItem(it)).map((it) => it.template_id));

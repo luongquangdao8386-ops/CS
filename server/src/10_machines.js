@@ -183,7 +183,7 @@ function syncMachines_(force, link, confirm) {
     var w = diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
       .concat(diffRows_('Machines', 'machine_id', machines,
         ['machine_code', 'name_vi', 'name_zh', 'area_id', 'me_status', 'category_vi', 'category_zh', 'model', 'qr_key', 'active', 'source'], cm));
-    return w.concat(restartAssignments_(w));
+    return w.concat(restartAssignments_(w), areaMoveWrites_(w));
   });
   if (writes.length) {
     var rev = systemWrite_(writes, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });

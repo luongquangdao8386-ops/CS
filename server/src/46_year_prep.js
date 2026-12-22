@@ -14,13 +14,14 @@ function yearPrepYears_(todayIso) {
 
 /**
  * Tình trạng từng năm cần xét: [{year, off (số ngày lễ/Tết), tet (có ngày Tết), pm_total (số biểu có bảo dưỡng đang dùng và đang gán
- * máy), pm_missing ([mã biểu chưa có ngày kế hoạch nào trong năm])}]
+ * máy còn dùng), pm_missing ([mã biểu chưa có ngày kế hoạch nào trong năm])}]
  */
 function yearPrep_(todayIso) {
   var off = setting_('off_dates_json');
   off = Array.isArray(off) ? off : [];
-  var used = {};
-  readRows_('Assignments').forEach(function (a) { if (a.active && !a.archived_at) used[a.template_id] = true; });
+  var used = {}, on = {};
+  readRows_('Machines').forEach(function (m) { if (m.active) on[m.machine_id] = true; });
+  readRows_('Assignments').forEach(function (a) { if (a.active && !a.archived_at && on[a.machine_id]) used[a.template_id] = true; });
   var tpls = readRows_('Templates').filter(function (t) { return t.active && !t.archived_at && used[t.template_id]; });
   var rev = {};
   tpls.forEach(function (t) { rev[t.template_id] = Number(t.revision); });

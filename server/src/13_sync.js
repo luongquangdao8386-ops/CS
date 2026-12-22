@@ -156,7 +156,8 @@ function syncInScope_(ent, row, aux) {
   switch (ent.type) {
     case 'MACHINE': return inArea(row.area_id);
     case 'ASSIGNMENT': case 'RUN': case 'ABNORMAL': case 'MISSED': return inArea(macArea(row.machine_id));
-    case 'DAY_CONFIRM': return row.area_id === '*' || inArea(row.area_id);
+    // Máy của khu vực mình chuyển từ khu vực đã xác nhận ngày (d1.49): app cần dòng đó để biết ngày đã khóa
+    case 'DAY_CONFIRM': return row.area_id === '*' || inArea(row.area_id) || ((row.summary_json && row.summary_json.mv) || []).some(function (m) { return inArea(macArea(m)); });
     case 'METER': return inArea(row.area_id);
     case 'METER_SEGMENT': case 'METER_READING': case 'METER_EVENT': return inArea(meterArea(row.meter_id));
     case 'DOCUMENT': {

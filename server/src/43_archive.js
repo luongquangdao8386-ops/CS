@@ -224,8 +224,12 @@ function arcSheet_(ss, name, head) {
   return s;
 }
 
-/** Ghi thêm dòng vào cuối sheet (mở rộng hàng/cột khi cần) */
-function arcWrite_(s, rows) {
+/**
+ * Ghi thêm dòng vào cuối sheet (mở rộng hàng/cột khi cần). table: tên bảng chính → cột chữ đặt định dạng Văn bản trước khi ghi như bảng
+ * chính (d1.49): không thì Google tự đổi '2026-12' thành ngày, '007' thành 7, ghi chú bắt đầu bằng '=' thành công thức.
+ * Sheet tổng kết (không có table): chữ trông như số / ngày / công thức thì thêm dấu ' đầu ô.
+ */
+function arcWrite_(s, rows, table) {
   if (!rows.length) return;
   var w = 1;
   rows.forEach(function (r) { if (r.length > w) w = r.length; });
@@ -235,6 +239,8 @@ function arcWrite_(s, rows) {
   if (needR > 0) s.insertRowsAfter(s.getMaxRows(), needR);
   var needC = w - s.getMaxColumns();
   if (needC > 0) s.insertColumnsAfter(s.getMaxColumns(), needC);
+  if (table) applyColumnFormats_(s, table, start, rows.length);
+  else rows = rows.map(function (r) { return r.map(function (v) { return typeof v === 'string' && /^[=+\-'\d]/.test(v) ? "'" + v : v; }); });
   s.getRange(start, 1, rows.length, w).setValues(rows);
 }
 
@@ -281,7 +287,7 @@ function arcMoveChunk_(run, phase, ss) {
         out.push(row.map(arcCell_));
       });
     });
-    arcWrite_(target, out);
+    arcWrite_(target, out, name);
     SpreadsheetApp.flush();
     var del = deleteWhere_(name, sheetSchema_(name).key, pick.map(function (p) { return p.id; }));
     arcTouch_(name);
@@ -322,6 +328,7 @@ function arcDossiers_(year) {
         var meta = dossierMeta_(file);
         if (!meta || file.isTrashed()) continue;
         out.push({ ym: meta.ym, code: meta.code, at: meta.at, by_name: meta.by_name || '', area: meta.area || '', template: meta.template || '',
+          area_id: String(meta.area_id || ''), scope: Array.isArray(meta.scope) ? meta.scope.map(String) : [],
           locked: !!meta.locked, name: file.getName(), url: file.getUrl ? file.getUrl() : '' });
       }
     }
@@ -330,10 +337,35 @@ function arcDossiers_(year) {
   return out;
 }
 
-/** Tháng của năm chưa có PDF hồ sơ tháng nào ('01'…'12') */
+/**
+ * Tháng của năm chưa in đủ hồ sơ tháng ('01'…'12'). Hồ sơ in riêng một biểu không tính; hồ sơ in riêng khu vực (hoặc người in chỉ phụ
+ * trách vài khu vực) thì các bản cộng lại phải phủ mọi khu vực có lượt kiểm trong tháng (d1.49).
+ */
 function arcMonthsWithoutDossier_(year, list) {
-  var have = {};
-  list.forEach(function (d) { have[String(d.ym).slice(5, 7)] = true; });
+  var have = {}, part = {};
+  list.forEach(function (d) {
+    var m = String(d.ym).slice(5, 7);
+    if (d.template) return;
+    if (!d.area_id && !d.scope.length) have[m] = true;
+    else (part[m] = part[m] || []).push(d);
+  });
+  var left = Object.keys(part).filter(function (m) { return !have[m]; });
+  if (left.length) {
+    var areasBy = areasById_(), macs = {}, need = {}, lockRows = lockReady_() ? readRows_('MonthLocks') : [];
+    readRows_('Machines').forEach(function (m) { macs[m.machine_id] = m; });
+    readCols_('Runs', ['machine_id', 'work_date']).forEach(function (r) {
+      var ym = String(r.work_date || '').slice(0, 7), m = ym.slice(5);
+      if (ym.slice(0, 4) !== String(year) || !part[m] || !macs[r.machine_id]) return;
+      (need[m] = need[m] || {})[macAreaYm_(macs[r.machine_id], ym, lockRows)] = true;
+    });
+    left.forEach(function (m) {
+      have[m] = Object.keys(need[m] || {}).every(function (a) {
+        return part[m].some(function (d) {
+          return (!d.area_id || areaChain_(a, areasBy).indexOf(d.area_id) >= 0) && (!d.scope.length || d.scope.indexOf(a) >= 0);
+        });
+      });
+    });
+  }
   var out = [];
   for (var m = 1; m <= 12; m++) if (!have[pad2_(m)]) out.push(pad2_(m));
   return out;

@@ -57,7 +57,7 @@ test('web: Quản trị → Lưu trữ năm 2026 (PIN) → chạy tới xong, Đ
     await page.waitForSelector('[data-arc-year="2026"]', { timeout: 20000 });
     const y = await tc(page, '.arc-year[data-year="2026"]');
     assert.match(y, /Lượt kiểm · 点检记录\s*2/);
-    assert.ok(y.includes('Tháng chưa in Hồ sơ tháng của năm 2026'), y);
+    assert.ok(y.includes('Tháng chưa in đủ Hồ sơ tháng của năm 2026'), y);
     assert.ok((await tc(page, '.arc-year[data-year="2027"]')).includes('Lưu trữ được từ 01/01/2029'));
     await page.screenshot({ path: path.join(SHOTS, 'archive-web.png'), fullPage: true });
     await page.click('[data-arc-year="2026"]');

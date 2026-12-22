@@ -142,8 +142,8 @@ function dossierPlan_(ctx, p) {
     if (r.archived_at) return;
     (runsBy[r.machine_id] = runsBy[r.machine_id] || {})[r.template_id] = true;
   });
-  var locks = activeLocks_();
-  var macs = readRows_('Machines').filter(function (m) {
+  var locks = activeLocks_(), lockRows = lockReady_() ? readRows_('MonthLocks') : [];
+  var macs = readRows_('Machines').map(function (m) { return macInYm_(m, ym, lockRows); }).filter(function (m) {
     if (!dossierAreaOk_(ctx, inArea, m.area_id)) return false;
     var asgs = asgBy[m.machine_id] || [], rt = runsBy[m.machine_id] || {};
     // Tháng đang chốt (d1.33): máy vào tập theo gán, mẫu lúc chốt (như lúc dựng phiếu qua monthData_)

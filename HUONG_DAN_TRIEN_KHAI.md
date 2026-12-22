@@ -1506,3 +1506,35 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.48`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Thử nhanh trên máy tính: Mẫu → mở một biểu có bảo dưỡng → gõ thêm vài chữ ở *Ghi chú* (chưa Lưu) → sửa lịch một việc bảo dưỡng rồi Lưu lịch → chữ vừa gõ vẫn còn. Bấm **Hủy** để không đổi mẫu; nhớ trả lại lịch bảo dưỡng nếu đã đổi.
+
+## Phần BE — Bản 1.0.0-d1.49: Rà soát phiên 4 — Việc của Trưởng bộ phận
+
+**Vì sao:** phiên 4 của `LO_TRINH_RA_SOAT.md` rà Chờ xử lý, xác nhận ngày, chốt/mở khóa tháng, chuẩn bị năm và lưu trữ năm. Lỗi nào cũng dựng lại được bằng test trước khi sửa.
+
+**Đã sửa — chốt tháng:**
+- **Biểu tuần nối hai tháng** (ví dụ 28/12–03/01) khi tháng 12 đã chốt: bản in lại tháng 12 giữ nguyên như lúc chốt. Lượt kiểm, lý do, cách xử lý ghi sau đó chỉ vào tháng 01.
+- Lượt tuần đó **đã in trong tháng 12** rồi mới chốt thì chỉ xem. Muốn sửa phải mở khóa tháng 12.
+- Tuần đó bỏ sót: vẫn hiện ở Chờ xử lý để ghi lý do. Trước đây biến mất.
+- **Máy chuyển khu vực** (đổi bên M&E) sau khi tháng cũ đã chốt: tháng đó vẫn khóa, vẫn in *Bản chốt*, vẫn nằm trong hồ sơ khu vực cũ. Trước đây máy đó sửa lại được tháng đã ký.
+- Máy chuyển khu vực sau khi **xác nhận ngày**: ngày đó vẫn khóa sửa, bản in vẫn có ✓.
+- **Bớt ca hoặc đổi giờ ca** sau khi chốt: bản in lại vẫn đủ các ca như lúc chốt (áp dụng cho tháng chốt từ bản này).
+- **Chốt tháng lúc 00:00–06:00 ngày 01:** chưa cho chốt, vì ca đêm của ngày cuối tháng còn đang kiểm. Từ giờ vào ca đầu thì chốt được.
+
+**Đã sửa — Chờ xử lý:**
+- **Một khu vực đã chốt tháng:** người phụ trách nhiều khu vực vẫn xác nhận ngày được cho các khu vực còn lại. Trước đây bị chặn cả ngày, việc nằm mãi trong danh sách.
+- **Đã ghi lý do bỏ sót, sau đó phiếu gửi muộn mới về:** kỳ đó là đã kiểm, bản in không còn ghi ở *Lý do bỏ sót*.
+- Phiếu bị máy chủ từ chối không còn che kỳ bỏ sót.
+- Nhắc xếp lịch bảo dưỡng năm mới: bỏ qua biểu chỉ còn gán cho máy đã ngừng.
+
+**Đã sửa — lưu trữ năm** (lần đầu dùng: năm 2026, từ 01/01/2028):
+- Không đạt chưa xử lý của năm đã lưu trữ: xử lý được, không kẹt ở Chờ xử lý.
+- Tệp lưu trữ giữ nguyên chữ: kỳ `2026-12`, mã `007`, ghi chú bắt đầu bằng dấu `=`. Trước đây Google tự đổi thành ngày, số hoặc công thức.
+- Nhắc *tháng chưa in đủ Hồ sơ tháng*: tháng mới in một biểu, hoặc mới in một khu vực, vẫn được nhắc.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/amazing-brown-s1p3j4/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.49`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh: Báo cáo → Hồ sơ tháng → chọn một tháng đã chốt → bản in lại vẫn ghi *Bản chốt* và số liệu như bản đã ký.

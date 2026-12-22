@@ -7,7 +7,8 @@
  * khóa gì, chốt báo MIGRATE_REQUIRED.
  * Điện nước: chỉ số tính kỳ theo cả các số sau nó (tiêu thụ ngày D = số đầu ngày D+1 − số đầu ngày D, NEEDS_REVIEW, mốc gốc) nên
  * chỉ số ở thời điểm t bị khóa khi có tháng đã chốt từ tháng của t trở về sau (cùng khu vực đồng hồ).
- * Giữ nguyên tháng đã chốt (d1.33): xem "Ảnh chụp lúc chốt" bên dưới. */
+ * Giữ nguyên tháng đã chốt (d1.33): xem "Ảnh chụp lúc chốt" bên dưới.
+ * Tuần nối hai tháng, máy chuyển khu vực sau khi chốt / xác nhận (d1.49): xem hai mục cùng tên bên dưới. */
 
 var MONTH_LOCK_SCHEMA_ = '1.4.0';
 
@@ -70,13 +71,120 @@ function monthLockedErr_(field, ym, row) {
   return e;
 }
 
-/** Ném MONTH_LOCKED khi ngày làm việc workDate thuộc tháng đã chốt của khu vực areaId (lượt kiểm, bất thường, bỏ sót, xác nhận ngày) */
-function assertMonthOpen_(workDate, areaId, field) {
-  assertNotArchived_(workDate, field || 'work_date');
+/**
+ * Ném MONTH_LOCKED khi ngày làm việc workDate thuộc tháng đã chốt của khu vực areaId (lượt kiểm, bất thường, bỏ sót, xác nhận ngày).
+ * archivedOk: không chặn năm đã lưu trữ (Không đạt chưa xử lý được giữ lại trong app để xử lý nốt, d1.49)
+ */
+function assertMonthOpen_(workDate, areaId, field, archivedOk) {
+  if (!archivedOk) assertNotArchived_(workDate, field || 'work_date');
   var ym = String(workDate || '').slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(ym)) return;
   var l = monthLockOf_(ym, areaId);
   if (l) throw validationError_([monthLockedErr_(field || 'work_date', ym)]);
+}
+
+/* ---------------- Máy chuyển khu vực sau khi chốt / xác nhận (d1.49) ----------------
+ * Khu vực máy lấy từ M&E nên đổi bất cứ lúc nào, còn dòng chốt / xác nhận ngày ghi theo khu vực. Lúc lấy danh sách từ M&E thấy máy đổi khu
+ * vực thì ghi khu vực cũ vào các dòng bị ảnh hưởng:
+ *  - MonthLocks.summary_json.mv = {machine_id: khu vực của máy trong tháng đó}: máy rời khu vực đã chốt thì tháng đó vẫn khóa, vẫn in
+ *    trong hồ sơ khu vực cũ; máy vào khu vực đã chốt thì tháng đó vẫn theo khu vực cũ (chưa chốt thì vẫn ghi được).
+ *  - DayConfirms.summary_json.mv = [machine_id]: ngày đã xác nhận ở khu vực cũ vẫn khóa sửa và in ✓ cho máy đó.
+ * App có cùng quy tắc ở js/data.js (areaOfMonth, confirmCovers). */
+var MOVE_CONFIRM_DAYS_ = 62;
+
+/** Khu vực của máy trong tháng ym (tháng đã chốt lúc máy còn ở khu vực khác thì là khu vực đó). rows: các dòng MonthLocks đọc sẵn */
+function macAreaYm_(mac, ym, rows) {
+  var cur = String((mac && mac.area_id) || '');
+  if (!mac) return cur;
+  if (!rows) rows = lockReady_() ? readRows_('MonthLocks') : [];
+  for (var i = 0; i < rows.length; i++) {
+    var l = rows[i], mv = l.ym === ym && !l.archived_at && l.summary_json ? l.summary_json.mv : null;
+    if (mv && mv[mac.machine_id] !== undefined) return String(mv[mac.machine_id]);
+  }
+  return cur;
+}
+
+/** Bản sao của máy với khu vực trong tháng ym (cùng đối tượng khi không đổi) */
+function macInYm_(mac, ym, rows) {
+  var a = macAreaYm_(mac, ym, rows);
+  return !mac || a === String(mac.area_id || '') ? mac : Object.assign({}, mac, { area_id: a });
+}
+
+/** Dòng xác nhận ngày c phủ máy macId đang ở khu vực areaId */
+function confirmCovers_(c, areaId, macId) {
+  if (c.area_id === '*' || c.area_id === areaId) return true;
+  var mv = c.summary_json && c.summary_json.mv;
+  return !!macId && Array.isArray(mv) && mv.indexOf(macId) >= 0;
+}
+
+/** Dòng MonthLocks, DayConfirms cần ghi thêm khi các dòng Machines sắp ghi (writes) có máy đổi khu vực */
+function areaMoveWrites_(writes) {
+  var was = {}, moved = [];
+  readRows_('Machines').forEach(function (m) { was[m.machine_id] = m; });
+  writes.forEach(function (w) {
+    if (w.sheet !== 'Machines' || w.mode !== 'update') return;
+    var o = was[w.row.machine_id], a = String((o && o.area_id) || ''), b = String(w.row.area_id || '');
+    if (o && a !== b) moved.push({ mac: o, from: a, to: b });
+  });
+  if (!moved.length) return [];
+  var out = [], areasBy = areasById_(), nowIso = isoVN_(now_());
+  var push = function (sheet, row, mv) {
+    var sj = Object.assign({}, row.summary_json && typeof row.summary_json === 'object' ? row.summary_json : {}, { mv: mv });
+    if (JSON.stringify(sj).length > 49000) return; // ô Sheet tối đa 50 000 ký tự
+    var u = Object.assign({}, row, { summary_json: sj, record_version: (row.record_version || 0) + 1, updated_at: nowIso, updated_by: SYSTEM_USER });
+    delete u.__row;
+    out.push({ sheet: sheet, mode: 'update', row: u });
+  };
+  var rows = lockReady_() ? readRows_('MonthLocks') : [];
+  rows.forEach(function (l) {
+    if (l.archived_at || l.status !== 'LOCKED' || l.area_id === '*' || arcIsArchived_(l.ym)) return;
+    var mv = Object.assign({}, l.summary_json && l.summary_json.mv), n = 0;
+    moved.forEach(function (x) {
+      if (macInYm_(x.mac, l.ym, rows) !== x.mac) return; // khu vực trong tháng này đã ghi ở lần chuyển trước
+      if ((areaChain_(x.from, areasBy).indexOf(l.area_id) >= 0) === (areaChain_(x.to, areasBy).indexOf(l.area_id) >= 0)) return;
+      mv[x.mac.machine_id] = x.from; n++;
+    });
+    if (n) push('MonthLocks', l, mv);
+  });
+  var since = addDaysIso_(todayVN_(), -MOVE_CONFIRM_DAYS_);
+  var confirms = readRowsWhere_('DayConfirms', ['work_date'], function (c) { return String(c.work_date) >= since; }).filter(function (c) { return !c.archived_at; });
+  confirms.forEach(function (c) {
+    if (c.area_id === '*') return;
+    var old = (c.summary_json && c.summary_json.mv) || [];
+    var add = moved.filter(function (x) { return c.area_id === x.from && old.indexOf(x.mac.machine_id) < 0; }).map(function (x) { return x.mac.machine_id; });
+    if (add.length) push('DayConfirms', c, old.concat(add));
+  });
+  return out;
+}
+
+/* ---------------- Tuần nối hai tháng (d1.49) ----------------
+ * Lượt kiểm, bất thường, lý do của tuần nối hai tháng in ở cả hai tháng (d1.46) nhưng khóa theo tháng của ngày làm việc. Tháng kia đã chốt:
+ * bản ghi có trước lúc chốt đã nằm trong bản đã ký → không sửa được (assertSpillOpen_); bản ghi sau lúc chốt không vào bản in lại của tháng
+ * đó (frozenMonth_), chỉ in ở tháng còn mở. */
+
+/** Tháng kia của kỳ tuần nối hai tháng ('' khi tuần nằm gọn trong một tháng hoặc không phải kỳ tuần) */
+function spillYm_(r) {
+  var wd = String((r && r.work_date) || '').slice(0, 10);
+  if (!r || !/^\d{4}-W\d{2}$/.test(String(r.period_key || '')) || !isDateStr_(wd)) return '';
+  var mon = addDaysIso_(wd, 1 - (new Date(wd + 'T00:00:00Z').getUTCDay() || 7));
+  var a = mon.slice(0, 7), b = addDaysIso_(mon, 6).slice(0, 7);
+  return a === b ? '' : (wd.slice(0, 7) === a ? b : a);
+}
+
+/** Sửa bản ghi đã có (lượt kiểm, lý do bỏ sót) của tuần nối hai tháng đã in trong tháng kia rồi chốt → ném MONTH_LOCKED của tháng đó */
+function assertSpillOpen_(r, mac, field) {
+  var ym = spillYm_(r);
+  if (!ym || arcIsArchived_(ym)) return;
+  var l = monthLockOf_(ym, macAreaYm_(mac, ym));
+  if (l && String(r.created_at || '') <= String(l.locked_at || '')) throw validationError_([monthLockedErr_(field || 'work_date', ym)]);
+}
+
+/** Bản ghi của tháng đã chốt lúc `at` nhìn như lúc chốt: bỏ bản ghi tuần nối hai tháng thêm sau đó; xử lý sau đó coi như chưa xử lý */
+function spillAt_(list, ym, at) {
+  return (list || []).filter(function (r) { return String(r.work_date || '').slice(0, 7) === ym || String(r.created_at || '') <= at; }).map(function (r) {
+    if (r.status !== 'RESOLVED' || String(r.work_date || '').slice(0, 7) === ym || String(r.resolved_at || '') <= at) return r;
+    return Object.assign({}, r, { status: 'OPEN', resolution_vi: '', resolution_zh: '', resolved_by: '', resolved_at: '' });
+  });
 }
 
 /** Tháng đã chốt sớm nhất ≥ tháng của thời điểm `at` phủ khu vực đồng hồ (chỉ số, sự kiện đồng hồ); null nếu không có */
@@ -152,6 +260,7 @@ var LOCK_FRZ_MAX_ = 45000;
  *  cal: {off_weekdays, off_dates_json (chỉ ngày trong tháng)}
  *  tpl: {template_id: {r revision, f frequency, s shifts, o off_days, a active, c form_code, n [name_vi, name_zh], p {item_key: [ngày KH trong tháng]}}}
  *  asg: {assignment_id: [start_date, on (gán + máy còn dùng lúc chốt: 1|0), overrides_json?]} — gán của máy thuộc khu vực
+ *  sh: giờ ca lúc chốt (d1.49 — bớt ca sau đó không làm mất bảng của ca đó)
  */
 function lockFreeze_(ym, areaId, areasBy, macs, asgs, tpls, runs) {
   var macIn = {};
@@ -184,7 +293,7 @@ function lockFreeze_(ym, areaId, areasBy, macs, asgs, tpls, runs) {
     off_weekdays: wd === null || wd === undefined ? '' : String(wd),
     off_dates_json: (Array.isArray(od) ? od : []).filter(function (o) { return o && String(o.d).slice(0, 7) === ym; })
   };
-  var frz = { v: 1, cal: cal, tpl: tpl, asg: asg };
+  var frz = { v: 1, cal: cal, tpl: tpl, asg: asg, sh: shiftsCfg_().map(function (s) { return { no: Number(s.no), start: s.start, end: s.end }; }) };
   if (JSON.stringify(frz).length <= LOCK_FRZ_MAX_) return frz;
   // Quá lớn: bỏ tiêu chuẩn riêng (bản in lại dùng tiêu chuẩn riêng hiện tại), vẫn quá thì không chụp (như trước d1.33)
   Object.keys(asg).forEach(function (k) { asg[k] = asg[k].slice(0, 2); });
@@ -218,7 +327,7 @@ function lockFrozenFor_(ym, areaId, locks, areasBy) {
 
 /**
  * Dữ liệu tháng của một máy (monthData_) theo ảnh chụp lúc chốt khi tháng đang chốt: mẫu, gán thay bằng bản lúc chốt; md.frz =
- * {cal (lịch nghỉ lúc chốt), lock_id, at, changed (mẫu đã đổi phiên bản sau khi chốt)}. Máy coi như còn dùng (cờ on của gán đã gồm máy
+ * {cal (lịch nghỉ lúc chốt), shifts (giờ ca lúc chốt | null), lock_id, at, changed (mẫu đã đổi phiên bản sau khi chốt)}. Máy coi như còn dùng (cờ on của gán đã gồm máy
  * còn dùng lúc chốt). Gán tạo sau khi chốt: không tính tháng đó. Không có ảnh chụp: trả nguyên md.
  */
 function frozenMonth_(md, locks, areasBy) {
@@ -248,10 +357,12 @@ function frozenMonth_(md, locks, areasBy) {
     if (!fz.nov) o.overrides_json = x[2] || null;
     return o;
   });
-  return Object.assign({}, md, {
+  var out = Object.assign({}, md, {
     machine: Object.assign({}, md.machine, { active: true }), templates: templates, assignments: assignments,
-    frz: { cal: fz.cal, lock_id: l.lock_id, at: l.locked_at, changed: changed }
+    frz: { cal: fz.cal, shifts: Array.isArray(fz.sh) && fz.sh.length ? fz.sh : null, lock_id: l.lock_id, at: l.locked_at, changed: changed }
   });
+  ['runs', 'abnormals', 'missed'].forEach(function (k) { if (md[k]) out[k] = spillAt_(md[k], md.ym, String(l.locked_at || '')); });
+  return out;
 }
 
 /* ---------------- Chặn sửa ngày của tháng đã chốt (d1.33) ---------------- */
@@ -338,7 +449,8 @@ function monthLock_(ctx) {
   assertLockReady_();
   var p = ctx.req.payload || {};
   var ym = monthLockYm_(p);
-  if (ym >= todayVN_().slice(0, 7)) throw validationError_([fieldError_('ym', 'MONTH_NOT_ENDED')]);
+  // Tháng hết khi ngày làm việc cuối tháng đã hết (vào ca đầu ngày 01): 02:00 ngày 01 ca 3 của ngày cuối tháng còn đang kiểm (d1.49)
+  if (periodSpan_('MONTH', monthPeriods_('MONTH', ym)[0]).end > nowEffMs_()) throw validationError_([fieldError_('ym', 'MONTH_NOT_ENDED')]);
   var mine = userAreas_(ctx.user);
   var want = Array.isArray(p.area_ids) && p.area_ids.length ? p.area_ids.map(String) : (mine.length ? mine : ['*']);
   if (mine.length && want.some(function (a) { return a === '*' || mine.indexOf(a) < 0; })) throw apiError_('FORBIDDEN');
@@ -348,11 +460,12 @@ function monthLock_(ctx) {
   return executeWrite_(ctx, {
     entity_type: 'MONTH', entity_id: ym,
     build: function () {
-      var have = readRows_('MonthLocks').filter(function (l) { return !l.archived_at && l.status === 'LOCKED' && l.ym === ym; });
+      var lockRows = readRows_('MonthLocks');
+      var have = lockRows.filter(function (l) { return !l.archived_at && l.status === 'LOCKED' && l.ym === ym; });
       var todo = want.filter(function (a) { return a === '*' ? !have.some(function (l) { return l.area_id === '*'; }) : !lockCovering_(have, a, areasBy); });
       if (!todo.length) throw validationError_([fieldError_('ym', 'ALREADY_LOCKED')]);
       var macArea = {};
-      var macs = readRows_('Machines');
+      var macs = readRows_('Machines').map(function (m) { return macInYm_(m, ym, lockRows); }); // khu vực của máy trong tháng (d1.49)
       macs.forEach(function (m) { macArea[m.machine_id] = m.area_id; });
       var asgs = readRows_('Assignments'), tpls = readRows_('Templates');
       var inMonth = function (r) { return String(r.work_date || '').slice(0, 7) === ym && !r.archived_at; };

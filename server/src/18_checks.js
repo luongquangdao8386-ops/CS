@@ -3,9 +3,9 @@
  * mục Không đạt sinh dòng Abnormals (Trưởng bộ phận xử lý). */
 
 /** Ngày đã được trưởng bộ phận xác nhận cho khu vực của máy → lượt kiểm khóa sửa */
-function dayLocked_(workDate, areaId, confirms) {
+function dayLocked_(workDate, areaId, confirms, macId) {
   return (confirms || findAll_('DayConfirms', 'work_date', workDate)).some(function (c) {
-    return c.work_date === workDate && !c.archived_at && (c.area_id === '*' || c.area_id === areaId);
+    return c.work_date === workDate && !c.archived_at && confirmCovers_(c, areaId, macId);
   });
 }
 
@@ -234,9 +234,11 @@ function checkSubmit_(ctx) {
         var dup = findAllWhere2_('Runs', 'period_key', periodKey, 'assignment_id', asg.assignment_id).filter(function (r) { return !r.archived_at; })[0];
         if (dup) throw apiError_('VALIDATION_ERROR', { existing: projectRow_(ctx, dup) }, [fieldError_('run_id', 'RUN_EXISTS')]);
       }
-      if (dayLocked_(wd, mac.area_id)) throw validationError_([fieldError_('work_date', 'RUN_LOCKED')]);
+      var area = macAreaYm_(mac, String(wd).slice(0, 7));
+      if (dayLocked_(wd, area, null, mac.machine_id)) throw validationError_([fieldError_('work_date', 'RUN_LOCKED')]);
       // Tháng đã chốt (d1.22): lượt mới, sửa lượt, bản offline gửi muộn đều bị từ chối
-      assertMonthOpen_(wd, mac.area_id, 'work_date');
+      assertMonthOpen_(wd, area, 'work_date');
+      if (now) assertSpillOpen_(now, mac, 'work_date');
       // Ai ghi từng mục (d1.25): người bảo dưỡng ghi thêm việc bảo dưỡng vào phiếu người kiểm đã lưu (và ngược lại). Người kiểm cấp 2
       // không phải chủ phiếu chỉ được điền mục còn trống / sửa mục mình đã ghi; chủ phiếu và Trưởng bộ phận sửa được mọi mục (ghi tên người sửa)
       var others = !!now && now.checked_by !== ctx.user.user_id;
@@ -310,8 +312,9 @@ function checkSubmit_(ctx) {
 function monthData_(machineId, ym) {
   if (!/^\d{4}-\d{2}$/.test(ym)) throw validationError_([fieldError_('ym', 'INVALID_VALUE')]);
   assertNotArchived_(ym, 'ym');
-  var mac = findOne_('Machines', 'machine_id', machineId);
-  if (!mac) throw apiError_('NOT_FOUND');
+  var macNow = findOne_('Machines', 'machine_id', machineId);
+  if (!macNow) throw apiError_('NOT_FOUND');
+  var mac = macInYm_(macNow, ym); // tháng đã chốt: khu vực lúc chốt (d1.49)
   var inMonth = function (r) { return inMonthPer_(r, ym) && !r.archived_at; };
   // Lọc theo máy + tháng trên hai cột trước, chỉ đọc trọn các dòng của tháng (không đọc mọi lượt kiểm từ trước tới nay của máy)
   // Tuần nối hai tháng (d1.46): lượt kiểm, bất thường, lý do của tuần đó thuộc cả hai tháng (inMonthPer_)
@@ -320,7 +323,7 @@ function monthData_(machineId, ym) {
   var runs = readRowsWhere_('Runs', perCols, macMonth).filter(inMonth);
   var abn = readRowsWhere_('Abnormals', perCols, macMonth).filter(function (a) { return inMonth(a) && a.status !== 'CANCELLED'; });
   var missed = readRowsWhere_('MissedReasons', perCols, macMonth).filter(inMonth);
-  var confirms = readRows_('DayConfirms').filter(function (c) { return inMonth(c) && (c.area_id === '*' || c.area_id === mac.area_id); });
+  var confirms = readRows_('DayConfirms').filter(function (c) { return inMonth(c) && confirmCovers_(c, mac.area_id, mac.machine_id); });
   var asg = findAll_('Assignments', 'machine_id', mac.machine_id).filter(function (a) { return !a.archived_at; });
   var tplIds = {};
   asg.forEach(function (a) { tplIds[a.template_id] = true; });
@@ -328,7 +331,14 @@ function monthData_(machineId, ym) {
   var templates = readRows_('Templates').filter(function (t) { return tplIds[t.template_id]; });
   var area = mac.area_id ? findOne_('Areas', 'area_id', mac.area_id) : null;
   // Tháng đang chốt có ảnh chụp lúc chốt (d1.33): mẫu, gán, lịch nghỉ như bản đã ký
-  return dropSpill_(frozenMonth_({ machine: mac, area: area, ym: ym, runs: runs, abnormals: abn, missed: missed, confirms: confirms, assignments: asg, templates: templates }));
+  return dropRan_(dropSpill_(frozenMonth_({ machine: mac, area_now: macNow.area_id, area: area, ym: ym, runs: runs, abnormals: abn, missed: missed, confirms: confirms, assignments: asg, templates: templates })));
+}
+
+/** Bỏ lý do bỏ sót của kỳ sau đó đã có lượt kiểm (phiếu offline gửi muộn, ghi bù — d1.49); chạy sau frozenMonth_: tháng đã chốt giữ như lúc chốt */
+function dropRan_(md) {
+  var ran = {};
+  md.runs.forEach(function (r) { ran[r.assignment_id + '|' + r.period_key] = true; });
+  return Object.assign({}, md, { missed: md.missed.filter(function (m) { return !ran[m.assignment_id + '|' + m.period_key]; }) });
 }
 
 /**
@@ -346,11 +356,16 @@ function dropSpill_(md) {
   return Object.assign({}, md, { runs: md.runs.filter(f), abnormals: md.abnormals.filter(f), missed: md.missed.filter(f) });
 }
 
+/** Xem tháng của một máy: người phụ trách khu vực hiện tại của máy, hoặc khu vực của máy trong tháng đó (đã chốt rồi mới chuyển, d1.49) */
+function assertMonthRead_(ctx, md) {
+  if (!areaAllowed_(ctx.user, md.area_now)) assertMachineAreaRead_(ctx, md.machine);
+}
+
 /** check.month {machine_id, ym} — lượt kiểm, bất thường, lý do bỏ sót, xác nhận ngày của một máy trong một tháng */
 function checkMonth_(ctx) {
   var p = ctx.req.payload || {};
   var md = monthData_(p.machine_id, trimStr_(p.ym));
-  assertMachineAreaRead_(ctx, md.machine);
+  assertMonthRead_(ctx, md);
   var pr = function (list) { return list.map(function (r) { return projectRow_(ctx, r); }); };
   var out = {
     machine: projectRow_(ctx, md.machine), area: md.area ? projectRow_(ctx, md.area) : null, ym: md.ym, runs: pr(md.runs), abnormals: pr(md.abnormals),
@@ -358,7 +373,7 @@ function checkMonth_(ctx) {
   };
   // Tháng đã chốt (d1.33): lịch nghỉ lúc chốt + hạng mục của phiên bản mẫu lúc chốt (app chỉ giữ phiên bản hiện tại)
   if (md.frz) {
-    out.frz = { cal: md.frz.cal, at: md.frz.at };
+    out.frz = { cal: md.frz.cal, at: md.frz.at, shifts: md.frz.shifts };
     out.items = [];
     md.templates.forEach(function (t) {
       if (md.frz.changed.indexOf(t.template_id) >= 0) out.items = out.items.concat(pr(templateItems_(t.template_id, t.revision)));

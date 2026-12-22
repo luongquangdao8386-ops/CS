@@ -185,9 +185,9 @@ function shiftsOk_(list) {
   });
 }
 
-/** Ca của mẫu theo ca còn trong giờ ca đang cài (Quản trị bớt ca 3 thì mẫu "1,2,3" chỉ còn ca 1, 2) */
-function tplShifts_(tpl) {
-  var have = shiftsCfg_().map(function (s) { return String(s.no); });
+/** Ca của mẫu theo ca còn trong giờ ca đang cài (Quản trị bớt ca 3 thì mẫu "1,2,3" chỉ còn ca 1, 2). cfg: giờ ca lúc chốt tháng (d1.49) */
+function tplShifts_(tpl, cfg) {
+  var have = (cfg || shiftsCfg_()).map(function (s) { return String(s.no); });
   return String((tpl && tpl.shifts) || '').split(',').map(function (x) { return x.trim(); })
     .filter(function (x, i, a) { return x && have.indexOf(x) >= 0 && a.indexOf(x) === i; });
 }
@@ -411,10 +411,10 @@ function vnMs_(iso, min) { return Date.parse(iso + 'T00:00:00+07:00') + min * 60
 /**
  * Mốc bắt đầu và kết thúc (ms) của một kỳ: ca theo giờ ca (ca qua nửa đêm kết thúc ngày hôm sau; ca bắt đầu trước giờ vào ca đầu
  * tiên thuộc ngày hôm sau), ngày từ giờ vào ca đầu tiên tới hôm sau, tuần Thứ Hai–Chủ nhật, tháng trọn tháng.
- * Kỳ chưa kết thúc thì chưa tính là bỏ sót; kỳ chưa bắt đầu để trống.
+ * Kỳ chưa kết thúc thì chưa tính là bỏ sót; kỳ chưa bắt đầu để trống. cfg: giờ ca lúc chốt tháng (d1.49), không có thì giờ ca đang cài.
  */
-function periodSpan_(freq, per, shift) {
-  var shifts = shiftsCfg_();
+function periodSpan_(freq, per, shift, cfg) {
+  var shifts = cfg || shiftsCfg_();
   var dayStart = hhmmMin_(shifts[0].start);
   if (freq === 'SHIFT') {
     var s = shifts.filter(function (x) { return String(x.no) === String(shift); })[0] || shifts[0];

@@ -150,3 +150,50 @@ export function linkMe(env, feed = meFeed()) {
   env.props.setProperty('ME_FEED_KEY', ME_KEY);
   return state;
 }
+
+/**
+ * Dữ liệu cho test việc của Trưởng bộ phận (d1.49): máy chủ + owner + M&E giả; s.at(iso) chuyển giờ và đăng nhập lại; s.tpl() tạo biểu rồi
+ * gán cho các máy; s.check() ghi lượt kiểm; s.grid() / s.pdf() bản in một tháng; s.move() đổi khu vực máy bên M&E rồi lấy về
+ */
+export function deptSetup(now) {
+  const ok = (r) => { if (!r.ok) throw new Error(JSON.stringify(r).slice(0, 600)); return r; };
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const env = freshServer({ now });
+  ownerClient(env);
+  const link = linkMe(env);
+  env.g.dbReset_();
+  env.g.syncMachines_(true);
+  const s = { env, link, owner: null };
+  s.at = (iso) => {
+    env.clock.offset = Date.parse(iso) - Date.now();
+    env.g.dbReset_(); env.g.cache_().remove('sys:state');
+    s.owner = makeClient(env);
+    ok(s.owner.login(OWNER_CODE, OWNER_PIN)); ok(s.owner.pin(OWNER_PIN));
+    return s.owner;
+  };
+  s.at(now);
+  s.mac = (code) => env.rows('Machines').find((m) => m.machine_code === code).machine_id;
+  s.tpl = (frequency, codes, extra = {}) => {
+    const tid = uuid(), asg = {};
+    const r = ok(s.owner.write('template.edit', { template_id: tid, name_vi: 'Biểu ' + frequency, frequency, items: [
+      { name_vi: 'Nhiệt độ', input_type: 'NUMBER', unit: '°C', std_type: 'MAX', std_max: 60 }], ...extra }));
+    for (const c of codes) { asg[c] = uuid(); ok(s.owner.write('assignment.edit', { assignment_id: asg[c], machine_id: s.mac(c), template_id: tid })); }
+    return { tid, asg, key: r.data.items[0].item_key };
+  };
+  s.check = (t, code, work_date, v = 50, extra = {}, ver = 0, c = s.owner) => c.write('check.submit', { run_id: uuid(), assignment_id: t.asg[code], template_revision: 1, work_date,
+    results: [{ item_key: t.key, value: v, note: v > 60 ? 'nóng' : '' }], ...extra }, { expected_version: ver });
+  s.md = (code, ym) => { env.g.dbReset_(); return env.g.monthData_(s.mac(code), ym); };
+  s.grid = (code, ym, tid, shift = '') => {
+    const md = s.md(code, ym), g = env.g.monthGrid_(md, md.templates.find((t) => t.template_id === tid), shift, { list: [], map: {} });
+    return plain({ head: g.head, rows: g.rows, counts: g.counts, missed: g.missed, excused: g.excused, open: md.abnormals.map((a) => [a.period_key, a.status]) });
+  };
+  s.pdf = (code, ym) => Buffer.from(ok(s.owner.call('report.pdf', { machine_id: s.mac(code), ym })).data.content_b64, 'base64').toString('utf8');
+  s.move = (code, area) => {
+    const f = meFeed({ rev: 'r' + uuid() });
+    link.feed = { ...f, equipment: f.equipment.map((q) => (q.equipment_code === code ? { ...q, location_id: area } : q)) };
+    env.g.dbReset_();
+    env.g.syncMachines_(true);
+    env.g.dbReset_();
+  };
+  return s;
+}

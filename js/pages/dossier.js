@@ -6,7 +6,8 @@
 // Chốt tháng (d1.22): in, ký xong thì bấm Chốt tháng (PIN) — không ai ghi, sửa dữ liệu tháng đó nữa; mở khóa có lý do + PIN, giữ lịch sử.
 import { bi, biText, esc, api, resMsg, fmtDateTime, nameText, b64ToBytes } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, mapOf, inMyAreas, myAreas, today, can, users, userName, areaChain, lockChecker, macCmp } from '../data.js';
+import { recs, mapOf, inMyAreas, myAreas, today, nowMs, shifts, can, users, userName, areaChain, lockChecker, macCmp } from '../data.js';
+import { shiftAt } from '../judge.js';
 import { busy, writeWithPin, writeFail } from '../form.js';
 import { app, afterCommit } from '../app.js';
 import { ymOf, addMonths, ymLabel } from './month.js';
@@ -141,7 +142,8 @@ async function renderLock(view, again) {
   const rows = all.filter((l) => !mine.length || l.area_id === '*' || mineChain.has(String(l.area_id)))
     .sort((a, b) => String(b.locked_at).localeCompare(String(a.locked_at)));
   const unlockable = active.filter((l) => (mine.length ? mine.includes(String(l.area_id)) : true));
-  const ended = ym < ymOf(today());
+  // Tháng hết khi ngày làm việc cuối tháng đã hết (vào ca đầu ngày 01), như máy chủ (d1.49)
+  const ended = ym < ymOf(shiftAt(new Date(nowMs()), shifts()).work_date);
   const online0 = online();
   const canLock = await can('month.lock');
   const areaName = (id) => (id === '*' ? biText('lock.all_plant') : areaText(areas.get(id)) || id);
@@ -173,7 +175,7 @@ async function lockMonth(ym, btn, again, scopeTxt) {
   const locked = await lockChecker();
   const openN = (await recs('ABNORMAL')).filter((a) => {
     const area = (macs.get(a.machine_id) || {}).area_id;
-    return a.status === 'OPEN' && String(a.work_date).slice(0, 7) === ym && inMyAreas(area) && !locked(a.work_date, area);
+    return a.status === 'OPEN' && String(a.work_date).slice(0, 7) === ym && inMyAreas(area) && !locked(a.work_date, area, a.machine_id);
   }).length;
   const lp = lastPrint && lastPrint.ym === ym ? lastPrint : null;
   const warn = [];
