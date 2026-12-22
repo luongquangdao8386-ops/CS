@@ -301,7 +301,11 @@ function meterEdit_(ctx) {
           row.i18n_meta = Object.assign({}, row.i18n_meta || {});
           trF.forEach(function (f) { if (tr.meta[f]) row.i18n_meta[f] = tr.meta[f]; else delete row.i18n_meta[f]; });
         }
-        if (p.area_id !== undefined) row.area_id = newArea;
+        if (p.area_id !== undefined) {
+          // Đổi khu vực (d1.47): mọi máy tải lại toàn bộ như khi máy đổi khu vực — người khu vực mới nhận cả giai đoạn, chỉ số cũ
+          if (newArea !== String(row.area_id || '')) su.data_rev = ['INT', Number(stateGet_(st, 'data_rev', 0)) + 1];
+          row.area_id = newArea;
+        }
         if (p.parent_meter_id !== undefined) row.parent_meter_id = p.parent_meter_id || '';
         if (p.serial !== undefined) row.serial = trimStr_(p.serial);
         if (p.note !== undefined) row.note = trimStr_(p.note);

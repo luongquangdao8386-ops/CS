@@ -324,6 +324,8 @@ function meterImportPlan_(ctx, p, opts) {
     } else {
       var mrow = clone_(cur); delete mrow.__row;
       memTouch_(ctx, reg, 'Meters', mrow);
+      // Đổi khu vực: mọi máy tải lại toàn bộ (như meter.edit, d1.47)
+      if (opts.commit && q.area_id !== undefined && q.area_id !== String(cur.area_id || '')) su.data_rev = ['INT', Number(stateGet_(opts.st, 'data_rev', 0)) + 1];
       ['meter_code', 'area_id', 'parent_meter_id', 'read_freq', 'serial', 'note'].forEach(function (f) { if (q[f] !== undefined) mrow[f] = q[f]; });
       if (q.active !== undefined) mrow.active = q.active;
       if (q.loss_tol_pct !== undefined) mrow.loss_tol_pct = q.loss_tol_pct === null ? '' : q.loss_tol_pct;

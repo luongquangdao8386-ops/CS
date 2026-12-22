@@ -33,6 +33,7 @@ var SYNC_SHAPE_ = 1;
 /** Trang bootstrap gọn (pack): tối đa ~1,5 MB hoặc 5000 bản ghi mỗi trang */
 var SYNC_PAGE_BYTES_ = 1500000;
 var SYNC_PACK_PAGE_ROWS_ = 5000;
+var SYNC_PAGE_MIN_MS_ = 4000;
 /**
  * Phần tĩnh của một kết quả trong lượt kiểm (tên hạng mục, kiểu nhập, tiêu chuẩn, chữ tiêu chuẩn…): giống nhau ở mọi lượt kiểm
  * cùng hạng mục → gửi một lần trong `dict` của phản hồi; phần giá trị (✓ Đạt…) cũng vậy. Kết quả chỉ còn {"$s", "$v"}. Một lượt ~9,7 KB → ~1,3 KB.
@@ -206,7 +207,9 @@ function syncBootstrap_(ctx) {
   var pageSize = pack ? SYNC_PACK_PAGE_ROWS_ : Math.min(2000, setting_('sync_page_size') || 500);
   var maxBytes = pack ? SYNC_PAGE_BYTES_ : Infinity;
   var tok = String(p.page_token || '0:0').split(':');
-  var ei = Number(tok[0]) || 0, off = Number(tok[1]) || 0;
+  // Trang sau bắt đầu ngay sau dòng cuối đã xét của trang trước (tìm theo khóa, d1.47): giữa hai trang danh sách có thể đổi — qua nửa đêm
+  // cửa sổ ngày trượt, dòng bị lưu trữ/xóa — tính theo vị trí thì sót dòng. Dòng đó không còn → gửi lại loại này từ đầu (app bỏ bản trùng)
+  var ei = Number(tok[0]) || 0, after = tok[2] ? decodeURIComponent(tok[2]) : '';
   var st = readState_();
   var cursor = p.page_token && p.sync_cursor ? Number(p.sync_cursor) : Number(stateGet_(st, 'sync_revision', 0));
   var ents = SYNC_ENTITIES_;
@@ -228,9 +231,15 @@ function syncBootstrap_(ctx) {
       if (ent.lock && !lockOk) continue;
       if (count && Date.now() - t0 > budget) { next = ei + ':0'; break; }
       var rows = syncRows_(ent, aux, null);
+      var key = sheetSchema_(ent.sheet).key;
       var list = records[ent.type] = records[ent.type] || [];
-      for (var i = off; i < rows.length; i++) {
-        if (count >= pageSize || bytes + (aux.dictBytes || 0) >= maxBytes || Date.now() - t0 > budget) { next = ei + ':' + i; break; }
+      var i = 0, t1 = Date.now(), n0 = count;
+      if (after) { for (var j = 0; j < rows.length; j++) if (String(rows[j][key]) === after) { i = j + 1; break; } }
+      after = '';
+      for (; i < rows.length; i++) {
+        // Hết giờ thì dừng, nhưng đọc bảng lâu hơn hạn cũng phải gửi được ít nhất vài giây bản ghi (không thì trang rỗng lặp mãi)
+        var late = count > n0 && Date.now() - t0 > budget && Date.now() - t1 > SYNC_PAGE_MIN_MS_;
+        if (count && (count >= pageSize || bytes + (aux.dictBytes || 0) >= maxBytes || late)) { next = ei + ':' + i + (i ? ':' + encodeURIComponent(String(rows[i - 1][key])) : ''); break; }
         if (rows[i].archived_at) continue;
         var o = syncProject_(ctx, ent, rows[i], aux);
         if (!o) continue;
@@ -238,7 +247,6 @@ function syncBootstrap_(ctx) {
         count++;
         if (pack) bytes += JSON.stringify(o).length + 1;
       }
-      off = 0;
       if (next) break;
     }
   }
@@ -290,7 +298,9 @@ function syncChanges_(ctx) {
   ents.forEach(function (ent) {
     var key = sheetSchema_(ent.sheet).key;
     syncRows_(ent, aux, cursor).forEach(function (r) {
-      if (!(Number(r.sync_revision || 0) > cursor)) return;
+      var rr = Number(r.sync_revision || 0);
+      // rr > head: thao tác khác đang ghi dở (ghi dòng trước, nâng mốc sau) → lần sau lấy trọn, không để con trỏ vượt mốc
+      if (!(rr > cursor) || rr > head) return;
       var o = r.archived_at ? null : syncProject_(ctx, ent, r, aux);
       // Hạng mục của phiên bản mẫu cũ không gửi xóa (app chỉ dùng phiên bản hiện tại của mẫu)
       if (!o && ent.currentRev && !r.archived_at) return;
@@ -395,7 +405,7 @@ function syncOpStatus_(ctx) {
   if (!ex || ex.user_id !== ctx.user.user_id) return { operation_id: id, state: 'NOT_FOUND' };
   return {
     operation_id: id, state: ex.state, result_code: ex.result_code, action: ex.action,
-    committed_at: ex.committed_at, result: ex.result_json || null,
-    record_version: ex.result_json ? ex.result_json.record_version : null
+    committed_at: ex.committed_at, result: ex.state === 'COMMITTED' ? ex.result_json || null : null,
+    record_version: ex.state === 'COMMITTED' && ex.result_json ? ex.result_json.record_version : null
   };
 }

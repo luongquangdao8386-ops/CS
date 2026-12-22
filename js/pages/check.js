@@ -9,7 +9,7 @@ import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeri
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
 import { meDueLive, meItemsFor, meCardHtml } from '../me-pm.js';
-import { app, syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
+import { syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
 import { navigate, refresh } from '../router.js';
 
 const MAX_PHOTOS = 3;
@@ -167,7 +167,8 @@ export async function renderCheck(view, { shell, params, query }) {
   if (takenBy.size) for (const r of run.results_json || []) if (takenBy.has(r.item_key)) vals[r.item_key] = valFromResult(r);
   if (notMine) overallNote = run.note || '';
   const runId = run ? run.run_id : (queued ? queued.payload.run_id : (draft && draft.run_id) || uuid());
-  const photos = {}; // item_key → [{id, b64, thumb_b64, url}]
+  // item_key → [{id, b64, thumb_b64}]; ảnh nằm trong nháp như chữ đang gõ (d1.47: iPhone tắt app lúc mở máy ảnh, app lên bản mới… thì ảnh còn)
+  const photos = (draft && draft.photos) || {};
   items.forEach((it) => { if (!vals[it.item_key]) vals[it.item_key] = {}; });
   const docs = run ? (await recs('DOCUMENT')).filter((d) => d.parent_run_id === run.run_id) : [];
 
@@ -385,7 +386,7 @@ export async function renderCheck(view, { shell, params, query }) {
   function saveDraftNow() {
     if (ro) return;
     clearTimeout(draftTimer);
-    saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value });
+    saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value, photos }).catch((e) => console.warn('draft', e));
   }
 
   // ---- Sự kiện ----
@@ -443,7 +444,7 @@ export async function renderCheck(view, { shell, params, query }) {
     try {
       const p = await processPhoto(file);
       list.push({ id: uuid(), b64: await blobToB64(p.main), thumb_b64: await blobToB64(p.thumb) });
-      paint(i);
+      paint(i); saveDraftNow();
     } catch (err) { toast(bi('chk.photo_fail'), 'err'); }
   });
   const ub = $('#ck-unlock', R);
@@ -512,7 +513,7 @@ export async function renderCheck(view, { shell, params, query }) {
       toast(bi(s.fail ? 'chk.saved_fail' : 'chk.saved'), 'ok');
       await updateSyncStatus();
       navigate('/today', { replace: true });
-      if (navigator.onLine && !app.offline) syncNow({ quiet: true }).then(refreshAfterSend);
+      if (navigator.onLine) syncNow({ quiet: true }).then(refreshAfterSend);
     } catch (err) {
       sv.disabled = false;
       toast(esc(err && err.message), 'err');

@@ -52,8 +52,13 @@ function docUpload_(ctx) {
 
   // Đã có thao tác này → không tạo thêm file
   var ex = findOne_('Operations', 'operation_id', ctx.req.operation_id);
-  if (ex) return withWriteLock_(function () { return existingOpResponse_(ctx, ex, payloadHash_(ctx)); });
-  if (findRowNums_('Documents', 'document_id', p.document_id).length) throw validationError_([fieldError_('document_id', 'ID_EXISTS')]);
+  var saved = findRowNums_('Documents', 'document_id', p.document_id).length > 0;
+  // (lần trước đứt trước khi ghi dòng ảnh → đi tiếp: tạo tệp mới, executeWrite_ bỏ thao tác dở và ghi lại từ đầu)
+  if (ex && (saved || ex.state !== 'PREPARED')) {
+    var prev = withWriteLock_(function () { return existingOpResponse_(ctx, ex, payloadHash_(ctx)); });
+    if (prev) return prev;
+  }
+  if (saved) throw validationError_([fieldError_('document_id', 'ID_EXISTS')]);
 
   var bytes = b64d_(p.content_b64);
   if (bytes.length > setting_('doc_max_bytes')) throw validationError_([fieldError_('content_b64', 'FILE_TOO_LARGE')]);
@@ -98,7 +103,10 @@ function docUpload_(ctx) {
       }
     });
   } catch (e) {
-    trashQuietly_(file); trashQuietly_(thumb);
+    // Dòng ảnh đã ghi (đứt ở bước sau) thì giữ tệp: gửi lại sẽ dùng chính tệp này; không kiểm được cũng giữ
+    var keep = true;
+    try { keep = findRowNums_('Documents', 'drive_file_id', file.getId()).length > 0; } catch (e2) { /* giữ tệp */ }
+    if (!keep) { trashQuietly_(file); trashQuietly_(thumb); }
     throw e;
   }
   if (res.code === 'DUPLICATE_OPERATION') { trashQuietly_(file); trashQuietly_(thumb); }

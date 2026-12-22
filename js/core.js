@@ -234,6 +234,14 @@ export const idb = {
   get: (db, store, key) => withDb(db, (d) => wrap(d.transaction(store).objectStore(store).get(key))),
   put: (db, store, key, val) => tx(db, store, 'readwrite', (s) => { s.put(val, key); }),
   del: (db, store, key) => tx(db, store, 'readwrite', (s) => { s.delete(key); }),
+  /** Nhiều lần ghi trong MỘT giao dịch: fn(tên kho → kho) — đứt giữa chừng thì không ghi gì (d1.47) */
+  multi: (db, stores, fn) => withDb(db, (d) => new Promise((res, rej) => {
+    const t = d.transaction(stores, 'readwrite');
+    t.oncomplete = () => res();
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new Error('IndexedDB abort'));
+    try { fn((name) => t.objectStore(name)); } catch (e) { try { t.abort(); } catch (e2) { /* đã đóng */ } rej(e); }
+  })),
   clear: (db, store) => tx(db, store, 'readwrite', (s) => { s.clear(); }),
   all: (db, store) => withDb(db, (d) => new Promise((res, rej) => {
     const out = [];

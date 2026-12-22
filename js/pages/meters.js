@@ -791,7 +791,7 @@ export async function renderReading(view, ctx) {
       toast(v.est ? bi('ut.est_saved') : (u !== null && u >= 0 ? bi('ut.saved_use', { V: fmtNumber(u) + ' ' + unit }) : bi('ut.saved')), 'ok');
       await updateSyncStatus();
       back('/meters/' + encodeURIComponent(m.meter_id));
-      if (online()) {
+      if (navigator.onLine) {
         syncNow({ quiet: true }).then(async (r) => {
           refreshAfterSend(r);
           const done = (await recentDone()).find((o) => o.operation_id === op.operation_id);

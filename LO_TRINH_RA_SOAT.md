@@ -56,7 +56,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | --- | --- | --- | --- | --- |
 | Lập lộ trình | ✅ 21/12/2026 | `claude/amazing-ride-rjnhhq` | d1.45 (không đổi mã) | 6 lỗi L1–L6 |
 | 1 | ✅ 21/12/2026, đã phát hành THẬT | `claude/quirky-bell-3uooio` | d1.46 | Sửa đủ L1–L6; thêm 12 test máy chủ + 3 test giao diện; HUONG_DAN Phần BB |
-| 2 | Chưa làm | | | |
+| 2 | ✅ 21/12/2026, **chưa phát hành** (nên phát hành ngay) | `claude/focused-tesla-d9gwba` | d1.47 | Sửa 8 lỗi máy chủ + 12 lỗi app về lưu và đồng bộ; thêm 14 test máy chủ + 12 test giao diện; HUONG_DAN Phần BC |
 | 3 | Chưa làm | | | |
 | 4 | Chưa làm | | | |
 | 5 | Chưa làm | | | |
@@ -84,7 +84,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 2 — Lưu và đồng bộ
 - Máy chủ: `00_config 01_util 02_schema 03_db 04_i18n 05_lock 08_ops 09_api 12_docs 13_sync`
 - App: `core sync sync-rules app main router drafts media dict` + `sw.js index.html config.js`
-- Nghi vấn (chưa tái hiện):
+- Nghi vấn (**cả ba đã tái hiện và sửa ở d1.47**):
   - `08_ops.js:135`: thao tác > 40 000 ký tự bị ngắt giữa chừng thì không chạy lại được, kẹt RECOVERY_REQUIRED.
   - `replayPrepared_` ghi dòng với `sync_revision` cũ: máy khác đã qua mốc đó có thể không bao giờ nhận.
   - Bootstrap chia trang theo vị trí dòng: dòng bị xóa giữa hai trang có thể làm sót bản ghi.
@@ -108,6 +108,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 6 — Điện nước: nhập số
 - Máy chủ: `31_meters 33_meter_events 34_meter_import`
 - App: `meters` + `pages/meters meter-events meter-excel meter-grid`
+- Nghi vấn (từ phiên 2, chưa tái hiện): hủy chỉ số mới nhất của đồng hồ đã lâu không đọc (quá `meter_sync_days`) thì điện thoại khác không nhận lại số hợp lệ liền trước, số trước khi nhập có thể trống tới lần tải lại toàn bộ.
 - Chưa đọc. Kiểm: thay đồng hồ giữa kỳ, đổi hệ số, số ước lượng cạnh số thật, sửa số cũ, tháng đã chốt.
 
 ### Phiên 7 — Điện nước: báo cáo
@@ -123,6 +124,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 9 — Vận hành và tổng kết
 - Máy chủ: `10_machines 15_admin 21_i18n 23_backup 24_system 26_sample 30_cleanup 45_me_pm`
 - App: `me-pm` + `css/app.css i18n/labels.json tools/`
+- Nghi vấn (từ phiên 2, chưa tái hiện): `min_client_version` so bản bỏ phần `-d1.x` nên không ép được máy đang chạy bản cũ; thao tác bị ngắt một phần mà điện thoại gửi nó không bao giờ mở lại thì các máy khác không nhận những dòng đã ghi.
 - Kiểm: sao lưu khi đang có người ghi, viết và thử cách khôi phục; dữ liệu 2 năm × 40 máy; chạy lại toàn bộ test; viết tổng kết.
 - Đầu `HUONG_DAN_TRIEN_KHAI.md` còn ghi bản d1.35 → cập nhật.
 
@@ -135,4 +137,12 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - Mã lỗi mới: `ME_MASS_DEACTIVATE` (`data` có số máy, khu vực thiếu; gửi lại kèm `confirm: true`), `FREQ_HAS_RUNS`, `MISSED_EXISTS` (`data.existing`). App: `fieldErr(res, code)` ở `form.js`, `confirmMassGone` ở `machines.js`.
   - `opResultJson_` (`08_ops`): kết quả > 45 000 ký tự lưu bản rút gọn có `trimmed`. Trả lời ngay vẫn đủ, chỉ lần gửi lại mới nhận bản rút gọn.
   - L4 chỉ xét kỳ ghi theo tần suất **đang dùng**, nên biểu lỡ đổi trước d1.46 vẫn đổi lại được.
+- **d1.47 (phiên 2):**
+  - Máy chủ `08_ops`: ý định của thao tác dài chia ra ba ô `OP_CELLS_`; dài hơn nữa thì chỉ ghi dấu (`opMarks_`). Gửi lại thao tác PREPARED: `opProgress_` NONE → xóa dòng Operations, chạy lại từ đầu (kiểm trùng kỳ, phiên bản như lần mới); PART/ALL → ghi nốt, cấp `sync_revision` mới, `data_rev` +1. `existingOpResponse_` **có thể trả null**.
+  - `13_sync`: page_token tải ban đầu có khóa dòng cuối, máy chủ **có thể gửi lại một bản ghi** ở trang sau; app khử trùng theo khóa.
+  - `syncChanges_` bỏ qua dòng có `sync_revision` lớn hơn mốc vừa đọc: chặn phòng xa, **chưa có test tái hiện**.
+  - Đồng hồ đổi khu vực tăng `data_rev` (mọi máy tải lại toàn bộ).
+  - App `sync.js`: chỗ nào đọc danh sách để **ghi lại** thì dùng `readRecords` (lỗi thì ném), không dùng `getRecords` (lỗi thì trả rỗng). Sửa mục hàng chờ phải qua `queueLock`. Thay nhiều kho một lúc dùng `idb.multi`.
+  - `keepLocal` (`sync-rules.js`) phải khớp `syncProject_` (`13_sync`): đổi quy tắc giữ ngày ở máy chủ thì sửa cả hai.
+  - Nháp phiếu có `photos` (ảnh base64), xóa khi lưu. `retryQueued` chạy mỗi phút, bỏ qua khi con trỏ đang ở ô nhập.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

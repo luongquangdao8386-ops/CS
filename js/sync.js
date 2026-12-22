@@ -1,15 +1,27 @@
 // Đồng bộ: bootstrap, changes, hàng chờ offline (lấy từ M&E)
-import { api, session, idb, ls, uuid, isoNowVN, todayVN, applyEnvTitle } from './core.js';
+import { api, session, idb, ls, uuid, isoNowVN, todayVN, applyEnvTitle, L } from './core.js';
 import { syncBg } from './bg.js';
-import { unpackRuns, needsReload, needsHead } from './sync-rules.js';
+import { unpackRuns, needsReload, needsHead, dayOffset, keepLocal, WINDOW_TYPES } from './sync-rules.js';
+import { addDaysIso } from './judge.js';
 
 const STOP_CODES = new Set(['AUTH_REQUIRED', 'SESSION_EXPIRED', 'DATASET_RESET', 'SYSTEM_MAINTENANCE', 'MUST_CHANGE_PIN', 'CLIENT_UPDATE_REQUIRED', 'QUOTA_EXCEEDED']);
 /** Không biết thao tác đã ghi hay chưa */
 const UNSURE_CODES = new Set(['UNKNOWN_RESULT', 'INTERNAL_ERROR', 'RECOVERY_REQUIRED']);
+/** Máy chủ có trả lời nhưng lỗi ở riêng thao tác này: không chặn các phiếu khác */
+const HOLD_CODES = new Set(['INTERNAL_ERROR', 'RECOVERY_REQUIRED']);
 
 export async function getMeta(k) { return idb.get('cs_data', 'meta', k).catch(() => null); }
 export async function setMeta(k, v) { return idb.put('cs_data', 'meta', k, v); }
 export async function getRecords(type) { return (await idb.get('cs_data', 'records', type).catch(() => null)) || []; }
+
+/** Đọc để SỬA rồi ghi lại cả danh sách: lỗi đọc thì ném lỗi — coi như danh sách trống là ghi đè mất hồ sơ trên máy (d1.47) */
+async function readRecords(type) { return (await idb.get('cs_data', 'records', type)) || []; }
+
+/** Phản hồi khi bộ nhớ trên máy (IndexedDB) lỗi: đầy, iOS cắt kết nối… */
+export function localFail(e) {
+  console.warn('IndexedDB', e);
+  return { ok: false, code: 'LOCAL_STORAGE', message_vi: L['err.local_storage'][0], message_zh: L['err.local_storage'][1] };
+}
 
 /** Trường "đầu" của bootstrap (quyền, cài đặt, phiên bản…) lưu ở meta bootstrap */
 function headOf(d) {
@@ -19,12 +31,13 @@ function headOf(d) {
   };
 }
 
-async function applyHead(first) {
-  session.settings = first.settings || {};
-  session.settings.__today_offset_days = todayOffset(first.server_today);
+/** Áp phần đầu vào phiên đang chạy; save(meta) ghi xuống máy */
+async function applyHead(first, save) {
+  const settings = first.settings || (first.settings = {});
+  settings.__today_offset_days = todayOffset(first.server_today);
+  await save([['bootstrap', headOf(first)], ['users', first.users || []]]);
+  session.settings = settings;
   if (first.user) session.user = { ...(session.user || {}), ...first.user };
-  await setMeta('bootstrap', headOf(first));
-  await setMeta('users', first.users || []);
   ls.set('env', first.env || '');
   applyEnvTitle(first.env);
   syncBg(first.bg);
@@ -36,7 +49,7 @@ async function applyHead(first) {
  */
 export async function bootstrap({ onPage, page1 = null } = {}) {
   let pageToken = null, cursor = null, first = null;
-  const acc = {};
+  const acc = {}; // loại → Map(khóa → bản ghi): máy chủ có thể gửi lại một bản ghi ở trang sau
   for (let guard = 0; guard < 80; guard++) {
     if (onPage) { try { onPage(guard + 1); } catch (e) { /* bỏ qua */ } }
     const r = guard === 0 && page1 && page1.records ? { ok: true, data: page1 }
@@ -46,17 +59,21 @@ export async function bootstrap({ onPage, page1 = null } = {}) {
     cursor = r.data.sync_cursor;
     for (const [t, list] of Object.entries(r.data.records || {})) {
       if (t === 'RUN') unpackRuns(list, r.data.dict);
-      (acc[t] = acc[t] || []).push(...list);
+      const m = acc[t] = acc[t] || new Map();
+      for (const rec of list) m.set(keyOf(t, rec), rec);
     }
     pageToken = r.data.next_page_token;
     if (!pageToken) break;
   }
-  await idb.clear('cs_data', 'records');
-  for (const [t, list] of Object.entries(acc)) await idb.put('cs_data', 'records', t, list);
-  await applyHead(first);
-  await setMeta('cursor', cursor);
-  await setMeta('epoch', session.epoch);
-  await setMeta('last_sync', isoNowVN());
+  if (pageToken) return { ok: false, code: 'SERVER_BUSY', message_vi: L['sync.incomplete'][0], message_zh: L['sync.incomplete'][1] };
+  // Thay toàn bộ hồ sơ + mốc đồng bộ trong một giao dịch (d1.47): app bị tắt giữa chừng thì còn nguyên dữ liệu cũ
+  try {
+    await recLock(() => applyHead(first, (head) => idb.multi('cs_data', ['records', 'meta'], (store) => {
+      store('records').clear();
+      for (const [t, m] of Object.entries(acc)) store('records').put([...m.values()], t);
+      for (const [k, v] of [...head, ['cursor', cursor], ['epoch', session.epoch], ['last_sync', isoNowVN()]]) store('meta').put(v, k);
+    })));
+  } catch (e) { return localFail(e); }
   return { ok: true, data: first };
 }
 
@@ -67,7 +84,7 @@ export async function bootstrap({ onPage, page1 = null } = {}) {
 export async function refreshHead() {
   const r = await api('sync.bootstrap', { head_only: 1, pack: 1 }, { retry: true });
   if (!r.ok) return r;
-  await applyHead(r.data);
+  await applyHead(r.data, async (head) => { for (const [k, v] of head) await setMeta(k, v); });
   return r;
 }
 
@@ -87,10 +104,8 @@ function keyOf(type, rec) {
 
 /** Độ lệch ngày "hôm nay" của máy chủ (TEST_TODAY ở THỬ, hoặc đồng hồ máy sai) so với máy này */
 function todayOffset(serverToday) {
-  const re = /^(\d{4})-(\d{2})-(\d{2})/;
-  const a = re.exec(todayVN()), b = re.exec(String(serverToday || ''));
-  if (!a || !b) return 0;
-  return Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 86400000);
+  const t = isoNowVN();
+  return dayOffset(serverToday, todayVN(), Number(t.slice(11, 13)) * 60 + Number(t.slice(14, 16)), session.settings && session.settings.__today_offset_days);
 }
 
 /* Ghi danh sách hồ sơ trên máy lần lượt (đọc–sửa–ghi cả danh sách; hai lượt chồng nhau thì lượt sau xóa mất bản ghi của lượt trước) */
@@ -104,7 +119,7 @@ function recLock(fn) {
 /** Áp một bản ghi máy chủ trả về (sau COMMITTED) vào cache cục bộ */
 export async function upsertLocal(type, rec) {
   return recLock(async () => {
-    const list = await getRecords(type);
+    const list = await readRecords(type);
     const id = keyOf(type, rec);
     const i = list.findIndex((x) => keyOf(type, x) === id);
     if (i >= 0) list[i] = rec; else list.push(rec);
@@ -135,7 +150,7 @@ async function applyCommitted(op, data) {
     let n = 0;
     const types = new Set([...put.map((x) => x[0]), ...drop.map((x) => x[0])]);
     for (const type of types) {
-      let list = await getRecords(type);
+      let list = await readRecords(type);
       let changed = false;
       for (const [, pred] of drop.filter((x) => x[0] === type)) {
         const before = list.length;
@@ -180,7 +195,11 @@ const RELOAD_RETRY_MS = 120000;
  * Lấy thay đổi theo cursor.
  * first: kết quả sync.changes đã gọi sẵn từ đúng cursor đang lưu (lần hỏi máy chủ khi mở app) → không gọi lại trang đầu.
  */
-export async function pullChanges({ first = null, onPage } = {}) {
+export async function pullChanges(opts = {}) {
+  // Bộ nhớ máy lỗi giữa chừng: mốc đồng bộ chưa tiến nên lần sau lấy lại đúng các thay đổi này
+  try { return await pullInner(opts); } catch (e) { return localFail(e); }
+}
+async function pullInner({ first = null, onPage } = {}) {
   let cursor = await getMeta('cursor');
   // Tải lại toàn bộ: báo `applied` để màn xem đang mở vẽ lại (vd mẫu vừa bị xóa hẳn biến mất khỏi Hôm nay)
   const reload = async () => {
@@ -213,7 +232,7 @@ export async function pullChanges({ first = null, onPage } = {}) {
     if (byType.RUN && r.data.dict) unpackRuns(byType.RUN.map((ch) => ch.data).filter(Boolean), r.data.dict);
     await recLock(async () => {
       for (const [type, chs] of Object.entries(byType)) {
-        const list = await getRecords(type);
+        const list = await readRecords(type);
         const map = new Map(list.map((x) => [keyOf(type, x), x]));
         for (const ch of chs) {
           if (ch.op === 'TOMBSTONE') map.delete(ch.entity_id); else map.set(ch.entity_id, ch.data);
@@ -231,13 +250,38 @@ export async function pullChanges({ first = null, onPage } = {}) {
         if (boot) { boot.settings = { ...(boot.settings || {}), __today_offset_days: off }; await setMeta('bootstrap', boot); }
       }
     }
-    if (!r.data.has_more) break;
+    if (!r.data.has_more) { await pruneLocal(r.data.server_today); break; }
   }
   await setMeta('last_sync', isoNowVN());
   return { ok: true, applied };
 }
 
+/** Mỗi ngày một lần: bỏ hồ sơ đã quá số ngày giữ trên máy (như bản tải mới của máy chủ) */
+async function pruneLocal(serverToday) {
+  const day = String(serverToday || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || (await getMeta('pruned_on')) === day) return;
+  const s = session.settings || {};
+  const from = addDaysIso(day, -Math.max(7, Number(s.runs_sync_days) || 40));
+  const meterFrom = addDaysIso(day, -Math.max(7, Number(s.meter_sync_days) || 45));
+  for (const type of WINDOW_TYPES) {
+    await recLock(async () => {
+      const list = await readRecords(type);
+      const keep = keepLocal(type, list, from, meterFrom);
+      if (keep.length !== list.length) await idb.put('cs_data', 'records', type, keep);
+    });
+  }
+  await setMeta('pruned_on', day);
+}
+
 /* ---------------- Hàng chờ offline ---------------- */
+
+/* Sửa một mục hàng chờ lần lượt (đọc–sửa–ghi): lưu lại phiếu đúng lúc bản trước bắt đầu gửi thì bản sau không đè/mất bản trước (d1.47) */
+let queueChain = Promise.resolve();
+function queueLock(fn) {
+  const r = queueChain.then(fn, fn);
+  queueChain = r.catch(() => {});
+  return r;
+}
 
 /**
  * Thêm một thao tác vào hàng chờ (chỉ action loại offline: check.submit, doc.upload).
@@ -246,7 +290,8 @@ export async function pullChanges({ first = null, onPage } = {}) {
  *   và được chỉnh lại theo record_version máy chủ trả về khi gửi.
  * merge(oldPayload, newPayload): gộp vào mục cùng action, cùng hồ sơ còn Chờ gửi chưa gửi lần nào (một lần lưu = một mục).
  */
-export async function enqueue(action, payload, { entity_type = '', entity_id = '', expected_version = 0, parent_id = '', chain = false, merge = null } = {}) {
+export function enqueue(action, payload, opts = {}) { return queueLock(() => enqueueInner(action, payload, opts)); }
+async function enqueueInner(action, payload, { entity_type = '', entity_id = '', expected_version = 0, parent_id = '', chain = false, merge = null } = {}) {
   const uid = session.user ? session.user.user_id : null;
   const mine = (await queueItems()).filter((o) => o.user_id === uid && o.dataset_epoch === session.epoch);
   if (merge && entity_id) {
@@ -263,11 +308,18 @@ export async function enqueue(action, payload, { entity_type = '', entity_id = '
   if (chain && entity_id) {
     const prev = mine.filter((o) => o.entity_id === entity_id && o.chain && o.state !== 'REJECTED' && o.state !== 'CONFLICT');
     if (prev.length) expected_version = Number(prev[prev.length - 1].expected_version || 0) + 1;
+    else {
+      // Bản trước của chính tôi vừa gửi xong trong lúc màn này còn mở: nối tiếp phiên bản máy chủ đã trả về, không thì tự xung đột với mình (d1.47)
+      const sent = (await doneItems().catch(() => [])).filter((o) => o.entity_id === entity_id && o.chain && o.user_id === uid && o.dataset_epoch === session.epoch);
+      for (const o of sent) expected_version = Math.max(expected_version, Number(o.result && o.result.record_version) || 0);
+    }
   }
+  // Luôn xếp sau các mục đang chờ, kể cả khi đồng hồ máy vừa bị chỉnh lùi (ảnh không được đi trước phiếu của nó)
+  const lastSeq = mine.reduce((m, o) => Math.max(m, Number(o.seq) || 0), 0);
   const op = {
     operation_id: uuid(), action, entity_type, entity_id, expected_version, payload, local_created_at: isoNowVN(),
     user_id: uid, dataset_epoch: session.epoch, state: 'QUEUED', attempts: 0, last_code: null,
-    seq: Date.now() + (mine.length ? 0.001 * mine.length : 0), parent_id, chain: !!chain
+    seq: Math.max(Date.now(), lastSeq + 0.001), parent_id, chain: !!chain
   };
   await idb.put('cs_data', 'queue', op.operation_id, op);
   return op;
@@ -344,6 +396,7 @@ function isUnknown(op) { return op.state === 'UNKNOWN' || op.last_code === 'UNKN
 
 /**
  * Gửi hàng chờ theo thứ tự, gộp nhiều thao tác một lượt gọi (sync.pushMany). Dừng khi gặp lỗi phiên/epoch/bảo trì/mạng.
+ * Máy chủ lỗi ở riêng một phiếu (INTERNAL_ERROR…): để phiếu đó lại cho lượt sau, gửi tiếp phiếu khác; lỗi liền 3 phiếu thì dừng (d1.47).
  * Trả {sent, committed, stopped_code}
  */
 export async function flushQueue(onProgress) {
@@ -351,10 +404,13 @@ export async function flushQueue(onProgress) {
   let sent = 0, committed = 0;
   const lastVer = new Map();
   const tried = new Set(); // mỗi thao tác gửi tối đa một lần trong một lượt
+  const held = new Set(); // hồ sơ có thao tác vừa lỗi máy chủ: các mục sau của cùng hồ sơ chờ lượt sau
+  let failRow = 0, failCode = null;
   // Kết quả một thao tác: null = đi tiếp; object = dừng cả lượt
   const settle = async (op, res, wasUnknown, stuck) => {
     sent++;
     if (res.ok && res.state === 'COMMITTED') {
+      failRow = 0;
       if (op.chain && typeof res.record_version === 'number') lastVer.set(op.entity_id, res.record_version);
       await markDone(op, res); committed++; return null;
     }
@@ -363,6 +419,12 @@ export async function flushQueue(onProgress) {
       // Lỗi máy chủ giữa chừng cũng có thể đã ghi: giữ UNKNOWN, lần sau hỏi trạng thái/gửi lại cùng mã thao tác (3.3)
       op.state = res.code === 'NETWORK_ERROR' || res.code === 'SERVER_BUSY' ? (wasUnknown ? 'UNKNOWN' : 'QUEUED') : 'UNKNOWN';
       await idb.put('cs_data', 'queue', op.operation_id, op);
+      if (HOLD_CODES.has(res.code)) {
+        failCode = res.code;
+        if (op.entity_id) held.add(op.entity_id);
+        if (op.parent_id) held.add(op.parent_id);
+        if (++failRow < 3) return null;
+      }
       return { stopped_code: res.code };
     }
     if (STOP_CODES.has(res.code) || res.code === 'REAUTH_REQUIRED') {
@@ -379,7 +441,11 @@ export async function flushQueue(onProgress) {
     await idb.put('cs_data', 'queue', op.operation_id, op);
     return null;
   };
-  const begin = async (op) => {
+  const begin = (op) => queueLock(async () => {
+    // Đọc lại từ máy: người dùng có thể vừa lưu lại phiếu này (gộp vào mục đang chờ) sau khi lượt gửi đọc danh sách, hoặc vừa xóa
+    const cur = await idb.get('cs_data', 'queue', op.operation_id);
+    if (!cur) return false;
+    Object.assign(op, cur);
     // Sửa nối tiếp: chưa gửi lần nào thì lấy phiên bản máy chủ vừa trả về cho hồ sơ này
     if (op.chain && !op.attempts && lastVer.has(op.entity_id)) op.expected_version = lastVer.get(op.entity_id);
     op.prev_state = op.state;
@@ -387,7 +453,8 @@ export async function flushQueue(onProgress) {
     tried.add(op.operation_id);
     await idb.put('cs_data', 'queue', op.operation_id, op);
     if (onProgress) onProgress(op);
-  };
+    return true;
+  });
   // Thao tác trong gói mà máy chủ chưa chạy tới: trả về như trước khi gửi, lượt sau gửi lại
   const undo = async (op) => {
     op.state = op.prev_state || 'QUEUED'; op.attempts = Math.max(0, op.attempts - 1);
@@ -407,6 +474,7 @@ export async function flushQueue(onProgress) {
     for (const op of all) {
       if (op.state === 'REJECTED' || op.state === 'CONFLICT' || tried.has(op.operation_id)) continue;
       const keys = [op.entity_id, op.parent_id].filter(Boolean);
+      if (keys.some((k) => held.has(k))) continue;
       if (keys.some((k) => stuck.has(k))) {
         if (!op.blocked) { op.blocked = true; await idb.put('cs_data', 'queue', op.operation_id, op); }
         continue;
@@ -425,7 +493,7 @@ export async function flushQueue(onProgress) {
     if (single) {
       const op = single;
       const wasUnknown = isUnknown(op);
-      await begin(op);
+      if (!(await begin(op))) continue;
       if (wasUnknown) {
         // Chưa rõ lần trước đã ghi chưa: hỏi máy chủ trước, gửi lại cùng mã thao tác nếu chưa COMMITTED
         const st = await api('sync.getOperationStatus', { operation_id: op.operation_id }, { retry: true });
@@ -446,7 +514,8 @@ export async function flushQueue(onProgress) {
     }
 
     const unknownIds = new Set(batch.filter(isUnknown).map((o) => o.operation_id));
-    for (const op of batch) await begin(op);
+    for (const op of batch.splice(0)) if (await begin(op)) batch.push(op);
+    if (!batch.length) continue;
     const since = await getMeta('cursor');
     const payload = { ops: batch.map(opBody), pack: 1 };
     if (since !== null && since !== undefined) payload.changes_since = Number(since);
@@ -481,7 +550,7 @@ export async function flushQueue(onProgress) {
     }
     if (stop) return done(stop);
   }
-  return done(null);
+  return done(failCode ? { stopped_code: failCode } : null);
 }
 
 /**

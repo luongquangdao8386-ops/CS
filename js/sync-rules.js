@@ -38,3 +38,39 @@ export function needsHead(boot, d) {
   if (d.sync_sig !== undefined && boot.sync_sig === undefined) return true;
   return false;
 }
+
+/**
+ * Độ lệch ngày "hôm nay" của máy chủ so với máy này. Lệch đúng 1 ngày mà giờ máy đang sát nửa đêm (±10 phút) là do phản hồi vắt qua 0 giờ
+ * hoặc hai đồng hồ lệch nhau vài phút, không phải sai ngày (d1.47: trước đây giữ "hôm qua" tới lần đồng bộ sau) → giữ độ lệch cũ `prev`.
+ */
+export function dayOffset(serverToday, localToday, localMinutes, prev = 0) {
+  const re = /^(\d{4})-(\d{2})-(\d{2})/;
+  const a = re.exec(String(localToday || '')), b = re.exec(String(serverToday || ''));
+  if (!a || !b) return 0;
+  const n = Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 86400000);
+  const p = Number(prev) || 0;
+  if ((n - p === -1 && localMinutes < 10) || (n - p === 1 && localMinutes >= 1430)) return p;
+  return n;
+}
+
+/**
+ * Hồ sơ còn giữ trên máy theo đúng quy tắc máy chủ gửi khi tải mới (13_sync.js syncProject_), d1.47: lấy thay đổi chỉ thêm/sửa nên hồ sơ
+ * quá số ngày giữ nằm lại mãi trên máy, app chậm dần. from: ngày đầu của lượt kiểm…; meterFrom: ngày đầu của chỉ số đồng hồ.
+ */
+export function keepLocal(type, list, from, meterFrom) {
+  const day = (x) => String(x || '').slice(0, 10);
+  if (type === 'RUN' || type === 'MISSED' || type === 'DAY_CONFIRM') return list.filter((r) => day(r.work_date) >= from);
+  if (type === 'ABNORMAL') return list.filter((r) => r.status === 'OPEN' || day(r.work_date) >= from);
+  if (type === 'DOCUMENT') return list.filter((r) => day(r.created_at) >= from);
+  if (type === 'METER_READING') {
+    const best = new Map(); // lần đọc hợp lệ mới nhất mỗi đồng hồ: số trước khi nhập chỉ số
+    for (const r of list) {
+      if (r.status !== 'VALID') continue;
+      const b = best.get(r.meter_id);
+      if (!b || String(r.measured_at) > String(b.measured_at)) best.set(r.meter_id, r);
+    }
+    return list.filter((r) => day(r.measured_at) >= meterFrom || best.get(r.meter_id) === r);
+  }
+  return list;
+}
+export const WINDOW_TYPES = ['RUN', 'MISSED', 'DAY_CONFIRM', 'ABNORMAL', 'DOCUMENT', 'METER_READING'];

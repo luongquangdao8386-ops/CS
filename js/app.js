@@ -1,6 +1,6 @@
 // Điều khiển app sau đăng nhập: khung, định tuyến, đồng bộ nền, quét QR máy
 import { bi, esc, session, resMsg } from './core.js';
-import { getMeta, pullChanges, queueItems, flushQueue, takeWriteChanges, pruneOldEpochDrafts } from './sync.js';
+import { getMeta, pullChanges, queueItems, flushQueue, takeWriteChanges, pruneOldEpochDrafts, localFail } from './sync.js';
 import { mountShell, isWide } from './shell.js';
 import { route, match, currentPath, queryParams, navigate, back, startRouter, refresh, lastNavKind } from './router.js';
 import { invalidate, boot as bootData, dueList, pendingCount, recs, inMyAreas, can } from './data.js';
@@ -87,14 +87,15 @@ async function runSync() {
   const r = await pullChanges({ first: takeWriteChanges(await getMeta('cursor')) });
   if (r.code === 'SYSTEM_MAINTENANCE') { await setMaintenance(true); return { ...r, committed: f.committed }; }
   invalidate();
-  app.offline = false;
+  const wasOff = app.offline;
+  if (r.code !== 'NETWORK_ERROR') app.offline = false; // máy chủ đã trả lời
   if (r.ok && app.maintenance) { app.maintenance = false; toast(bi('sys.maintenance_over'), 'ok'); }
   await updateSyncStatus();
   if (!r.ok) {
     if (app.onSessionError && await app.onSessionError(r)) return { ...r, handled: true, committed: f.committed };
     return { ...r, committed: f.committed };
   }
-  return { ok: true, committed: f.committed, applied: r.applied || 0 };
+  return { ok: true, committed: f.committed, applied: r.applied || (wasOff ? 1 : 0) }; // vừa nối lại: vẽ lại màn xem (nút cần mạng sáng lên)
 }
 
 /** Máy chủ đang bảo trì: app chỉ xem dữ liệu trên máy; mỗi phút hỏi lại */
@@ -121,7 +122,7 @@ setInterval(recheckMaintenance, 60000);
  */
 export async function syncNow({ quiet = false } = {}) {
   if (!navigator.onLine) { if (!quiet) toast(bi('sync.need_network'), 'err'); return { ok: false, code: 'NETWORK_ERROR' }; }
-  const start = () => syncing || (syncing = runSync().finally(() => { syncing = null; }));
+  const start = () => syncing || (syncing = runSync().catch(localFail).finally(() => { syncing = null; }));
   if (syncing) syncAgain = true;
   let r = await start();
   // Lưu đúng lúc lượt trước đang lấy thay đổi (đã gửi xong): gửi thêm một lượt ngay
@@ -325,7 +326,8 @@ window.addEventListener('cs:sent', () => {
 let lastReturnSync = 0;
 async function syncOnReturn() {
   if (app.maintenance) return recheckMaintenance();
-  if (!app.shell || app.offline || !navigator.onLine || document.visibilityState !== 'visible') return;
+  // Mở bằng PIN lúc máy chủ chậm (app.offline) mà điện thoại vẫn có mạng: cứ hỏi lại máy chủ, trước d1.47 không bao giờ tự nối lại
+  if (!app.shell || !navigator.onLine || document.visibilityState !== 'visible') return;
   const last = Date.parse((await getMeta('last_sync')) || '') || 0;
   if (Date.now() - Math.max(last, lastReturnSync) < 60000) return;
   lastReturnSync = Date.now();
@@ -333,6 +335,22 @@ async function syncOnReturn() {
 }
 document.addEventListener('visibilitychange', syncOnReturn);
 window.addEventListener('focus', syncOnReturn);
+/**
+ * Còn phiếu chờ mà app vẫn đang mở (gửi lỗi mạng chập chờn, máy chủ bận): tự gửi lại mỗi phút, lỗi tiếp thì giãn dần tới 15 phút (d1.47;
+ * trước đây phải thoát ra vào lại hoặc bấm Đồng bộ). Không chạy khi đang gõ.
+ */
+let retryWait = 1, retryLeft = 1;
+export async function retryQueued() {
+  if (!app.shell || app.maintenance || syncing || !navigator.onLine || document.visibilityState !== 'visible') return;
+  if (!(await hasMineQueued())) { retryWait = retryLeft = 1; return; }
+  if (--retryLeft > 0) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { retryLeft = 1; return; }
+  refreshAfterSend(await syncNow({ quiet: true }));
+  retryWait = (await hasMineQueued()) ? Math.min(15, retryWait * 2) : 1;
+  retryLeft = retryWait;
+}
+setInterval(retryQueued, 60000);
 // Trang Hôm nay đổi theo ca: mỗi phút vẽ lại nếu sang ca mới (không khi đang gõ)
 let lastShiftKey = '';
 setInterval(async () => {

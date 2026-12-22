@@ -1446,3 +1446,31 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 6. Thử nhanh: Mẫu → mở một biểu đang dùng → đổi Tần suất → Lưu → phải báo *Biểu đã có lượt kiểm theo tần suất cũ…* (chưa lưu gì).
 
 **Lưu ý:** lý do trùng hoặc bất thường trùng đã sinh ra trước bản này vẫn còn trong dữ liệu. Bất thường trùng thì xử lý ở Chờ xử lý như thường.
+
+## Phần BC — Bản 1.0.0-d1.47: Rà soát phiên 2 — Lưu và đồng bộ
+
+**Vì sao:** phiên 2 của `LO_TRINH_RA_SOAT.md` rà phần ghi dữ liệu, mất mạng, hàng chờ, ảnh, nhiều máy cùng dùng. Lỗi nào cũng dựng lại được bằng test trước khi sửa. Phần lớn chỉ xảy ra khi Google hoặc app **bị ngắt đúng lúc đang ghi**, nên ít gặp nhưng mất dữ liệu.
+
+**Đã sửa ở máy chủ:**
+- **Lưu phiếu/mẫu dài bị ngắt giữa chừng** rồi gửi lại: không còn kẹt mãi, máy khác vẫn nhận được.
+- **Hai phiếu cho một kỳ** hoặc **mất bản sửa của người khác** khi phiếu bị ngắt được gửi lại muộn: nay kiểm lại như lần gửi mới.
+- **Ảnh đã lưu** không bị đưa vào thùng rác khi bước cuối bị lỗi.
+- **Tải dữ liệu lần đầu** (nhiều trang) không sót hồ sơ khi có người thêm/xóa đúng lúc đó; không lặp mãi khi bảng đọc chậm.
+- **Đồng hồ điện nước đổi khu vực:** người của khu vực mới thấy ngay, khu vực cũ không còn thấy.
+
+**Đã sửa ở app:**
+- Một phiếu bị lỗi máy chủ **không chặn** các phiếu sau.
+- Còn phiếu chờ gửi mà app đang mở: **tự gửi lại** mỗi phút (lỗi tiếp thì giãn dần tới 15 phút; đang gõ thì để yên). Mở bằng PIN lúc máy chủ chậm cũng tự nối lại.
+- **Ảnh vừa chụp trong phiếu** nằm trong nháp: iPhone tắt app hay app lên bản mới thì ảnh còn.
+- Mở lại phiếu vừa lưu để sửa trong lúc bản trước đang gửi: không mất bản sửa, không báo xung đột với chính mình.
+- Bộ nhớ điện thoại lỗi hoặc đầy, app bị tắt lúc đang tải: dữ liệu cũ trên máy còn nguyên, có báo lỗi rõ.
+- Hồ sơ quá số ngày giữ (40 ngày, chỉ số 45 ngày) được dọn khỏi điện thoại mỗi ngày. Máy chủ vẫn giữ đủ.
+- Đồng bộ đúng lúc nửa đêm hoặc đồng hồ điện thoại bị chỉnh lùi: không lệch ngày, ảnh không đi trước phiếu.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/focused-tesla-d9gwba/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.47`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh trên iPhone: mở một phiếu, chụp một ảnh, **đừng bấm Lưu**, đóng hẳn app rồi mở lại phiếu đó → vẫn ghi *1 ảnh*.
