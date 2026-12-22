@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.47
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.48
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.47';
+var SERVER_VERSION = '1.0.0-d1.48';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -2974,6 +2974,23 @@ function diffRows_(sheet, key, incoming, fields, counts) {
   return writes;
 }
 
+/**
+ * Máy ngừng rồi dùng lại bên M&E (d1.48): gán mẫu đang dùng của máy tính kỳ từ hôm nay, như gán lại / dùng lại mẫu — những ngày máy ngừng
+ * không thành "bỏ sót", việc bảo dưỡng rơi vào lúc ngừng không thành "quá hạn". Ngừng và dùng lại trong cùng ngày thì giữ nguyên.
+ */
+function restartAssignments_(writes) {
+  var today = todayVN_(), nowIso = isoVN_(now_());
+  var was = {}, back = {};
+  readRows_('Machines').forEach(function (m) { was[m.machine_id] = m.active || String(m.updated_at || '').slice(0, 10) >= today; });
+  writes.forEach(function (w) { if (w.sheet === 'Machines' && w.mode === 'update' && w.row.active && was[w.row.machine_id] === false) back[w.row.machine_id] = true; });
+  if (!Object.keys(back).length) return [];
+  return readRows_('Assignments').filter(function (a) { return back[a.machine_id] && a.active && !a.archived_at && String(a.start_date || '') < today; }).map(function (a) {
+    var u = Object.assign({}, a, { start_date: today, record_version: (a.record_version || 0) + 1, updated_at: nowIso, updated_by: SYSTEM_USER });
+    delete u.__row;
+    return { sheet: 'Assignments', mode: 'update', row: u };
+  });
+}
+
 function noteMeSync_(status, error, rev) {
   withWriteLock_(function () {
     var st = readState_();
@@ -3031,9 +3048,10 @@ function syncMachines_(force, link, confirm) {
     }
   }
   var writes = withWriteLock_(function () {
-    return diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
+    var w = diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
       .concat(diffRows_('Machines', 'machine_id', machines,
         ['machine_code', 'name_vi', 'name_zh', 'area_id', 'me_status', 'category_vi', 'category_zh', 'model', 'qr_key', 'active', 'source'], cm));
+    return w.concat(restartAssignments_(w));
   });
   if (writes.length) {
     var rev = systemWrite_(writes, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });
@@ -4527,6 +4545,20 @@ function effItem_(ti, overrides) {
   return o;
 }
 
+/**
+ * Hạng mục theo tiêu chuẩn lưu trong kết quả r của lượt kiểm (d1.48): mục đã chấm giữ tiêu chuẩn lúc kiểm, đổi tiêu chuẩn riêng / mẫu sau đó
+ * rồi có người ghi thêm vào phiếu thì không chấm lại. Cùng quy tắc với js/judge.js storedItem.
+ */
+function storedItem_(ti, r) {
+  var o = {}, std = (r && r.std) || {};
+  ITEM_COPY_FIELDS_.forEach(function (f) { o[f] = ti[f] === undefined ? null : ti[f]; });
+  STD_FIELDS_.forEach(function (f) { o[f] = std[f] === undefined ? null : std[f]; });
+  if (r && r.overridden) o.overridden = true;
+  return o;
+}
+/** Mục của lượt đã có dùng tiêu chuẩn lưu trong lượt: đã có kết quả, hoặc phiếu theo phiên bản mẫu cũ (oldRev) */
+function keepStd_(r, oldRev) { return !!r && !!r.std && (!!oldRev || (!!r.result && r.result !== 'EMPTY')); }
+
 /** Hạng mục bị bỏ ở máy này mà lượt kiểm không có kết quả cho nó → không hiện (bảng tháng, báo cáo) */
 function offSkip_(it, runs) {
   if (!it.off) return false;
@@ -4812,6 +4844,12 @@ function pmOccur_(dates, done, today) {
   });
 }
 
+/** Việc bảo dưỡng máy này không có (bỏ ở Tiêu chuẩn riêng, d1.48): không đến hạn, không vào kế hoạch */
+function pmOff_(ti, overrides) {
+  var ov = overrides && overrides[ti.item_key];
+  return !!(ov && ov.off === true && ti.required === false);
+}
+
 /** Khóa kỳ từ tần suất, ngày làm việc và ca */
 function periodKey_(freq, workDate, shift) {
   if (freq === 'SHIFT') return workDate + '#' + shift;
@@ -4954,6 +4992,7 @@ function normInput_(it, x) {
 
 /**
  * Đánh giá cả lượt kiểm. Trả {results, counts, errs}.
+ * opts: {offday, stored: {item_key: kết quả đang lưu của lượt}, oldRev: lượt theo phiên bản mẫu cũ}.
  * Mỗi kết quả lưu tên, kiểu nhập, tiêu chuẩn hiệu lực và chữ tiêu chuẩn lúc kiểm (sửa mẫu/tiêu chuẩn sau này không đổi kết quả cũ).
  */
 function evaluateRun_(items, overrides, inputs, opts) {
@@ -4966,9 +5005,12 @@ function evaluateRun_(items, overrides, inputs, opts) {
   items.forEach(function (ti) {
     var it = effItem_(ti, overrides);
     var pm = isPmItem_(ti);
+    var was = opts.stored ? opts.stored[ti.item_key] : null;
     // Máy không có hạng mục này (bỏ ở Tiêu chuẩn riêng): không lưu, không tính vào đủ/thiếu — trừ khi app vẫn gửi giá trị (lượt cũ).
     // Việc bảo dưỡng định kỳ (d1.25): chỉ lưu khi phiếu có ghi (ngày có lịch / quá hạn), không tính vào đủ/thiếu của phần kiểm hằng ngày
     if ((it.off || pm) && !byKey[ti.item_key]) return;
+    // Sửa lượt đã có: mục đã chấm giữ tiêu chuẩn lúc kiểm (d1.48)
+    if (keepStd_(was, opts.oldRev)) it = storedItem_(ti, was);
     var i = results.length;
     var inp = normInput_(it, byKey[ti.item_key]);
     var j = judgeItem_(it, inp);
@@ -5049,6 +5091,33 @@ function pmRunJson_(results, owner) {
 }
 
 /**
+ * Việc bảo dưỡng ghi vào phiếu của phiên bản mẫu cũ (d1.48): mẫu được thêm phần bảo dưỡng sau khi phiếu hôm nay đã lưu thì phiên bản của
+ * phiếu chưa có việc đó. Lấy hạng mục theo phiên bản hiện tại; việc đã ghi mà mẫu bỏ rồi thì dựng lại từ kết quả đang lưu.
+ */
+function pmExtraItems_(tpl, items, inputs, stored, oldRev) {
+  var have = {}, want = [];
+  items.forEach(function (it) { have[it.item_key] = true; });
+  (Array.isArray(inputs) ? inputs : []).forEach(function (x) { if (x && x.item_key && !have[x.item_key]) { have[x.item_key] = true; want.push(x.item_key); } });
+  if (!want.length) return [];
+  var now = {};
+  if (oldRev) templateItems_(tpl.template_id, tpl.revision).forEach(function (it) { now[it.item_key] = it; });
+  return want.map(function (k) {
+    if (now[k]) return isPmItem_(now[k]) ? now[k] : null;
+    var r = stored[k];
+    return r && r.pm ? { item_key: k, template_item_id: r.template_item_id, step_no: r.step_no, group_key: r.group_key, name_vi: r.name_vi, name_zh: r.name_zh,
+      input_type: r.input_type, required: false, cycle: r.cycle } : null;
+  }).filter(Boolean);
+}
+
+/** Ca đã bỏ (Quản trị bớt ca, mẫu bỏ ca) nhưng phiếu kiểm trước lần đổi cài đặt / sửa mẫu gần nhất: điện thoại mất mạng gửi muộn vẫn nhận (d1.48) */
+function shiftWas_(tpl, shift, checkedAt) {
+  var at = parseTime_(checkedAt);
+  if (!/^[1-4]$/.test(shift) || !at) return false;
+  var set = findOne_('Settings', 'setting_key', 'shifts_json');
+  return [set && set.updated_at, tpl.updated_at].some(function (x) { var d = parseTime_(x); return !!d && at.getTime() < d.getTime(); });
+}
+
+/**
  * check.submit {run_id, assignment_id, template_revision, work_date, shift, checked_at, results:[…], note}
  * Lượt mới: expected_version 0. Sửa lượt đã có (cùng kỳ, chưa xác nhận ngày): expected_version = record_version hiện tại.
  */
@@ -5069,8 +5138,15 @@ function checkSubmit_(ctx) {
     if (!tpl.active) throw validationError_([fieldError_('template_id', 'TEMPLATE_INACTIVE')]);
   }
   var rev = cur ? Number(cur.template_revision) : (Number(p.template_revision) || Number(tpl.revision));
+  // Chủ phiếu sửa tiếp trên điện thoại khi bản đầu chưa gửi xong mà mẫu đã lên phiên bản (d1.48): bản sau theo phiên bản mới
+  // (app chỉ gửi phiên bản mới hơn phiếu trong trường hợp này), không bỏ mất hạng mục mới; mục đã chấm vẫn giữ tiêu chuẩn lúc kiểm
+  if (cur && cur.checked_by === ctx.user.user_id && Number(p.template_revision) === Number(tpl.revision) && Number(tpl.revision) > rev) rev = Number(tpl.revision);
   var items = templateItems_(tpl.template_id, rev);
   if (!items.length) throw validationError_([fieldError_('template_revision', 'REVISION_UNKNOWN')]);
+  var stored = {};
+  (cur && Array.isArray(cur.results_json) ? cur.results_json : []).forEach(function (r) { if (r && r.item_key) stored[r.item_key] = r; });
+  var oldRev = rev !== Number(tpl.revision);
+  items = items.concat(pmExtraItems_(tpl, items, p.results, stored, oldRev));
   // Kỳ kiểm: tính lại từ ngày làm việc và ca (không tin period_key app gửi)
   var wd = cur ? cur.work_date : trimStr_(p.work_date);
   var shift = cur ? String(cur.shift || '') : trimStr_(p.shift);
@@ -5078,7 +5154,8 @@ function checkSubmit_(ctx) {
   var errs = [];
   if (!isDateStr_(wd)) errs.push(fieldError_('work_date', 'PERIOD_INVALID'));
   // Lượt mới: ca phải thuộc mẫu và còn trong giờ ca đang cài; sửa lượt đã có thì giữ ca cũ
-  if (freq === 'SHIFT') { if (!cur && tplShifts_(tpl).indexOf(shift) < 0) errs.push(fieldError_('shift', 'PERIOD_INVALID')); } else shift = '';
+  // (trừ phiếu kiểm trước lúc bớt ca mà điện thoại gửi muộn — shiftWas_)
+  if (freq === 'SHIFT') { if (!cur && tplShifts_(tpl).indexOf(shift) < 0 && !shiftWas_(tpl, shift, p.checked_at)) errs.push(fieldError_('shift', 'PERIOD_INVALID')); } else shift = '';
   if (!errs.length && !cur) {
     var today = todayVN_();
     var back = Number(setting_('check_backdate_days') || 7);
@@ -5089,7 +5166,7 @@ function checkSubmit_(ctx) {
   }
   if (errs.length) throw validationError_(errs);
   var periodKey = periodKey_(freq, wd, shift);
-  var ev = evaluateRun_(items, asg.overrides_json, p.results, { offday: !!tplOffDay_(tpl, wd) });
+  var ev = evaluateRun_(items, asg.overrides_json, p.results, { offday: !!tplOffDay_(tpl, wd), stored: stored, oldRev: oldRev });
   if (ev.errs.length) throw validationError_(ev.errs);
   // Ô Sheet tối đa 50 000 ký tự: phiếu quá dài (rất nhiều ghi chú dài) báo rõ thay vì "Lỗi máy chủ"
   if (JSON.stringify(ev.results).length > 48000) throw validationError_([fieldError_('results', 'RESULTS_TOO_LARGE')]);
@@ -6855,6 +6932,9 @@ function monthGrid_(md, tpl, shift, people, me) {
     var inMonth = (plan[k.key] || []).some(function (d) { return d.slice(0, 7) === md.ym; });
     return inMonth || runs.some(function (r) { return (r.results_json || []).some(function (x) { return x.item_key === k.key && x.result !== 'EMPTY'; }); });
   });
+  // Ca mẫu (hoặc giờ ca) đã bỏ: chỉ tính phải kiểm tới lần kiểm cuối của ca đó trong tháng, sau đó để trống (d1.48; như Bảng tháng trên app)
+  var gone = tpl.frequency === 'SHIFT' && tplShifts_(tpl).indexOf(String(shift)) < 0;
+  var lastRun = runs.reduce(function (m, r) { return String(r.work_date) > m ? String(r.work_date) : m; }, '');
   var nowMs = nowEffMs_(); // THỬ: dời theo TEST_TODAY như Bảng tháng trên app
   var counts = { due: 0, done: 0, fail: 0, warn: 0 };
   var state = periods.map(function (per) {
@@ -6865,7 +6945,7 @@ function monthGrid_(md, tpl, shift, people, me) {
     // Ngày nghỉ theo lịch (d1.11): không phải kiểm, không bỏ sót, ô xám
     var off = !!tplOffDay_(tpl, per.date, md.frz ? md.frz.cal : null); // tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
     // Bỏ sót chỉ khi gán mẫu, mẫu và máy đều còn dùng (như Chờ xử lý và Bảng tháng trên app)
-    var due = ended && inScope && !off && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
+    var due = ended && inScope && !off && !(gone && per.date > lastRun) && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
     if (run) { counts.due++; counts.done++; counts.fail += run.fail_count || 0; counts.warn += run.warn_count || 0; } else if (due) counts.due++;
     return { run: run, miss: !run && due, excused: !!missedBy[per.key], future: !started, off: off };
   });
@@ -12843,10 +12923,8 @@ function pmReport_(ctx) {
   var plans = {}, tplBy = {};
   tpls.forEach(function (t) {
     var pl = pmPlan_(t), keep = {};
-    Object.keys(pl).forEach(function (k) {
-      var a = pl[k].filter(function (d) { return d.slice(0, 4) === year; });
-      if (a.length) keep[k] = a;
-    });
+    // Giữ cả ngày ngoài năm: đợt cuối năm kết thúc ở ngày kế hoạch đầu năm sau (d1.48)
+    Object.keys(pl).forEach(function (k) { if (pl[k].some(function (d) { return d.slice(0, 4) === year; })) keep[k] = pl[k]; });
     if (Object.keys(keep).length) { plans[t.template_id] = keep; tplBy[t.template_id] = t; }
   });
   var macs = {};
@@ -12884,11 +12962,15 @@ function pmReport_(ctx) {
     var nameOf = {};
     items.forEach(function (it) { nameOf[it.item_key] = it; });
     var plan = plans[a.template_id];
-    var out = items.filter(function (it) { return isPmItem_(it) && plan[it.item_key]; }).map(function (it) {
+    var out = items.filter(function (it) {
+      // Việc máy này không có (bỏ ở Tiêu chuẩn riêng) không vào kế hoạch, trừ khi trong năm đã từng làm (d1.48)
+      return isPmItem_(it) && plan[it.item_key] && (!pmOff_(it, a.overrides_json) || doneBy[a.assignment_id + '|' + it.item_key]);
+    }).map(function (it) {
       var done = (doneBy[a.assignment_id + '|' + it.item_key] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
-      // Đợt trước ngày gán máy (start_date) không tính
-      var dates = plan[it.item_key].filter(function (d) { return !a.start_date || d >= a.start_date; });
-      var occ = pmOccur_(dates, done, today).map(function (o) {
+      // Đợt trước ngày gán máy (start_date) không tính, trừ đợt đã làm (máy ngừng rồi dùng lại, gán lại: start_date dời tới ngày đó, d1.48)
+      var occ = pmOccur_(plan[it.item_key], done, today).filter(function (o) {
+        return o.plan.slice(0, 4) === year && (!a.start_date || o.plan >= a.start_date || !!o.done);
+      }).map(function (o) {
         totals.plan++;
         totals[{ DONE: 'done', LATE: 'late', MISSED: 'missed', OVERDUE: 'overdue', DUE: 'due', PLANNED: 'planned' }[o.status]]++;
         return { plan: o.plan, status: o.status, late: o.late, done: o.done ? o.done.d : '', sym: o.done ? o.done.s : '', result: o.done ? o.done.r : '', by: o.done ? nm(o.done.by) : '' };

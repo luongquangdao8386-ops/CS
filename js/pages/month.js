@@ -81,10 +81,10 @@ export async function monthData(machineId, ym) {
 /** Trạng thái ô của một kỳ: FAIL · WARN · DONE · PARTIAL · MISSED (bỏ sót) · REASON (bỏ sót có lý do) · '' (chưa tới/chưa gán/ngày nghỉ)
  * — cùng quy tắc với bảng của PDF (25_report.js): bỏ sót khi kỳ đã hết, gán mẫu, mẫu và máy còn dùng, kỳ không trước ngày gán,
  * không phải ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch") */
-function cellState(run, missedRec, span, asg, per, tpl, mac, off) {
+function cellState(run, missedRec, span, asg, per, tpl, mac, off, gone) {
   if (run) return run.status === 'PARTIAL' ? 'PARTIAL' : run.fail_count ? 'FAIL' : run.warn_count ? 'WARN' : 'DONE';
   if (missedRec) return 'REASON';
-  if (off || span.end > nowMs()) return '';
+  if (off || gone || span.end > nowMs()) return '';
   if (!asg || !asg.active || !tpl || !tpl.active || !mac || !mac.active || (asg.start_date && per.last < asg.start_date)) return '';
   return 'MISSED';
 }
@@ -113,13 +113,15 @@ export function monthModel(d, ym, { templateId = '', shift = '' } = {}) {
       if (shift && tpl.frequency === 'SHIFT' && s !== shift) continue;
       const runByKey = new Map(tRuns.filter((r) => tpl.frequency !== 'SHIFT' || String(r.shift) === s).map((r) => [r.period_key, r]));
       const missByKey = new Map(d.missed.filter((m) => m.template_id === tpl.template_id).map((m) => [m.period_key, m]));
+      // Ca mẫu (hoặc giờ ca) đã bỏ: chỉ tính phải kiểm tới lần kiểm cuối của ca đó trong tháng (d1.48; như monthGrid_ của máy chủ)
+      const goneAfter = tpl.frequency === 'SHIFT' && !tplShifts(tpl, sh).includes(s) ? [...runByKey.values()].reduce((m, r) => (String(r.work_date) > m ? String(r.work_date) : m), '') : null;
       const cols = monthPeriods(tpl.frequency, ym, s).map((p) => {
         const run = runByKey.get(p.key) || null;
         const missed = missByKey.get(p.key) || null;
         const span = periodSpan(tpl.frequency, p, s, sh);
         // 'WEEKLY' | 'HOLIDAY' | 'TET' | '' — tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
         const off = d.frz ? tplOffDay(tpl, p.date, d.frz.cal) : offDay(tpl, p.date);
-        return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off) };
+        return { ...p, shift: s, run, missed, off, state: cellState(run, missed, span, asg, p, tpl, d.machine, off, goneAfter !== null && p.date > goneAfter) };
       });
       // Dòng: hạng mục phiên bản hiện tại, thêm hạng mục chỉ có trong lượt cũ
       const rows = [], pmRows = [];

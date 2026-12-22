@@ -150,14 +150,18 @@ async function pickFromLibrary() {
   });
 }
 
-export async function renderTemplateForm(view, { shell, params }) {
+/** keep: phần đang sửa dở {revision, items, open, fields} giữ lại khi vẽ lại màn sau khi lưu lịch bảo dưỡng, gán máy, ngừng dùng (d1.48) */
+export async function renderTemplateForm(view, { shell, params, keep = null }) {
   const isNew = !params.id;
   const tpl = isNew ? null : await byId('TEMPLATE', params.id);
   shell.setScreen({ title: isNew ? 'tpl.new' : 'tpl.edit', back: '/templates' });
   if (needC3(view)) return;
   if (!isNew && !tpl) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('err.not_found')}</p></div>`; return; }
   const sh = shifts();
-  const items = isNew ? [] : (await templateItems(tpl.template_id)).map((x) => ({ ...x }));
+  const saved = isNew ? [] : (await templateItems(tpl.template_id)).map((x) => ({ ...x }));
+  // Người khác vừa lên phiên bản mẫu thì không giữ phần đang sửa (tránh ghi đè bản mới)
+  const kept = keep && !isNew && Number(keep.revision) === Number(tpl.revision) ? keep : null;
+  const items = kept ? kept.items : saved;
   const id = isNew ? uuid() : tpl.template_id;
   let freq = tpl ? tpl.frequency : 'SHIFT';
   const curShifts = tpl ? String(tpl.shifts || '').split(',').filter(Boolean) : sh.map((s) => String(s.no));
@@ -165,7 +169,7 @@ export async function renderTemplateForm(view, { shell, params }) {
   const macs = await mapOf('MACHINE');
   const online = navigator.onLine && !app.offline;
   // Lịch bảo dưỡng theo Kế hoạch năm (d1.25): mỗi việc bảo dưỡng (hạng mục có chu kỳ) một dòng; sửa lịch không lên phiên bản mẫu
-  const pmItems = items.filter(isPmItem);
+  const pmItems = saved.filter(isPmItem);
   const plan = tpl ? pmPlan(tpl) : {};
   const planSec = !pmItems.length ? '' : `<section class="card" id="tp-plan"><h2>${bi('tpl.plan_title')}</h2><p class="muted small">${bi('tpl.plan_hint')}</p>
     <div class="table-wrap"><table class="tbl"><thead><tr><th>${bi('rpt.col_item')}</th><th>${bi('ie.cycle')}</th><th>${bi('tpl.plan_dates')}</th><th></th></tr></thead><tbody>
@@ -209,8 +213,11 @@ export async function renderTemplateForm(view, { shell, params }) {
   </div>`;
   wireForm(view);
   const box = $('#tp-items', view);
+  const fields = () => $$('.tpl-form input, .tpl-form select, .tpl-form textarea', view).filter((x) => !box.contains(x) && (x.id || x.dataset.shift));
+  const fkey = (x) => x.id || 'shift-' + x.dataset.shift;
+  if (kept) fields().forEach((x) => { const v = kept.fields[fkey(x)]; if (v === undefined) return; if (x.type === 'checkbox') x.checked = v; else x.value = v; });
   // Ô đang mở (đang sửa) giữ mở qua các lần vẽ lại; hạng mục cũ thu gọn, hạng mục mới thêm thì mở
-  const open = new Set();
+  const open = kept ? kept.open : new Set();
   // Đọc lại các ô đang sửa trước mỗi lần vẽ lại danh sách (thêm/xóa/đổi thứ tự): sửa tại chỗ để giữ đúng đối tượng trong `open`
   const sync = () => { $$('.ie', box).forEach((b, i) => { Object.assign(items[i], readItem(b, [])); if (b.classList.contains('closed')) open.delete(items[i]); else open.add(items[i]); }); };
   const draw = () => {
@@ -228,7 +235,14 @@ export async function renderTemplateForm(view, { shell, params }) {
     if (del) items.splice(Number(del.dataset.del), 1);
     draw();
   });
-  $('#f-frequency', view).addEventListener('change', (e) => { freq = e.target.value; $('#shift-box', view).hidden = freq !== 'SHIFT'; $('#off-box', view).hidden = freq !== 'SHIFT' && freq !== 'DAY'; });
+  const freqBoxes = () => { freq = $('#f-frequency', view).value; $('#shift-box', view).hidden = freq !== 'SHIFT'; $('#off-box', view).hidden = freq !== 'SHIFT' && freq !== 'DAY'; };
+  if (kept) freqBoxes();
+  $('#f-frequency', view).addEventListener('change', freqBoxes);
+  /** Vẽ lại (lịch, máy đã gán, trạng thái mẫu mới) mà giữ phần đang sửa */
+  const redraw = () => {
+    sync();
+    return renderTemplateForm(view, { shell, params, keep: { revision: tpl.revision, items, open, fields: Object.fromEntries(fields().map((x) => [fkey(x), x.type === 'checkbox' ? x.checked : x.value])) } });
+  };
   $('#tp-lib', view).addEventListener('click', async () => { sync(); const add = await pickFromLibrary(); add.forEach((x) => open.add(x)); items.push(...add); draw(); });
   $('#tp-blank', view).addEventListener('click', () => {
     sync();
@@ -269,10 +283,10 @@ export async function renderTemplateForm(view, { shell, params }) {
     writeFail(res);
   });
   const as = $('#tp-assign', view);
-  if (as) as.addEventListener('click', async () => { if (await assignDialog(tpl, asg)) renderTemplateForm(view, { shell, params }); });
+  if (as) as.addEventListener('click', async () => { if (await assignDialog(tpl, asg)) redraw(); });
   $$('[data-plan]', view).forEach((b) => b.addEventListener('click', async () => {
     const it = pmItems.find((x) => x.item_key === b.dataset.plan);
-    if (it && await planDialog(tpl, it, plan)) renderTemplateForm(view, { shell, params });
+    if (it && await planDialog(tpl, it, plan)) redraw();
   }));
   const ar = $('#tp-archive', view);
   if (ar) ar.addEventListener('click', async () => {
@@ -280,7 +294,7 @@ export async function renderTemplateForm(view, { shell, params }) {
       actions: [{ label: bi('btn.cancel'), value: false }, { label: bi(tpl.active ? 'tpl.archive' : 'tpl.unarchive'), kind: tpl.active ? 'danger' : 'primary', value: true }] });
     if (!ok) return;
     const res = await writeOnline('template.archive', { template_id: tpl.template_id, active: !tpl.active }, { expected_version: tpl.record_version });
-    if (res.ok) { toast(bi('form.saved'), 'ok'); await afterCommit(); renderTemplateForm(view, { shell, params }); return; }
+    if (res.ok) { toast(bi('form.saved'), 'ok'); await afterCommit(); redraw(); return; }
     writeFail(res);
   });
   const pg = $('#tp-purge', view);

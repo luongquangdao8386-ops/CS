@@ -157,10 +157,8 @@ function pmReport_(ctx) {
   var plans = {}, tplBy = {};
   tpls.forEach(function (t) {
     var pl = pmPlan_(t), keep = {};
-    Object.keys(pl).forEach(function (k) {
-      var a = pl[k].filter(function (d) { return d.slice(0, 4) === year; });
-      if (a.length) keep[k] = a;
-    });
+    // Giữ cả ngày ngoài năm: đợt cuối năm kết thúc ở ngày kế hoạch đầu năm sau (d1.48)
+    Object.keys(pl).forEach(function (k) { if (pl[k].some(function (d) { return d.slice(0, 4) === year; })) keep[k] = pl[k]; });
     if (Object.keys(keep).length) { plans[t.template_id] = keep; tplBy[t.template_id] = t; }
   });
   var macs = {};
@@ -198,11 +196,15 @@ function pmReport_(ctx) {
     var nameOf = {};
     items.forEach(function (it) { nameOf[it.item_key] = it; });
     var plan = plans[a.template_id];
-    var out = items.filter(function (it) { return isPmItem_(it) && plan[it.item_key]; }).map(function (it) {
+    var out = items.filter(function (it) {
+      // Việc máy này không có (bỏ ở Tiêu chuẩn riêng) không vào kế hoạch, trừ khi trong năm đã từng làm (d1.48)
+      return isPmItem_(it) && plan[it.item_key] && (!pmOff_(it, a.overrides_json) || doneBy[a.assignment_id + '|' + it.item_key]);
+    }).map(function (it) {
       var done = (doneBy[a.assignment_id + '|' + it.item_key] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
-      // Đợt trước ngày gán máy (start_date) không tính
-      var dates = plan[it.item_key].filter(function (d) { return !a.start_date || d >= a.start_date; });
-      var occ = pmOccur_(dates, done, today).map(function (o) {
+      // Đợt trước ngày gán máy (start_date) không tính, trừ đợt đã làm (máy ngừng rồi dùng lại, gán lại: start_date dời tới ngày đó, d1.48)
+      var occ = pmOccur_(plan[it.item_key], done, today).filter(function (o) {
+        return o.plan.slice(0, 4) === year && (!a.start_date || o.plan >= a.start_date || !!o.done);
+      }).map(function (o) {
         totals.plan++;
         totals[{ DONE: 'done', LATE: 'late', MISSED: 'missed', OVERDUE: 'overdue', DUE: 'due', PLANNED: 'planned' }[o.status]]++;
         return { plan: o.plan, status: o.status, late: o.late, done: o.done ? o.done.d : '', sym: o.done ? o.done.s : '', result: o.done ? o.done.r : '', by: o.done ? nm(o.done.by) : '' };

@@ -2,7 +2,7 @@
 // Kiểu nhập: số · dòng 3 pha · chọn mức · đạt/không đạt · ghi chữ. Kiểu tiêu chuẩn: khoảng · tối đa · tối thiểu · định mức ± % · không có.
 import { bi, biText, esc } from './core.js';
 import { $, $$, ICON } from './ui.js';
-import { stdText, warnText, fmtNumVi, needStd } from './judge.js';
+import { stdText, warnText, numInput, needStd } from './judge.js';
 import { parseNum } from './pages/check.js';
 
 export const INPUT_TYPES = ['NUMBER', 'THREE_PHASE', 'CHOICE', 'PASS_FAIL', 'TEXT'];
@@ -15,7 +15,7 @@ export const DEFAULT_CHOICES = [
   { code: 'HIGH', vi: 'Cao', zh: '偏高', result: 'WARN' }
 ];
 
-const numVal = (v) => (v === null || v === undefined || v === '' ? '' : fmtNumVi(v));
+const numVal = numInput;
 const opt = (v, cur, label) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${label}</option>`;
 const fld = (k, labelKey, inner, cls = '') => `<div class="fld ${cls}" data-field="${k}"><label>${bi(labelKey)}</label>${inner}<div class="ferr"></div></div>`;
 const txt = (k, v, extra = '') => `<input class="inp" type="text" data-k="${k}" value="${esc(v ?? '')}" autocomplete="off" ${extra}>`;

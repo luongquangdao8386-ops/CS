@@ -57,7 +57,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | Lập lộ trình | ✅ 21/12/2026 | `claude/amazing-ride-rjnhhq` | d1.45 (không đổi mã) | 6 lỗi L1–L6 |
 | 1 | ✅ 21/12/2026, đã phát hành THẬT | `claude/quirky-bell-3uooio` | d1.46 | Sửa đủ L1–L6; thêm 12 test máy chủ + 3 test giao diện; HUONG_DAN Phần BB |
 | 2 | ✅ 21/12/2026, đã phát hành THẬT 22/12/2026 | `claude/focused-tesla-d9gwba` | d1.47 | Sửa 8 lỗi máy chủ + 12 lỗi app về lưu và đồng bộ; thêm 14 test máy chủ + 12 test giao diện; HUONG_DAN Phần BC |
-| 3 | Chưa làm | | | |
+| 3 | ✅ 22/12/2026, chưa phát hành | `claude/vigilant-shannon-wn6kw8` | d1.48 | Sửa 15 lỗi về phiếu kiểm, mẫu, ca, bảo dưỡng trong biểu; thêm 13 test máy chủ + 13 test giao diện; HUONG_DAN Phần BD |
 | 4 | Chưa làm | | | |
 | 5 | Chưa làm | | | |
 | 6 | Chưa làm | | | |
@@ -92,7 +92,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 3 — Phiếu kiểm hằng ngày
 - Máy chủ: `11_library 14_templates 16_assign 17_judge 18_checks 27_iso 28_daily 29_purge 36_forms 40_pm_data 41_pm`
 - App: `data judge form std-edit scan qr-worker ui shell` + `pages/home today check history machines templates`
-- Nghi vấn: sửa mẫu hoặc đổi giờ ca khi điện thoại khác còn phiếu chưa gửi; ca qua nửa đêm ở ngày cuối tháng; bảo dưỡng quá hạn khi máy ngừng rồi dùng lại.
+- Nghi vấn: sửa mẫu hoặc đổi giờ ca khi điện thoại khác còn phiếu chưa gửi (**có lỗi, đã sửa d1.48**); ca qua nửa đêm ở ngày cuối tháng (đọc mã, không thấy lỗi); bảo dưỡng quá hạn khi máy ngừng rồi dùng lại (**có lỗi, đã sửa d1.48**).
 
 ### Phiên 4 — Việc của Trưởng bộ phận
 - Máy chủ: `19_review 38_month_lock 43_archive 46_year_prep`
@@ -103,6 +103,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 - Máy chủ: `25_report 37_dossier 48_blank_form`
 - App: `report-logo xlsx labels` + `pages/reports dossier blank-forms pm-report`
 - Nghi vấn: `25_report.js:511` lấy gán mẫu đầu tiên, app lại ưu tiên gán đang dùng → PDF có thể thiếu "bỏ sót". Đã tái hiện khi gọi thẳng máy chủ; các màn trong app dùng lại gán cũ nên người dùng chưa gặp.
+- Nghi vấn (từ phiên 3, chưa tái hiện): `fmtNumVi` / `fmtNumVi_` làm tròn 3 số lẻ khi in chữ tiêu chuẩn và kết quả, giới hạn rất nhỏ (0,00125) in thành 0,001.
 - Chưa từng đo trên Google thật: thời gian dựng Hồ sơ tháng, số trang biểu mẫu trống.
 
 ### Phiên 6 — Điện nước: nhập số
@@ -145,4 +146,13 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - App `sync.js`: chỗ nào đọc danh sách để **ghi lại** thì dùng `readRecords` (lỗi thì ném), không dùng `getRecords` (lỗi thì trả rỗng). Sửa mục hàng chờ phải qua `queueLock`. Thay nhiều kho một lúc dùng `idb.multi`.
   - `keepLocal` (`sync-rules.js`) phải khớp `syncProject_` (`13_sync`): đổi quy tắc giữ ngày ở máy chủ thì sửa cả hai.
   - Nháp phiếu có `photos` (ảnh base64), xóa khi lưu. `retryQueued` chạy mỗi phút, bỏ qua khi con trỏ đang ở ô nhập.
+- **d1.48 (phiên 3):**
+  - `storedItem` / `keepStd` (`js/judge.js`) = `storedItem_` / `keepStd_` (`17_judge`): mục đã có kết quả giữ `std` lưu trong lượt; mục EMPTY theo tiêu chuẩn hiện tại; phiếu theo phiên bản mẫu cũ thì mọi mục dùng `std` đã lưu. Sửa một bên phải sửa bên kia.
+  - `pmExtraItems_` (`18_checks`): phiếu bản cũ nhận thêm việc bảo dưỡng của mẫu hiện tại. Phiếu giữ `template_revision` lúc kiểm, trừ khi **chủ phiếu** gửi đúng phiên bản hiện tại (bản đầu còn trong hàng chờ) thì lên phiên bản mới.
+  - `shiftWas_`: nhận phiếu của ca đã bỏ khi `checked_at` trước lần đổi `shifts_json` hoặc lần sửa mẫu gần nhất.
+  - `restartAssignments_` (`10_machines`): máy RETIRED/lưu trữ rồi dùng lại thì `Assignments.start_date` = hôm nay; ngừng và dùng lại trong cùng ngày thì giữ. `pmReport_` vẫn hiện đợt **đã làm** trước `start_date`.
+  - `endedPeriods` trả thêm `last` (ngày cuối kỳ): link Kiểm bù và hạn ghi bù dùng `last`, không dùng `work_date`.
+  - Nháp phiếu có `base`, `base_note` (giá trị lúc mở): chỉ ô khác `base` mới đè lên số máy chủ. Nháp cũ không có `base` thì đè như trước.
+  - `numInput` (`js/judge.js`) để điền số vào **ô nhập**; `fmtNumVi` chỉ để hiện chữ.
+  - Sửa mẫu: vẽ lại màn phải qua `redraw()` để giữ phần đang sửa.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.

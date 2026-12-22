@@ -42,6 +42,7 @@ function normInput_(it, x) {
 
 /**
  * Đánh giá cả lượt kiểm. Trả {results, counts, errs}.
+ * opts: {offday, stored: {item_key: kết quả đang lưu của lượt}, oldRev: lượt theo phiên bản mẫu cũ}.
  * Mỗi kết quả lưu tên, kiểu nhập, tiêu chuẩn hiệu lực và chữ tiêu chuẩn lúc kiểm (sửa mẫu/tiêu chuẩn sau này không đổi kết quả cũ).
  */
 function evaluateRun_(items, overrides, inputs, opts) {
@@ -54,9 +55,12 @@ function evaluateRun_(items, overrides, inputs, opts) {
   items.forEach(function (ti) {
     var it = effItem_(ti, overrides);
     var pm = isPmItem_(ti);
+    var was = opts.stored ? opts.stored[ti.item_key] : null;
     // Máy không có hạng mục này (bỏ ở Tiêu chuẩn riêng): không lưu, không tính vào đủ/thiếu — trừ khi app vẫn gửi giá trị (lượt cũ).
     // Việc bảo dưỡng định kỳ (d1.25): chỉ lưu khi phiếu có ghi (ngày có lịch / quá hạn), không tính vào đủ/thiếu của phần kiểm hằng ngày
     if ((it.off || pm) && !byKey[ti.item_key]) return;
+    // Sửa lượt đã có: mục đã chấm giữ tiêu chuẩn lúc kiểm (d1.48)
+    if (keepStd_(was, opts.oldRev)) it = storedItem_(ti, was);
     var i = results.length;
     var inp = normInput_(it, byKey[ti.item_key]);
     var j = judgeItem_(it, inp);
@@ -137,6 +141,33 @@ function pmRunJson_(results, owner) {
 }
 
 /**
+ * Việc bảo dưỡng ghi vào phiếu của phiên bản mẫu cũ (d1.48): mẫu được thêm phần bảo dưỡng sau khi phiếu hôm nay đã lưu thì phiên bản của
+ * phiếu chưa có việc đó. Lấy hạng mục theo phiên bản hiện tại; việc đã ghi mà mẫu bỏ rồi thì dựng lại từ kết quả đang lưu.
+ */
+function pmExtraItems_(tpl, items, inputs, stored, oldRev) {
+  var have = {}, want = [];
+  items.forEach(function (it) { have[it.item_key] = true; });
+  (Array.isArray(inputs) ? inputs : []).forEach(function (x) { if (x && x.item_key && !have[x.item_key]) { have[x.item_key] = true; want.push(x.item_key); } });
+  if (!want.length) return [];
+  var now = {};
+  if (oldRev) templateItems_(tpl.template_id, tpl.revision).forEach(function (it) { now[it.item_key] = it; });
+  return want.map(function (k) {
+    if (now[k]) return isPmItem_(now[k]) ? now[k] : null;
+    var r = stored[k];
+    return r && r.pm ? { item_key: k, template_item_id: r.template_item_id, step_no: r.step_no, group_key: r.group_key, name_vi: r.name_vi, name_zh: r.name_zh,
+      input_type: r.input_type, required: false, cycle: r.cycle } : null;
+  }).filter(Boolean);
+}
+
+/** Ca đã bỏ (Quản trị bớt ca, mẫu bỏ ca) nhưng phiếu kiểm trước lần đổi cài đặt / sửa mẫu gần nhất: điện thoại mất mạng gửi muộn vẫn nhận (d1.48) */
+function shiftWas_(tpl, shift, checkedAt) {
+  var at = parseTime_(checkedAt);
+  if (!/^[1-4]$/.test(shift) || !at) return false;
+  var set = findOne_('Settings', 'setting_key', 'shifts_json');
+  return [set && set.updated_at, tpl.updated_at].some(function (x) { var d = parseTime_(x); return !!d && at.getTime() < d.getTime(); });
+}
+
+/**
  * check.submit {run_id, assignment_id, template_revision, work_date, shift, checked_at, results:[…], note}
  * Lượt mới: expected_version 0. Sửa lượt đã có (cùng kỳ, chưa xác nhận ngày): expected_version = record_version hiện tại.
  */
@@ -157,8 +188,15 @@ function checkSubmit_(ctx) {
     if (!tpl.active) throw validationError_([fieldError_('template_id', 'TEMPLATE_INACTIVE')]);
   }
   var rev = cur ? Number(cur.template_revision) : (Number(p.template_revision) || Number(tpl.revision));
+  // Chủ phiếu sửa tiếp trên điện thoại khi bản đầu chưa gửi xong mà mẫu đã lên phiên bản (d1.48): bản sau theo phiên bản mới
+  // (app chỉ gửi phiên bản mới hơn phiếu trong trường hợp này), không bỏ mất hạng mục mới; mục đã chấm vẫn giữ tiêu chuẩn lúc kiểm
+  if (cur && cur.checked_by === ctx.user.user_id && Number(p.template_revision) === Number(tpl.revision) && Number(tpl.revision) > rev) rev = Number(tpl.revision);
   var items = templateItems_(tpl.template_id, rev);
   if (!items.length) throw validationError_([fieldError_('template_revision', 'REVISION_UNKNOWN')]);
+  var stored = {};
+  (cur && Array.isArray(cur.results_json) ? cur.results_json : []).forEach(function (r) { if (r && r.item_key) stored[r.item_key] = r; });
+  var oldRev = rev !== Number(tpl.revision);
+  items = items.concat(pmExtraItems_(tpl, items, p.results, stored, oldRev));
   // Kỳ kiểm: tính lại từ ngày làm việc và ca (không tin period_key app gửi)
   var wd = cur ? cur.work_date : trimStr_(p.work_date);
   var shift = cur ? String(cur.shift || '') : trimStr_(p.shift);
@@ -166,7 +204,8 @@ function checkSubmit_(ctx) {
   var errs = [];
   if (!isDateStr_(wd)) errs.push(fieldError_('work_date', 'PERIOD_INVALID'));
   // Lượt mới: ca phải thuộc mẫu và còn trong giờ ca đang cài; sửa lượt đã có thì giữ ca cũ
-  if (freq === 'SHIFT') { if (!cur && tplShifts_(tpl).indexOf(shift) < 0) errs.push(fieldError_('shift', 'PERIOD_INVALID')); } else shift = '';
+  // (trừ phiếu kiểm trước lúc bớt ca mà điện thoại gửi muộn — shiftWas_)
+  if (freq === 'SHIFT') { if (!cur && tplShifts_(tpl).indexOf(shift) < 0 && !shiftWas_(tpl, shift, p.checked_at)) errs.push(fieldError_('shift', 'PERIOD_INVALID')); } else shift = '';
   if (!errs.length && !cur) {
     var today = todayVN_();
     var back = Number(setting_('check_backdate_days') || 7);
@@ -177,7 +216,7 @@ function checkSubmit_(ctx) {
   }
   if (errs.length) throw validationError_(errs);
   var periodKey = periodKey_(freq, wd, shift);
-  var ev = evaluateRun_(items, asg.overrides_json, p.results, { offday: !!tplOffDay_(tpl, wd) });
+  var ev = evaluateRun_(items, asg.overrides_json, p.results, { offday: !!tplOffDay_(tpl, wd), stored: stored, oldRev: oldRev });
   if (ev.errs.length) throw validationError_(ev.errs);
   // Ô Sheet tối đa 50 000 ký tự: phiếu quá dài (rất nhiều ghi chú dài) báo rõ thay vì "Lỗi máy chủ"
   if (JSON.stringify(ev.results).length > 48000) throw validationError_([fieldError_('results', 'RESULTS_TOO_LARGE')]);

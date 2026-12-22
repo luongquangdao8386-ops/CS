@@ -5,12 +5,12 @@ import { bi, biText, esc, session, uuid, isoNowVN, fmtDate, fmtDateTime, nameTex
 import { ICON, toast, dialog, $, $$ } from '../ui.js';
 import { enqueue, supersedeStuck } from '../sync.js';
 import { byId, recs, templateItems, roleLevel, can, today, nowMs, shifts, dayLocked, monthLock, users, userName, queuedRuns, queuedRunOps, queuedStuck, backdateDays, currentShift, offDay, pmDoneIndex, pmDueFor } from '../data.js';
-import { effItem, judgeItem, stdText, warnText, fmtNumVi, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts, isPmItem } from '../judge.js';
+import { effItem, storedItem, keepStd, judgeItem, stdText, warnText, fmtNumVi, numInput, stdBounds, currentPeriod, periodKey, periodSpan, addDaysIso, isoWeekKey, needStd, tplShifts, isPmItem } from '../judge.js';
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
 import { meDueLive, meItemsFor, meCardHtml } from '../me-pm.js';
 import { syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
-import { navigate, refresh } from '../router.js';
+import { navigate, refresh, lastNavKind } from '../router.js';
 
 const MAX_PHOTOS = 3;
 /** Cho kiểm sớm trước giờ bắt đầu kỳ tối đa (phút) */
@@ -47,13 +47,19 @@ function itemsFromRun(run, tplByKey) {
 /** Giá trị nhập (chuỗi như người dùng gõ) từ một kết quả đã lưu */
 function valFromResult(r) {
   const v = { note: r.note || '' };
-  if (r.value !== undefined && r.value !== null) v.value = fmtNumVi(r.value);
-  if (Array.isArray(r.values)) v.values = r.values.map((x) => (x === null ? '' : fmtNumVi(x)));
+  if (r.value !== undefined && r.value !== null) v.value = numInput(r.value);
+  if (Array.isArray(r.values)) v.values = r.values.map((x) => (x === null ? '' : numInput(x)));
   if (r.choice) v.choice = r.choice;
   if (r.pass === true || r.pass === false) v.pass = r.pass;
   if (r.text) v.text = r.text;
   return v;
 }
+
+/** Hai giá trị nhập của một mục có như nhau (trống, null, không có = nhau) */
+const valSig = (v) => JSON.stringify([v && v.value || '', (v && v.values || []).map((x) => x || '').join('|').replace(/^\|+$/, ''), v && v.choice || '', v && (v.pass === true || v.pass === false) ? v.pass : '', v && v.text || '', v && v.note || '']);
+
+/** Kỳ của phiếu đang mở (link không có ?d=): vẽ lại màn (xoay máy) lúc vừa sang ca/ngày mới thì vẫn là phiếu đang ghi (d1.48) */
+let openPer = null;
 
 /** Kỳ mặc định khi mẫu theo ca không có ca đang chạy: ca gần nhất đã bắt đầu của mẫu */
 function lastStartedShiftPeriod(tpl, sh) {
@@ -84,11 +90,14 @@ export async function renderCheck(view, { shell, params, query }) {
   if (query.d && /^\d{4}-\d{2}-\d{2}$/.test(query.d)) {
     const s = tpl.frequency === 'SHIFT' ? String(query.s || '') : '';
     per = { work_date: query.d, shift: s, period_key: periodKey(tpl.frequency, query.d, s) };
+  } else if (lastNavKind() === 'refresh' && openPer && openPer.asg === asg.assignment_id) {
+    per = openPer.per;
   } else {
     per = currentPeriod(tpl, new Date(nowMs()), sh);
   }
   let offShift = false;
   if (!per) { per = lastStartedShiftPeriod(tpl, sh); offShift = true; }
+  openPer = per && !query.d ? { asg: asg.assignment_id, per } : null;
   if (!per) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('check.no_period')}</p></div>`; return; }
 
   // ---- Lượt đã có trong kỳ (bản máy chủ) và bản trong hàng chờ của tôi ----
@@ -105,12 +114,18 @@ export async function renderCheck(view, { shell, params, query }) {
   // ---- Hạng mục ----
   const tplItems = await templateItems(tpl.template_id);
   const tplByKey = new Map(tplItems.map((x) => [x.item_key, x]));
-  const rev = run ? Number(run.template_revision) : (queued ? Number(queued.payload.template_revision) || Number(tpl.revision) : Number(tpl.revision));
-  const raw = run && Number(run.template_revision) !== Number(tpl.revision) ? itemsFromRun(run, tplByKey) : tplItems;
+  // Phiếu còn chờ gửi (máy chủ chưa có) theo phiên bản đang hiện trên màn, không giữ phiên bản lúc ghi lần đầu (d1.48)
+  const rev = run ? Number(run.template_revision) : Number(tpl.revision);
+  const oldRev = rev !== Number(tpl.revision);
+  const runRes = new Map(((run && run.results_json) || []).map((r) => [r.item_key, r]));
   // Hạng mục máy này không có (bỏ ở Tiêu chuẩn riêng): không hiện, trừ khi lượt đã có giá trị cho nó
-  const hasVal = new Set([...((run && run.results_json) || []).filter((r) => r.result && r.result !== 'EMPTY'), ...((queued && queued.payload.results) || [])].map((r) => r.item_key));
-  const all = raw.map((ti) => (run && Number(run.template_revision) !== Number(tpl.revision) ? { ...effItem(ti, null), how_vi: ti.how_vi, how_zh: ti.how_zh, cycle: ti.cycle } : effItem(ti, asg.overrides_json)))
-    .filter((it) => !it.off || hasVal.has(it.item_key));
+  const hasVal = new Set([...((run && run.results_json) || []).filter((r) => (r.result && r.result !== 'EMPTY') || (r.note || '').trim()), ...((queued && queued.payload.results) || [])].map((r) => r.item_key));
+  // Mục đã chấm giữ tiêu chuẩn lúc kiểm; mục còn trống theo tiêu chuẩn hiện tại (d1.48, như evaluateRun_ của máy chủ)
+  const cur = (ti) => { const r = runRes.get(ti.item_key); return keepStd(r, false) ? storedItem(ti, r) : effItem(ti, asg.overrides_json); };
+  // Phiếu theo phiên bản mẫu cũ: thêm việc bảo dưỡng của mẫu hiện tại (mẫu có phần bảo dưỡng sau khi phiếu đã lưu, d1.48)
+  const all = (oldRev
+    ? [...itemsFromRun(run, tplByKey).map((ti) => ({ ...effItem(ti, null), how_vi: ti.how_vi, how_zh: ti.how_zh, cycle: ti.cycle })), ...tplItems.filter((ti) => isPmItem(ti) && !runRes.has(ti.item_key)).map(cur)]
+    : tplItems.map(cur)).filter((it) => !it.off || hasVal.has(it.item_key));
   // Bảo dưỡng định kỳ trong biểu (d1.25): mục có chu kỳ chỉ hiện ngày có lịch KH (và các ngày sau khi quá hạn chưa làm), hoặc khi phiếu đã ghi
   const curRunId = run ? run.run_id : queued ? queued.payload.run_id : '';
   const pmDue = new Map(pmDueFor(tpl, asg, per.work_date, await pmDoneIndex(), all.filter(isPmItem), curRunId).map((x) => [x.item.item_key, x]));
@@ -162,7 +177,12 @@ export async function renderCheck(view, { shell, params, query }) {
     overallNote = p.note || '';
   }
   const draft = !ro ? await loadFormDraft(draftKey) : null;
-  if (draft && draft.vals) { Object.assign(vals, draft.vals); overallNote = draft.note ?? overallNote; }
+  // Nháp chỉ đè ô mình đã đổi so với lúc mở phiếu (base): người khác ghi thêm / sửa trong lúc nháp còn đó thì số mới của họ giữ nguyên (d1.48)
+  const base = JSON.parse(JSON.stringify(vals)), baseNote = overallNote;
+  if (draft && draft.vals) {
+    for (const [k, v] of Object.entries(draft.vals)) if (!draft.base || valSig(v) !== valSig(draft.base[k])) vals[k] = v;
+    if (!draft.base || (draft.note ?? '') !== (draft.base_note ?? '')) overallNote = draft.note ?? overallNote;
+  }
   // Mục người khác đã ghi: luôn theo bản máy chủ (nháp cũ không đè)
   if (takenBy.size) for (const r of run.results_json || []) if (takenBy.has(r.item_key)) vals[r.item_key] = valFromResult(r);
   if (notMine) overallNote = run.note || '';
@@ -386,7 +406,7 @@ export async function renderCheck(view, { shell, params, query }) {
   function saveDraftNow() {
     if (ro) return;
     clearTimeout(draftTimer);
-    saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value, photos }).catch((e) => console.warn('draft', e));
+    saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value, photos, base, base_note: baseNote }).catch((e) => console.warn('draft', e));
   }
 
   // ---- Sự kiện ----

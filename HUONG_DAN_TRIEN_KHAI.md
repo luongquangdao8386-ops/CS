@@ -1474,3 +1474,35 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.47`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Thử nhanh trên iPhone: mở một phiếu, chụp một ảnh, **đừng bấm Lưu**, đóng hẳn app rồi mở lại phiếu đó → vẫn ghi *1 ảnh*.
+
+## Phần BD — Bản 1.0.0-d1.48: Rà soát phiên 3 — Phiếu kiểm hằng ngày
+
+**Vì sao:** phiên 3 của `LO_TRINH_RA_SOAT.md` rà phiếu kiểm, mẫu, tiêu chuẩn riêng, ca/tuần/tháng và bảo dưỡng trong biểu. Lỗi nào cũng dựng lại được bằng test trước khi sửa.
+
+**Đã sửa — phiếu kiểm:**
+- **Đổi tiêu chuẩn riêng của máy sau khi đã kiểm:** mục đã chấm giữ tiêu chuẩn lúc kiểm. Trước đây ai ghi thêm vào phiếu thì mục cũ bị chấm lại theo số mới, đang Đạt thành Không đạt. Mục còn trống thì theo tiêu chuẩn mới.
+- **Nháp cũ đè số của người khác:** đang gõ dở một phiếu, người khác lưu phiếu đó, mở lại thì chỉ giữ ô mình đã gõ; số người kia vừa sửa giữ nguyên.
+- **Mẫu thêm hạng mục khi phiếu còn chờ gửi:** mở lại điền mục mới rồi lưu, mục mới không mất.
+- **Số có hơn 3 chữ số lẻ** (kết quả đo và tiêu chuẩn): mở ra lưu lại không bị làm tròn.
+- **Mục chỉ có ghi chú** không bị ẩn khi mở lại phiếu.
+- **Xoay máy đúng lúc vừa sang ca mới:** vẫn ở phiếu đang ghi, không nhảy sang phiếu ca sau.
+
+**Đã sửa — bảo dưỡng trong biểu:**
+- Thêm phần bảo dưỡng vào mẫu **sau khi phiếu hôm nay đã lưu:** phiếu đó có phần bảo dưỡng và ghi được. Trước đây trang Hôm nay báo có việc mà mở phiếu không thấy.
+- Việc **máy này không có** (bỏ ở Tiêu chuẩn riêng): không đếm ở Hôm nay, không tính vào Kế hoạch – Thực hiện.
+- Việc chỉ mới ghi chú, chưa chọn kết quả: vẫn là chưa làm.
+- Báo cáo Kế hoạch – Thực hiện: việc cuối tháng 12 chưa làm không bị tính là "làm muộn" nhờ lần làm đầu tháng 01 năm sau.
+
+**Đã sửa — ca, kỳ, máy, mẫu:**
+- **Bớt ca** (ở Quản trị hoặc ở mẫu) khi điện thoại còn phiếu ca đó chưa gửi: phiếu kiểm trước lúc đổi vẫn vào. Bảng tháng và PDF không ghi "bỏ sót" cho ca đó ở các ngày sau lần kiểm cuối.
+- **Biểu theo tháng / theo tuần bỏ sót:** Chờ xử lý có nút **Kiểm bù** khi ngày cuối kỳ còn trong hạn ghi bù (7 ngày).
+- **Máy ngừng bên M&E rồi dùng lại:** tính kỳ từ ngày dùng lại, những ngày ngừng không thành bỏ sót hay bảo dưỡng quá hạn. Các ngày bỏ sót trước lúc ngừng cũng không còn báo.
+- **Đang sửa mẫu dở** mà lưu Lịch bảo dưỡng hoặc gán thêm máy: phần đang sửa còn nguyên.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/vigilant-shannon-wn6kw8/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.48`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Thử nhanh trên máy tính: Mẫu → mở một biểu có bảo dưỡng → gõ thêm vài chữ ở *Ghi chú* (chưa Lưu) → sửa lịch một việc bảo dưỡng rồi Lưu lịch → chữ vừa gõ vẫn còn. Bấm **Hủy** để không đổi mẫu; nhớ trả lại lịch bảo dưỡng nếu đã đổi.

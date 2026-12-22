@@ -31,6 +31,20 @@ function effItem_(ti, overrides) {
   return o;
 }
 
+/**
+ * Hạng mục theo tiêu chuẩn lưu trong kết quả r của lượt kiểm (d1.48): mục đã chấm giữ tiêu chuẩn lúc kiểm, đổi tiêu chuẩn riêng / mẫu sau đó
+ * rồi có người ghi thêm vào phiếu thì không chấm lại. Cùng quy tắc với js/judge.js storedItem.
+ */
+function storedItem_(ti, r) {
+  var o = {}, std = (r && r.std) || {};
+  ITEM_COPY_FIELDS_.forEach(function (f) { o[f] = ti[f] === undefined ? null : ti[f]; });
+  STD_FIELDS_.forEach(function (f) { o[f] = std[f] === undefined ? null : std[f]; });
+  if (r && r.overridden) o.overridden = true;
+  return o;
+}
+/** Mục của lượt đã có dùng tiêu chuẩn lưu trong lượt: đã có kết quả, hoặc phiếu theo phiên bản mẫu cũ (oldRev) */
+function keepStd_(r, oldRev) { return !!r && !!r.std && (!!oldRev || (!!r.result && r.result !== 'EMPTY')); }
+
 /** Hạng mục bị bỏ ở máy này mà lượt kiểm không có kết quả cho nó → không hiện (bảng tháng, báo cáo) */
 function offSkip_(it, runs) {
   if (!it.off) return false;
@@ -314,6 +328,12 @@ function pmOccur_(dates, done, today) {
     else st = next && next <= today ? 'MISSED' : 'OVERDUE';
     return { plan: p, done: hit, status: st, late: hit ? pmDays_(p, hit.d) : 0 };
   });
+}
+
+/** Việc bảo dưỡng máy này không có (bỏ ở Tiêu chuẩn riêng, d1.48): không đến hạn, không vào kế hoạch */
+function pmOff_(ti, overrides) {
+  var ov = overrides && overrides[ti.item_key];
+  return !!(ov && ov.off === true && ti.required === false);
 }
 
 /** Khóa kỳ từ tần suất, ngày làm việc và ca */

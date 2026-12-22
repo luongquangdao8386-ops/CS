@@ -98,7 +98,7 @@ export async function renderPending(view, { shell }) {
         <div class="rec-name">${esc(nameText(x.mac))}</div>
         <div class="muted small">${esc(nameText(x.tpl))} · ${periodLabel(x.tpl.frequency, x.work_date, x.shift)}</div>
         <div class="row"><button type="button" class="btn small" data-reason="${esc(x.asg.assignment_id)}|${esc(x.work_date)}|${esc(x.shift)}"${dis}>${ICON.edit}<span>${bi('pend.write_reason')}</span></button>
-          ${x.work_date >= backLimit ? `<a class="btn small" href="#/check/${encodeURIComponent(x.asg.assignment_id)}?d=${x.work_date}${x.shift ? '&s=' + x.shift : ''}">${ICON.checklist}<span>${bi('month.backfill')}</span></a>` : ''}</div>
+          ${x.last >= backLimit ? `<a class="btn small" href="#/check/${encodeURIComponent(x.asg.assignment_id)}?d=${x.last}${x.shift ? '&s=' + x.shift : ''}">${ICON.checklist}<span>${bi('month.backfill')}</span></a>` : ''}</div>
       </div>`).join('') || `<div class="card empty-state"><p class="muted">${bi('pend.none_missed')}</p></div>`;
   } else if (tab === 'ev') {
     body = evs.map((x) => pendingEventHtml(x.e, x.m, x.role, { showMeter: true })).join('');

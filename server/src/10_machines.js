@@ -106,6 +106,23 @@ function diffRows_(sheet, key, incoming, fields, counts) {
   return writes;
 }
 
+/**
+ * Máy ngừng rồi dùng lại bên M&E (d1.48): gán mẫu đang dùng của máy tính kỳ từ hôm nay, như gán lại / dùng lại mẫu — những ngày máy ngừng
+ * không thành "bỏ sót", việc bảo dưỡng rơi vào lúc ngừng không thành "quá hạn". Ngừng và dùng lại trong cùng ngày thì giữ nguyên.
+ */
+function restartAssignments_(writes) {
+  var today = todayVN_(), nowIso = isoVN_(now_());
+  var was = {}, back = {};
+  readRows_('Machines').forEach(function (m) { was[m.machine_id] = m.active || String(m.updated_at || '').slice(0, 10) >= today; });
+  writes.forEach(function (w) { if (w.sheet === 'Machines' && w.mode === 'update' && w.row.active && was[w.row.machine_id] === false) back[w.row.machine_id] = true; });
+  if (!Object.keys(back).length) return [];
+  return readRows_('Assignments').filter(function (a) { return back[a.machine_id] && a.active && !a.archived_at && String(a.start_date || '') < today; }).map(function (a) {
+    var u = Object.assign({}, a, { start_date: today, record_version: (a.record_version || 0) + 1, updated_at: nowIso, updated_by: SYSTEM_USER });
+    delete u.__row;
+    return { sheet: 'Assignments', mode: 'update', row: u };
+  });
+}
+
 function noteMeSync_(status, error, rev) {
   withWriteLock_(function () {
     var st = readState_();
@@ -163,9 +180,10 @@ function syncMachines_(force, link, confirm) {
     }
   }
   var writes = withWriteLock_(function () {
-    return diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
+    var w = diffRows_('Areas', 'area_id', areas, ['area_code', 'name_vi', 'name_zh', 'parent_area_id', 'active', 'source'], ca)
       .concat(diffRows_('Machines', 'machine_id', machines,
         ['machine_code', 'name_vi', 'name_zh', 'area_id', 'me_status', 'category_vi', 'category_zh', 'model', 'qr_key', 'active', 'source'], cm));
+    return w.concat(restartAssignments_(w));
   });
   if (writes.length) {
     var rev = systemWrite_(writes, { action: 'machine.sync', entity_type: 'MACHINE', after_json: { areas: ca, machines: cm, rev: data.rev } });

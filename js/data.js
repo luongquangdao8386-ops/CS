@@ -2,7 +2,7 @@
 // danh sách máy phải kiểm kỳ này, việc chờ Trưởng bộ phận (bất thường, bỏ sót, xác nhận ngày)
 import { session, todayVN } from './core.js';
 import { getRecords, getMeta, queueItems, KEY } from './sync.js';
-import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmPlan, pmDueAt } from './judge.js';
+import { shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt } from './judge.js';
 
 export { KEY };
 
@@ -198,6 +198,7 @@ export async function queuedRunOps(assignmentId, perKey) {
  * Lần làm việc bảo dưỡng trên máy: "assignment|item_key" → [{d: work_date, run: run_id}] (lượt máy chủ + bản chờ gửi của tôi).
  * Lượt kiểm giữ trên máy runs_sync_days (40) ngày ≥ PM_CARRY_DAYS (30) nên đủ để biết việc quá hạn đã làm chưa.
  */
+const hasResult = (x) => (x.value !== undefined && x.value !== null) || (x.values || []).some((v) => v !== null && v !== undefined) || !!x.choice || x.pass === true || x.pass === false || !!String(x.text || '').trim();
 export async function pmDoneIndex() {
   const idx = new Map();
   const add = (aid, key, d, run) => { const k = aid + '|' + key; if (!idx.has(k)) idx.set(k, []); idx.get(k).push({ d: String(d), run }); };
@@ -208,7 +209,8 @@ export async function pmDoneIndex() {
   for (const q of (await queuedRuns()).values()) {
     if (queuedStuck(q) || q.state === 'COMMITTED') continue;
     const p = q.payload || {};
-    for (const x of p.results || []) add(p.assignment_id, x.item_key, p.work_date, p.run_id);
+    // Mới có ghi chú, chưa có kết quả: chưa phải đã làm (d1.48; như lượt kiểm trên máy chủ)
+    for (const x of p.results || []) if (hasResult(x)) add(p.assignment_id, x.item_key, p.work_date, p.run_id);
   }
   return idx;
 }
@@ -221,7 +223,7 @@ export function pmDueFor(tpl, asg, day, idx, items, runId = '') {
   const plan = pmPlan(tpl);
   const out = [];
   for (const it of items) {
-    if (!isPmItem(it) || !plan[it.item_key]) continue;
+    if (!isPmItem(it) || !plan[it.item_key] || pmOff(it, asg.overrides_json)) continue;
     const dates = plan[it.item_key].filter((d) => !asg.start_date || d >= asg.start_date);
     const list = idx.get(asg.assignment_id + '|' + it.item_key) || [];
     const other = list.filter((x) => x.run !== runId).map((x) => x.d);

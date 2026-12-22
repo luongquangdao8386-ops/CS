@@ -534,6 +534,9 @@ function monthGrid_(md, tpl, shift, people, me) {
     var inMonth = (plan[k.key] || []).some(function (d) { return d.slice(0, 7) === md.ym; });
     return inMonth || runs.some(function (r) { return (r.results_json || []).some(function (x) { return x.item_key === k.key && x.result !== 'EMPTY'; }); });
   });
+  // Ca mẫu (hoặc giờ ca) đã bỏ: chỉ tính phải kiểm tới lần kiểm cuối của ca đó trong tháng, sau đó để trống (d1.48; như Bảng tháng trên app)
+  var gone = tpl.frequency === 'SHIFT' && tplShifts_(tpl).indexOf(String(shift)) < 0;
+  var lastRun = runs.reduce(function (m, r) { return String(r.work_date) > m ? String(r.work_date) : m; }, '');
   var nowMs = nowEffMs_(); // THỬ: dời theo TEST_TODAY như Bảng tháng trên app
   var counts = { due: 0, done: 0, fail: 0, warn: 0 };
   var state = periods.map(function (per) {
@@ -544,7 +547,7 @@ function monthGrid_(md, tpl, shift, people, me) {
     // Ngày nghỉ theo lịch (d1.11): không phải kiểm, không bỏ sót, ô xám
     var off = !!tplOffDay_(tpl, per.date, md.frz ? md.frz.cal : null); // tháng đã chốt: lịch nghỉ lúc chốt (d1.33)
     // Bỏ sót chỉ khi gán mẫu, mẫu và máy đều còn dùng (như Chờ xử lý và Bảng tháng trên app)
-    var due = ended && inScope && !off && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
+    var due = ended && inScope && !off && !(gone && per.date > lastRun) && !!asg && !!asg.active && !!tpl.active && !!md.machine.active;
     if (run) { counts.due++; counts.done++; counts.fail += run.fail_count || 0; counts.warn += run.warn_count || 0; } else if (due) counts.due++;
     return { run: run, miss: !run && due, excused: !!missedBy[per.key], future: !started, off: off };
   });

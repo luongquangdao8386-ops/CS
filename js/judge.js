@@ -31,6 +31,17 @@ export function effItem(ti, overrides) {
   return o;
 }
 
+/** Hạng mục theo tiêu chuẩn lưu trong kết quả r của lượt kiểm: mục đã chấm giữ tiêu chuẩn lúc kiểm (d1.48; như storedItem_ của máy chủ) */
+export function storedItem(ti, r) {
+  const o = {}, std = r.std || {};
+  ITEM_COPY.forEach((f) => { o[f] = ti[f] === undefined ? null : ti[f]; });
+  STD_FIELDS.forEach((f) => { o[f] = std[f] === undefined ? null : std[f]; });
+  if (r.overridden) o.overridden = true;
+  return o;
+}
+/** Mục của lượt đã có dùng tiêu chuẩn lưu trong lượt: đã có kết quả, hoặc phiếu theo phiên bản mẫu cũ (oldRev) */
+export function keepStd(r, oldRev) { return !!r && !!r.std && (!!oldRev || (!!r.result && r.result !== 'EMPTY')); }
+
 /** Hạng mục bị bỏ ở máy này mà các lượt kiểm không có kết quả cho nó → không hiện (bảng tháng, báo cáo) */
 export function offSkip(it, runs) {
   if (!it.off) return false;
@@ -113,6 +124,14 @@ export function judgeItem(it, input = {}) {
 export function fmtNumVi(n) {
   if (n === null || n === undefined || n === '' || !Number.isFinite(Number(n))) return '';
   return String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
+}
+
+/** Số điền lại vào ô nhập: đủ chữ số lẻ như đã gõ (d1.48: trước đây làm tròn 3 số lẻ, mở phiếu/mẫu ra lưu lại là số bị đổi) */
+export function numInput(n) {
+  if (n === null || n === undefined || n === '' || !Number.isFinite(Number(n))) return '';
+  let s = String(Number(n));
+  if (/e-/.test(s)) s = Number(n).toFixed(12).replace(/0+$/, '').replace(/\.$/, '');
+  return s.replace('.', ',');
 }
 
 /** Chữ tiêu chuẩn. lang: 'vi' | 'zh' */
@@ -254,6 +273,8 @@ export function tplOffDay(tpl, iso, settings) {
 export const PM_CYCLES = ['W', 'M', 'Q', 'H', 'Y'];
 export const PM_CARRY_DAYS = 30;
 export function isPmItem(it) { return !!it && PM_CYCLES.includes(String(it.cycle || '')); }
+/** Việc bảo dưỡng máy này không có (bỏ ở Tiêu chuẩn riêng, d1.48): không đến hạn, không vào kế hoạch */
+export function pmOff(ti, overrides) { const ov = overrides && overrides[ti.item_key]; return !!(ov && ov.off === true && ti.required === false); }
 function pmDays(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
 
 /** Lịch bảo dưỡng của mẫu: {item_key: [ngày tăng dần]} */
@@ -393,12 +414,17 @@ export function endedPeriods(tpl, nowMs, days, shifts, startDate = '') {
       seen.add(key);
       const per = tpl.frequency === 'WEEK' ? { date: d, last: d } : tpl.frequency === 'MONTH' ? { date: d.slice(0, 8) + '01', last: lastOfMonth(d) } : { date: d, last: d };
       const sp = periodSpan(tpl.frequency, per, sh, shifts);
-      if (sp.end <= nowMs && sp.end > nowMs - (days + 1) * 86400000) out.push({ period_key: key, work_date: tpl.frequency === 'SHIFT' || tpl.frequency === 'DAY' ? d : per.date, shift: sh, end: sp.end });
+      if (sp.end <= nowMs && sp.end > nowMs - (days + 1) * 86400000) out.push({ period_key: key, work_date: tpl.frequency === 'SHIFT' || tpl.frequency === 'DAY' ? d : per.date, last: lastDay(tpl.frequency, d), shift: sh, end: sp.end });
     }
   }
   return out;
 }
 
+/** Ngày cuối của kỳ chứa ngày d (tuần: Chủ nhật, tháng: ngày cuối tháng) — ghi bù biểu tuần/tháng tính hạn theo ngày này (d1.48) */
+function lastDay(freq, d) {
+  if (freq === 'WEEK') return addDaysIso(d, 7 - (new Date(d + 'T00:00:00Z').getUTCDay() || 7));
+  return freq === 'MONTH' ? lastOfMonth(d) : d;
+}
 function lastOfMonth(iso) {
   const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7));
   return `${iso.slice(0, 7)}-${p2(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
