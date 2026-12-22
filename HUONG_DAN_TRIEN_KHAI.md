@@ -1687,6 +1687,8 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 
 **Kết quả:** anh nói "phát hành Checksheet", Claude đưa bản mới lên `main`, GitHub tự đưa `Code.gs` lên `CS_MayChu_THAT` và tạo phiên bản mới. Link /exec giữ nguyên. Không cần bật máy tính.
 
+**Tình trạng:** đã lưu khóa và kiểm tra nối được 22/12/2026, không phải làm lại phần *Chuẩn bị một lần* (trừ khi thu hồi khóa hoặc đổi tài khoản Google).
+
 **Tự bảo vệ:** trước khi cài thì kiểm đúng dự án Checksheet và đúng link THẬT; cài xong thì hỏi lại máy chủ xem đã đúng số bản chưa; không đúng thì tự quay lại bản cũ.
 
 ### Chuẩn bị một lần (làm trên máy tính, Chrome đăng nhập đúng tài khoản Google giữ `CS_MayChu_THAT`)
