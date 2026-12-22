@@ -62,7 +62,7 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 | 5 | ✅ 22/12/2026, đã phát hành THẬT | `claude/adoring-pasteur-mm582p` | d1.50 | Sửa 18 lỗi về PDF, Hồ sơ tháng, Kế hoạch – Thực hiện, màn Báo cáo, Excel (đối chiếu 3 PDF thật); thêm 10 test máy chủ + 6 test giao diện; HUONG_DAN Phần BF |
 | 6 | ✅ 22/12/2026, đã phát hành THẬT | `claude/youthful-heisenberg-707w2e` | d1.51 | Sửa 12 lỗi máy chủ + 14 lỗi app về chỉ số, số ước lượng, thay đồng hồ, bảng nhập, Excel, tháng đã chốt; thêm 13 test máy chủ + 15 test giao diện; HUONG_DAN Phần BG |
 | 7 | ✅ 22/12/2026, đã phát hành THẬT | `claude/ecstatic-volta-f7mx96` | d1.52 | Sửa 12 lỗi máy chủ + 9 lỗi app về đồng hồ thêm/tháo, tháng đã chốt, tổng – nhánh, báo cáo năm, biểu đồ, Excel; tính tay đối chiếu trong test (chưa có PDF, sổ giấy thật để so); thêm 14 test máy chủ + 9 test giao diện; HUONG_DAN Phần BH |
-| 8 | Chưa làm | | | |
+| 8 | ✅ 22/12/2026, chưa phát hành | `claude/gallant-albattani-21hwu2` | d1.53 | Sửa 6 lỗi máy chủ + 5 lỗi app về khu vực phụ trách, nhật ký, máy dùng chung, PIN tạm, tên thao tác lạ, lời báo lỗi; gọi thẳng máy chủ mọi thao tác × từng cấp × ngoài khu vực, mở mọi màn với chữ có mã HTML; thêm 11 test máy chủ + 7 test giao diện; HUONG_DAN Phần BI |
 | 9 | Chưa làm | | | |
 
 ---
@@ -123,7 +123,12 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
 ### Phiên 8 — Đăng nhập, quyền, bảo mật
 - Máy chủ: `06_auth 07_perm 20_users 39_ui_bg 44_iso_feed`
 - App: `auth bg` + `pages/account admin`
-- Chưa đọc. Kiểm: gọi thẳng máy chủ bằng từng cấp và ngoài khu vực cho mọi action; chữ người dùng nhập có được `esc()` khi hiện; khóa/đổi quyền có hiệu lực ngay.
+- Đã kiểm (d1.53):
+  - Mọi thao tác × cấp 1–4, không phiên, phiên PIN tạm, chưa nhập lại PIN: **đúng**, không dòng nào đổi.
+  - Mọi thao tác × người khu vực A nhắm vào khu vực B: không ghi được; đọc thì chỉ `audit.view` lộ (**có lỗi, đã sửa**).
+  - Khóa, hạ cấp, đổi khu vực, cấp PIN mới, thu hồi phiên: **có hiệu lực ngay** ở lượt gọi kế tiếp, kể cả hàng chờ offline.
+  - Chữ người dùng nhập có mã HTML: mở mọi màn, bấm mọi nút (khoảng 100 hộp thoại mỗi khung iPhone, web), **không chỗ nào** chạy thành HTML.
+  - PIN: khóa sau 5 lần sai, tạm dừng toàn hệ thống sau 30 lần, hạn PIN tạm, hạn phiên, token sửa hỏng: **đúng**.
 
 ### Phiên 9 — Vận hành và tổng kết
 - Máy chủ: `10_machines 15_admin 21_i18n 23_backup 24_system 26_sample 30_cleanup 45_me_pm`
@@ -193,3 +198,11 @@ Cách tái hiện (viết thành test trong `tests/server` trước khi sửa):
   - `meter-report.js`: đệm 60 giây theo cả mốc đồng bộ (`cursor`) và người dùng; `urlQ` để chỉ lấy bộ lọc trên địa chỉ một lần.
   - Biết mà không sửa: báo cáo **năm** dùng đồng hồ tổng, ngưỡng, khu vực hiện tại cho cả 12 tháng, kể cả tháng đã chốt; tháng tháo đồng hồ giữa chừng vẫn thiếu số cuối kỳ; dòng cả năm của đồng hồ lắp hoặc tháo giữa năm là *Mốc gốc* / *Thiếu số đo* (tổng năm vẫn cộng các tháng đủ số); cột Hệ số là hệ số đang dùng; nhãn cột cao nhất trên biểu đồ ngày tính cả ngày ước lượng.
 - Repo công khai: không ghi link /exec, mã kết nối, PIN, email, tên người vào đây.
+- **d1.53 (phiên 8):**
+  - `own_(map, key)` (`01_util`): tra bảng hằng số bằng chữ người gọi gửi lên thì dùng hàm này, không viết `BANG[p.x]` ("constructor", "toString" cũng thành có). `hideIds_`: che link, email, mã dài trong lời lỗi nội bộ; lời đầy đủ vẫn nằm trong nhật ký Apps Script theo `error_id`.
+  - `auditAreaFilter_` (`24_system`): thêm loại hồ sơ mới có khu vực vào nhật ký thì thêm một dòng ở `byType`, không thì người có khu vực vẫn thấy dòng của khu vực khác.
+  - `tests/server/audit8.test.mjs`: **thêm thao tác mới vào `ACTION_TABLE_` thì phải thêm yêu cầu mẫu vào `requests()`** (test báo tên còn thiếu). Test tự gọi thao tác đó với từng cấp và với người ngoài khu vực, rồi dò chữ đánh dấu khu vực kia trong phản hồi và PDF.
+  - `tests/ui/audit8.test.mjs`: `poison(env)` chèn mã HTML vào mọi ô chữ; màn mới có chữ người dùng nhập thì thêm vào `SCREENS`.
+  - App `login()` (`js/auth.js`): chủ của dữ liệu trên máy lấy cả từ `cs_data/meta/bootstrap.user`, vì máy dùng chung giữ phiên trong tab và không có verifier.
+  - `showTempPin(code, res)` nhận cả phản hồi; không có `temp_pin` nghĩa là mất phản hồi đầu, phải cấp lại.
+  - Biết mà không sửa: yêu cầu đang đợi khóa ghi lúc Quản trị khóa người đó thì vẫn ghi xong (coi như gửi trước khi bị khóa); Trưởng bộ phận, Quản trị có khu vực vẫn sửa được mẫu và thư viện dùng chung; Quản trị có khu vực vẫn tạo được người phụ trách mọi khu vực; danh sách mã và tên người dùng gửi cho mọi cấp; *Xuất dự phòng* gồm nháp của mọi người trên máy đó.

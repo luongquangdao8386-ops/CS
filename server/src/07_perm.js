@@ -136,7 +136,7 @@ function levelAllows_(user, def) {
 
 /** Ném FORBIDDEN nếu cấp không đủ */
 function authorize_(ctx, code) {
-  var def = ACTION_REGISTRY[code];
+  var def = own_(ACTION_REGISTRY, code);
   if (!def || !levelAllows_(ctx.user, def)) throw apiError_('FORBIDDEN');
   return { level: Number(ctx.user.role_level) };
 }

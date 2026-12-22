@@ -53,6 +53,19 @@ function unixNow_() {
   return Math.floor(now_().getTime() / 1000);
 }
 
+/**
+ * Tra bảng hằng số bằng chữ người gọi gửi lên (mã thao tác, loại hồ sơ, mã khu vực…): chỉ nhận khóa của chính bảng.
+ * Tra thẳng `bang[khoa]` thì "constructor", "toString"… (thuộc tính có sẵn của JavaScript) cũng thành "có" (d1.53).
+ */
+function own_(map, key) {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+/** Che link, email, mã dài (ID bảng tính, tệp Drive, bản triển khai) trong lời lỗi trước khi gửi ra ngoài (d1.53) */
+function hideIds_(s) {
+  return String(s).replace(/https?:\/\/\S+/gi, '[link]').replace(/[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]+/g, '[email]').replace(/[A-Za-z0-9_-]{25,}/g, '[id]');
+}
+
 /** UUID v4 chữ thường do máy chủ sinh (3.3) */
 function uuid_() {
   return Utilities.getUuid().toLowerCase();

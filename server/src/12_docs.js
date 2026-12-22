@@ -6,7 +6,7 @@ var DOC_MIME_ = {
 };
 
 function magicOk_(bytes, mime) {
-  var m = DOC_MIME_[mime];
+  var m = own_(DOC_MIME_, mime);
   if (!m) return false;
   for (var i = 0; i < m.magic.length; i++) if (u8_(bytes[i]) !== m.magic[i]) return false;
   return true;
@@ -32,11 +32,11 @@ function docUpload_(ctx) {
   var p = ctx.req.payload || {};
   var errs = [];
   if (!isUuidV4_(p.document_id)) errs.push(fieldError_('document_id', 'ID_INVALID'));
-  var et = DOC_ENTITY_SHEETS_[p.entity_type];
+  var et = own_(DOC_ENTITY_SHEETS_, p.entity_type);
   if (!et) errs.push(fieldError_('entity_type', 'INVALID_VALUE'));
   if (!isUuidV4_(p.entity_id)) errs.push(fieldError_('entity_id', 'ID_INVALID'));
   if (!et || p.kind !== et.kind) errs.push(fieldError_('kind', 'INVALID_VALUE'));
-  if (!DOC_MIME_[p.mime_type]) errs.push(fieldError_('mime_type', 'FILE_TYPE'));
+  if (!own_(DOC_MIME_, p.mime_type)) errs.push(fieldError_('mime_type', 'FILE_TYPE'));
   if (typeof p.content_b64 !== 'string' || !p.content_b64) errs.push(fieldError_('content_b64', 'REQUIRED'));
   if (Number(ctx.req.expected_version || 0) !== 0) errs.push(fieldError_('expected_version', 'INVALID_VALUE'));
   if (errs.length) throw validationError_(errs);

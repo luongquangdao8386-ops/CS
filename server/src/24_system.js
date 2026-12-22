@@ -28,13 +28,67 @@ function auditOwn_(ctx) {
   return { items: logs, operations: ops };
 }
 
-var ADMIN_ACTION_PREFIX_ = ['user.', 'auth.', 'session.', 'pin.', 'settings.', 'system.', 'backup.', 'me.', 'report.logo', 'sample.'];
+var ADMIN_ACTION_PREFIX_ = ['user.', 'auth.', 'session.', 'pin.', 'settings.', 'system.', 'backup.', 'archive.', 'me.', 'report.logo', 'sample.'];
 
-/** audit.view {entity_id?, user_id?, action?, from?, to?, limit?}: Trưởng bộ phận, Quản trị (Trưởng bộ phận không xem thao tác quản trị) */
+/**
+ * Người có khu vực phụ trách chỉ xem nhật ký của máy / đồng hồ / ngày / tháng thuộc khu vực mình, cộng việc chính mình làm (d1.53: trước đây
+ * thấy cả tên đồng hồ, số đo, lý do của khu vực khác). Hồ sơ không còn tìm ra khu vực (đã xóa, đã lưu trữ) thì không hiện.
+ * Mẫu, thư viện, thao tác hệ thống không thuộc khu vực nào: hiện như cũ. Trả null khi người xem không giới hạn khu vực.
+ * Bảng tra chỉ đọc khi gặp dòng cần tới.
+ */
+function auditAreaFilter_(ctx) {
+  var user = ctx.user;
+  if (!userAreas_(user).length) return null;
+  var maps = {};
+  var look = function (sheet, key, col, id) {
+    if (!id) return '';
+    var name = sheet + '.' + key;
+    if (!maps[name]) {
+      maps[name] = {};
+      readCols_(sheet, [key, col]).forEach(function (r) { maps[name][r[key]] = r[col]; });
+    }
+    return own_(maps[name], String(id)) || '';
+  };
+  var inArea = function (area) { return !!area && areaAllowed_(user, area); };
+  var machine = function (id) { return inArea(look('Machines', 'machine_id', 'area_id', id)); };
+  var meter = function (id) { return inArea(look('Meters', 'meter_id', 'area_id', id)); };
+  var meterCode = function (code) { return inArea(look('Meters', 'meter_code', 'area_id', code)); };
+  var abnormal = function (id) { return machine(look('Abnormals', 'abnormal_id', 'machine_id', id)); };
+  var areas = function (a, j) {
+    return [].concat(j.areas || [], (a.before_json || {}).areas || []).some(function (x) { return x === '*' || areaAllowed_(user, x); });
+  };
+  var byType = {
+    MACHINE: function (a) { return machine(a.entity_id); },
+    RUN: function (a, j) { return machine(j.machine_id || look('Runs', 'run_id', 'machine_id', a.entity_id)); },
+    ABNORMAL: function (a) { return abnormal(a.entity_id); },
+    MISSED: function (a, j) { return machine(j.machine_id); },
+    ASSIGNMENT: function (a, j) { return machine(j.machine_id || look('Assignments', 'assignment_id', 'machine_id', a.entity_id)); },
+    DOCUMENT: function (a, j) {
+      if (j.entity_type === 'READING') return meter(look('MeterReadings', 'reading_id', 'meter_id', j.entity_id));
+      return j.entity_type === 'ABNORMAL' ? abnormal(j.entity_id) : machine(look('Runs', 'run_id', 'machine_id', j.entity_id));
+    },
+    // Không có mã đồng hồ: nhập Excel (danh sách mã trong tệp) hoặc in báo cáo điện nước (lọc khu vực)
+    METER: function (a, j) {
+      if (a.entity_id) return meter(a.entity_id);
+      return Array.isArray(j.meters) ? j.meters.length > 0 && j.meters.every(meterCode) : inArea(j.area_id);
+    },
+    BALANCE_NOTE: function (a, j) { return meterCode(j.meter_code); },
+    DAY: areas,
+    MONTH: areas,
+    DOSSIER: function (a, j) { return inArea(j.area_id); }
+  };
+  return function (a) {
+    var f = own_(byType, String(a.entity_type || ''));
+    return !f || a.user_id === user.user_id || f(a, a.after_json || {});
+  };
+}
+
+/** audit.view {entity_id?, user_id?, action?, from?, to?, limit?}: Trưởng bộ phận, Quản trị (Trưởng bộ phận không xem thao tác quản trị; người có khu vực phụ trách chỉ xem khu vực mình) */
 function auditView_(ctx) {
   var p = ctx.req.payload || {};
   var lvl = Number(ctx.user.role_level);
   var dir = userDirectory_();
+  var visible = auditAreaFilter_(ctx);
   var limit = Math.min(500, Number(p.limit) || 200);
   var from = p.from && isDateStr_(p.from) ? p.from : '', to = p.to && isDateStr_(p.to) ? p.to : '';
   var items = [];
@@ -55,6 +109,7 @@ function auditView_(ctx) {
       if (p.user_id && a.user_id !== p.user_id) continue;
       if (p.action && act.indexOf(p.action) !== 0) continue;
       if (to && day > to) continue;
+      if (visible && !visible(a)) continue;
       items.push(projectAudit_(ctx, a, dir));
     }
   }

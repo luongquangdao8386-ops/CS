@@ -168,8 +168,9 @@ function envelope_(req, r) {
 function internalError_(req, err) {
   var id = uuid_();
   console.error('INTERNAL_ERROR ' + id + ' ' + (req && req.action) + ' ' + (err && err.stack ? err.stack : err));
-  // Chi tiết ngắn cho người dùng chụp gửi (không cần mở nhật ký Apps Script) — chỉ thông điệp lỗi, không có dữ liệu
-  var detail = String(err && err.message ? err.message : err || '').replace(/\s+/g, ' ').slice(0, 200);
+  // Chi tiết ngắn cho người dùng chụp gửi (không cần mở nhật ký Apps Script) — chỉ thông điệp lỗi, không có dữ liệu; link và mã tệp che đi
+  // (lời lỗi của Google hay chèn vào, mà người chưa đăng nhập cũng nhận được phản hồi này)
+  var detail = hideIds_(String(err && err.message ? err.message : err || '').replace(/\s+/g, ' ')).slice(0, 200);
   return envelope_(req, { ok: false, code: 'INTERNAL_ERROR', data: { error_id: id, detail: detail } });
 }
 
@@ -211,7 +212,7 @@ function dispatchInner_(req, viaPush) {
     throw validationError_([fieldError_('action', 'REQUIRED')]);
   }
   if (req.api_contract_version !== API_CONTRACT_VERSION) throw apiError_('CLIENT_UPDATE_REQUIRED');
-  var def = ACTION_REGISTRY[req.action];
+  var def = own_(ACTION_REGISTRY, req.action);
   if (!def) throw apiError_('FORBIDDEN');
   if (!HANDLERS_[req.action]) throw apiError_('FEATURE_NOT_ENABLED');
   if (req.action !== 'system.health' && req.action !== 'system.getPublicState') {

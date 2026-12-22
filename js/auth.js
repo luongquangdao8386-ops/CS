@@ -166,8 +166,11 @@ export async function login(code, pin, shared, { onStatus } = {}) {
     if (shared) ls.set('shared_device', '1'); else ls.del('shared_device');
     const prev = await getVerifier();
     const prevSession = await idb.get('cs_auth', 'kv', 'session').catch(() => null);
-    const prevUser = (prev && prev.user_id) || (prevSession && prevSession.user && prevSession.user.user_id);
-    if (prevUser && prevUser !== r.data.user.user_id) {
+    // Chủ của bản sao dữ liệu trên máy: máy dùng chung không có verifier và giữ phiên trong tab, nên phiên hết hạn rồi người khác đăng nhập
+    // ngay trong tab đó thì chỉ còn dấu này để biết dữ liệu là của người trước (d1.53)
+    const boot = await idb.get('cs_data', 'meta', 'bootstrap').catch(() => null);
+    const prevUsers = [prev && prev.user_id, prevSession && prevSession.user && prevSession.user.user_id, boot && boot.user && boot.user.user_id];
+    if (prevUsers.some((id) => id && id !== r.data.user.user_id)) {
       // Người khác đăng nhập: thu hồi và xóa token, verifier, cache của người trước; nháp giữ riêng
       if (prevSession && prevSession.token && navigator.onLine) {
         api('auth.logout', {}, { token: prevSession.token, epoch: prevSession.epoch }).catch(() => {});

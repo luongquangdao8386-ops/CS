@@ -117,6 +117,12 @@ function dayConfirm_(ctx) {
   var given = Array.isArray(p.area_ids) && p.area_ids.length > 0;
   var want = given ? p.area_ids.map(String) : (mine.length ? mine : ['*']);
   if (mine.length && want.some(function (a) { return mine.indexOf(a) < 0; })) throw apiError_('FORBIDDEN');
+  // Khu vực gửi đích danh phải có thật (kể cả đã ngừng dùng), như month.lock (d1.53)
+  if (given) {
+    var known = {};
+    readRows_('Areas').forEach(function (a) { known[a.area_id] = true; });
+    if (want.some(function (a) { return a !== '*' && !own_(known, a); })) throw validationError_([fieldError_('area_ids', 'NOT_FOUND')]);
+  }
   return executeWrite_(ctx, {
     entity_type: 'DAY', entity_id: wd,
     build: function () {

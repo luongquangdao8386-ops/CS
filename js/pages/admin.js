@@ -47,8 +47,17 @@ function userStatus(u) {
 }
 const levelText = (u) => bi('level.' + u.role_level) + (u.is_system_owner ? ` <span class="badge t-navy">${bi('level.owner')}</span>` : '');
 
-async function showTempPin(code, pin, expires) {
-  const hours = session.settings && session.settings.temp_pin_hours ? session.settings.temp_pin_hours : 72;
+/**
+ * Hiện PIN tạm một lần. Số giờ tính từ hạn máy chủ trả về (Cấu hình đổi được 1–168 giờ; giờ điện thoại có thể lệch nên trừ theo giờ máy chủ).
+ * Mất phản hồi đầu tiên: máy chủ đã ghi nhưng không trả lại PIN lần hai → nói rõ phải cấp PIN khác (trước d1.53 chỉ báo "đã lưu").
+ */
+async function showTempPin(code, res) {
+  const { temp_pin: pin, temp_pin_expires_at: expires } = res.data || {};
+  if (!pin) {
+    await dialog({ title: `${bi('adm.user.temp_pin_title')} · ${esc(code)}`, body: `<p class="banner warn">${bi('adm.user.temp_pin_lost')}</p>`, actions: [{ label: bi('btn.close'), kind: 'primary', value: true }] });
+    return;
+  }
+  const hours = Math.max(1, Math.round((Date.parse(expires) - (Date.parse(res.server_time) || Date.now())) / 3600000)) || 72;
   await dialog({
     title: `${bi('adm.user.temp_pin_title')} · ${esc(code)}`,
     body: `<p class="temp-pin" aria-label="PIN">${esc(pin)}</p>
@@ -65,19 +74,26 @@ function roleFields(rec, areas) {
     <p class="muted small">${bi('adm.user.level_hint')}</p>
     <div class="fld" data-field="area_ids"><label>${bi('account.areas')}</label>
       <p class="muted small">${bi('adm.user.areas_hint')}</p>
-      <div class="area-picks">${areas.map((a) => `<label class="check"><input type="checkbox" data-area="${esc(a.area_id)}"${cur.includes(a.area_id) ? ' checked' : ''}><span>${esc(nameText(a))}</span></label>`).join('') || `<p class="muted small">${bi('adm.user.no_areas')}</p>`}</div>
+      <div class="area-picks">${areas.map((a) => `<label class="check"><input type="checkbox" data-area="${esc(a.area_id)}"${cur.includes(a.area_id) ? ' checked' : ''}><span>${esc(nameText(a) || a.area_id)}${a.active === false ? ` <span class="muted small">(${bi('mac.inactive')})</span>` : ''}</span></label>`).join('') || `<p class="muted small">${bi('adm.user.no_areas')}</p>`}</div>
       <div class="ferr" role="alert"></div></div>`;
 }
 function readRole(wrap) {
   return { role_level: Number(readField(wrap, 'role_level')), area_ids: $$('[data-area]', wrap).filter((i) => i.checked).map((i) => i.dataset.area) };
 }
-async function activeAreas() {
-  return (await recs('AREA')).filter((a) => a.active !== false).sort((a, b) => String(a.area_code || a.name_vi).localeCompare(String(b.area_code || b.name_vi)));
+/**
+ * Khu vực để chọn: đang dùng + khu vực người này đang giữ dù bên M&E đã ngừng (d1.53). Trước đây khu vực ngừng không hiện nên bấm Lưu (chỉ sửa
+ * tên) là mất; người chỉ có một khu vực đó thành "không chọn khu vực nào" = phụ trách mọi khu vực.
+ */
+async function pickAreas(held = []) {
+  const all = await recs('AREA');
+  const gone = held.filter((id) => !all.some((a) => a.area_id === id)).map((id) => ({ area_id: id, active: false }));
+  return all.filter((a) => a.active !== false || held.includes(a.area_id)).concat(gone)
+    .sort((a, b) => String(a.area_code || a.name_vi || '').localeCompare(String(b.area_code || b.name_vi || '')));
 }
 
 async function userDialog(u) {
   const isNew = !u;
-  const areas = await activeAreas();
+  const areas = await pickAreas(u ? u.area_ids || [] : []);
   const wrap = h(`<div class="modal" role="dialog" aria-modal="true"><div class="modal-card form-card">
     <h2>${isNew ? bi('adm.user.add') : `${bi('btn.set_role')} · ${esc(u.employee_code)}`}</h2>
     ${isNew ? textInput('employee_code', 'adm.user.code', '', { required: true, maxlength: 40, upper: true }) : ''}
@@ -103,7 +119,7 @@ async function userDialog(u) {
       busy(btn, false);
       if (res.ok) {
         wrap.remove();
-        if (res.data && res.data.temp_pin) await showTempPin(res.data.employee_code || p.employee_code, res.data.temp_pin, res.data.temp_pin_expires_at);
+        if (isNew) await showTempPin((res.data && res.data.employee_code) || p.employee_code, res);
         else toast(bi('form.saved'), 'ok');
         resolve(true);
         return;
@@ -127,7 +143,7 @@ async function userAction(u, kind) {
   const action = { lock: 'user.lock', unlock: 'user.unlock', reset: 'user.resetPin', revoke: 'user.revokeSessions' }[kind];
   const res = await writeWithPin(action, payload, { expected_version: u.record_version });
   if (res.ok) {
-    if (res.data && res.data.temp_pin) await showTempPin(u.employee_code, res.data.temp_pin, res.data.temp_pin_expires_at);
+    if (kind === 'reset') await showTempPin(u.employee_code, res);
     else toast(bi('form.saved'), 'ok');
     return true;
   }
@@ -155,7 +171,8 @@ export async function renderUsers(view, { shell }) {
   const actions = (u) => (canAct(u) ? `<div class="row">
       <button type="button" class="btn small" data-act="role" data-id="${esc(u.user_id)}">${ICON.edit}${bi('btn.set_role')}</button>
       <button type="button" class="btn small" data-act="reset" data-id="${esc(u.user_id)}">${bi('btn.reset_pin')}</button>
-      ${u.active && !u.pin_locked ? `<button type="button" class="btn small" data-act="lock" data-id="${esc(u.user_id)}">${bi('btn.lock')}</button>` : `<button type="button" class="btn small" data-act="unlock" data-id="${esc(u.user_id)}">${bi('btn.unlock')}</button>`}
+      ${u.active ? `<button type="button" class="btn small" data-act="lock" data-id="${esc(u.user_id)}">${bi('btn.lock')}</button>` : ''}
+      ${u.active && !u.pin_locked ? '' : `<button type="button" class="btn small" data-act="unlock" data-id="${esc(u.user_id)}">${bi('btn.unlock')}</button>`}
       ${u.active ? `<button type="button" class="btn small" data-act="revoke" data-id="${esc(u.user_id)}">${bi('btn.revoke_sessions')}</button>` : ''}</div>` : note(u));
   const body = isWide()
     ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>${bi('adm.user.code')}</th><th>${bi('account.display_name')}</th><th>${bi('account.level')}</th><th>${bi('account.areas')}</th><th>${bi('col.status')}</th><th>${bi('adm.user.last_login')}</th><th>${bi('col.actions')}</th></tr></thead>

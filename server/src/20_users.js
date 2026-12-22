@@ -49,7 +49,7 @@ function validateRole_(p, errs) {
   readRows_('Areas').forEach(function (a) { have[a.area_id] = true; });
   var out = [];
   list.forEach(function (a) {
-    if (!have[a]) errs.push(fieldError_('area_ids', 'NOT_FOUND'));
+    if (!own_(have, a)) errs.push(fieldError_('area_ids', 'NOT_FOUND'));
     else if (out.indexOf(a) < 0) out.push(a);
   });
   return out.join(',');

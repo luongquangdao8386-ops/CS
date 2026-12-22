@@ -30,7 +30,7 @@ function uiBgRevs_(st) {
 
 function uiBgSlot_(p) {
   var slot = String((p && p.slot) || '');
-  if (!UI_BG_SLOTS_[slot]) throw validationError_([fieldError_('slot', 'INVALID_VALUE')]);
+  if (!own_(UI_BG_SLOTS_, slot)) throw validationError_([fieldError_('slot', 'INVALID_VALUE')]);
   return slot;
 }
 

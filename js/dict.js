@@ -142,6 +142,7 @@ export const DICT = {"rpt.title":["Phiếu kiểm tra thiết bị","设备点�
 "adm.user.self_note":["Tài khoản của bạn: đổi PIN ở trang Tài khoản","这是您的账号：请在账户页修改PIN"],
 "adm.user.sessions":["Phiên đang mở","在线会话"],
 "adm.user.show_locked":["Hiện tài khoản đã khóa ({N})","显示已锁定的账号（{N}）"],
+"adm.user.temp_pin_lost":["Đã lưu, nhưng phản hồi bị mất trên đường nên PIN tạm không hiện lại được. Bấm Cấp PIN tạm ở dòng của người này để lấy PIN khác","已保存，但响应在途中丢失，临时PIN无法再次显示。请在该用户一行点击“发放临时PIN”重新获取"],
 "adm.user.temp_pin_once":["PIN tạm chỉ hiện một lần. Ghi lại và đưa tận tay người dùng; hạn {H} giờ, đăng nhập xong phải đổi PIN","临时PIN只显示一次。请记下并当面交给用户；有效期{H}小时，登录后必须修改PIN"],
 "adm.user.temp_pin_title":["PIN tạm","临时PIN"],
 "adm.user.temp_pin_until":["Hạn PIN tạm","临时PIN到期"],

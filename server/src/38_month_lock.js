@@ -522,7 +522,7 @@ function monthLock_(ctx) {
   var want = Array.isArray(p.area_ids) && p.area_ids.length ? p.area_ids.map(String) : (mine.length ? mine : ['*']);
   if (mine.length && want.some(function (a) { return a === '*' || mine.indexOf(a) < 0; })) throw apiError_('FORBIDDEN');
   var areasBy = areasById_();
-  if (want.some(function (a) { return a !== '*' && !areasBy[a]; })) throw validationError_([fieldError_('area_ids', 'NOT_FOUND')]);
+  if (want.some(function (a) { return a !== '*' && !own_(areasBy, a); })) throw validationError_([fieldError_('area_ids', 'NOT_FOUND')]);
   var code = trimStr_(p.dossier_code).slice(0, 40);
   return executeWrite_(ctx, {
     entity_type: 'MONTH', entity_id: ym,

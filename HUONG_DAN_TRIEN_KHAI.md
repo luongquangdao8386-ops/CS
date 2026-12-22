@@ -1654,3 +1654,31 @@ Không thấy thẻ *Biểu mẫu trống* = máy chủ chưa dán Code.gs d1.42
 4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.52`.
 5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
 6. Thử nhanh: Báo cáo → Điện nước → bấm lùi hai tháng liền nhau → tiêu đề và số liệu cùng một tháng.
+
+## Phần BI — Bản 1.0.0-d1.53: Rà soát phiên 8 — Đăng nhập, quyền, bảo mật
+
+**Vì sao:** phiên 8 của `LO_TRINH_RA_SOAT.md` rà PIN, phiên đăng nhập, 4 cấp, khu vực phụ trách và cửa đọc cho app khác. Đã gọi thẳng máy chủ mọi thao tác bằng từng cấp và bằng người của khu vực khác; đã mở và bấm mọi màn với tên, ghi chú có mã HTML. Lỗi nào cũng dựng lại được bằng test trước khi sửa.
+
+**Đã sửa — người dùng và khu vực:**
+- **Người phụ trách một khu vực đã ngừng dùng bên M&E:** trước đây Quản trị chỉ sửa tên hay email rồi Lưu là khu vực đó mất; người chỉ có một khu vực đó thành **phụ trách mọi khu vực**. Giờ khu vực đã ngừng vẫn hiện trong ô chọn, ghi *(Ngừng dùng)*, giữ nguyên cho tới khi Quản trị bỏ tick.
+- **Nhật ký thao tác:** Trưởng bộ phận có khu vực phụ trách trước đây thấy cả việc của khu vực khác (tên đồng hồ, chỉ số, lý do). Giờ chỉ thấy việc của khu vực mình, việc mình làm và việc dùng chung như sửa mẫu. Người không gán khu vực vẫn thấy hết. Việc lưu trữ năm chỉ Quản trị thấy.
+- **Tài khoản đang bị khóa do nhập sai PIN:** có thêm nút **Khóa** để khóa hẳn ngay, không phải mở khóa trước.
+
+**Đã sửa — PIN và đăng nhập:**
+- **Cấp PIN tạm mà mất phản hồi giữa chừng:** trước đây app chỉ báo *đã lưu*, PIN cũ đã hết dùng mà không ai biết PIN mới. Giờ app báo rõ phải bấm **Cấp PIN tạm** lần nữa.
+- Lời nhắc hạn PIN tạm nói đúng số giờ đang đặt ở Cấu hình (trước đây luôn ghi 72 giờ).
+- **Máy dùng chung:** phiên người trước hết hạn, người khác đăng nhập ngay trong tab đó thì dữ liệu người trước được xóa trước. Trước đây nếu lần tải dữ liệu sau đó bị lỗi thì người sau thấy thiết bị của người trước.
+
+**Đã sửa — máy chủ:**
+- Một số tên thao tác lạ của JavaScript (như `constructor`) gửi thẳng tới máy chủ được trả lời "thành công". Không lấy được dữ liệu, nhưng giờ bị từ chối như mọi thao tác lạ khác. Mã khu vực kiểu đó, hoặc khu vực không có thật khi xác nhận ngày, chốt tháng cũng không còn được nhận.
+- Lời báo lỗi hệ thống không còn kèm link và mã bảng tính, mã tệp mà Google hay chèn vào.
+
+**Đã kiểm, không thấy lỗi:** thao tác dưới cấp đều bị từ chối, thao tác cần PIN đều hỏi PIN; người khu vực này không ghi, không đọc được hồ sơ khu vực khác; khóa người, đổi cấp, đổi khu vực, cấp PIN mới, thu hồi phiên có hiệu lực ngay ở lần gọi kế tiếp; sai PIN 5 lần khóa 15 phút; PIN tạm và phiên hết hạn đúng giờ; chữ người dùng nhập có mã HTML chỉ hiện thành chữ.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. `CS_MayChu_THAT` → Apps Script → `Code.gs` → xóa hết, dán mã mới từ link raw: `https://raw.githubusercontent.com/luongquangdao8386-ops/CS/claude/gallant-albattani-21hwu2/apps-script/Code.gs` → Lưu.
+3. **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới → Triển khai.**
+4. App: Tài khoản → Trạng thái hệ thống ghi `1.0.0-d1.53`.
+5. Nói "phát hành Checksheet" để Claude đưa app lên `main`, rồi tải lại app (máy tính Ctrl+Shift+R, iPhone đóng hẳn rồi mở lại).
+6. Xem lại một lần: Quản trị → **Người dùng**, cột *Khu vực phụ trách*. Ai đang ghi *mọi khu vực* mà đáng ra chỉ phụ trách một khu vực thì chọn lại.
