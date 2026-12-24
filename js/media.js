@@ -1,7 +1,7 @@
 // Ảnh: thu nhỏ trước khi gửi (bỏ EXIF/GPS), chia sẻ tệp, link ảnh Drive (lấy từ M&E)
 import { session } from './core.js';
 
-function canvasToBlob(c, type, q) {
+export function canvasToBlob(c, type, q) {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob failed'))), type, q));
 }
 
@@ -50,7 +50,7 @@ async function decodeImage(file) {
   }
 }
 
-function drawScaled(src, w, h, edge) {
+export function drawScaled(src, w, h, edge) {
   const s = Math.min(1, edge / Math.max(w, h));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w * s));

@@ -103,7 +103,7 @@ function requests(w, s) {
     'meter.importCheck': [xl], 'meter.import': [xl],
     'meter.report': [{ ym: '2026-11' }], 'meter.reportPdf': [{ ym: '2026-11' }], 'meter.reportYear': [{ year: '2026' }], 'meter.reportYearPdf': [{ year: '2026' }],
     'meter.balanceAlerts': [{}], 'meter.balanceNote': [{ ym: '2026-11', meter_id: x.m, resolution_vi: 'Đã xem' }, ver(w, 'BalanceNotes', 'meter_id', x.m)],
-    'report.pdf': [{ machine_id: x.mac, ym: '2026-12' }], 'report.logo.get': [{}], 'report.logo.set': [{ remove: true }], 'settings.bg.set': [{ slot: 'login', remove: true }],
+    'report.pdf': [{ machine_id: x.mac, ym: '2026-12' }], 'report.logo.get': [{}], 'report.logo.set': [{ remove: true }], 'settings.bg.set': [{ slot: 'login', remove: true }], 'settings.bg.video': [{}],
     'dossier.start': [{ ym: '2026-12', area_id: x.area }], 'dossier.step': [{ job_id: x.job, next: 0 }], 'dossier.finish': [{ job_id: x.job }],
     'dossier.cancel': [{ job_id: x.job }], 'dossier.list': [{}], 'dossier.get': [{ file_id: x.file }],
     'user.pickList': [{}], 'user.view': [{}], 'user.setRole': user, 'user.lock': user, 'user.unlock': user, 'user.resetPin': user, 'user.revokeSessions': user,

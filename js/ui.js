@@ -1,6 +1,7 @@
 // Giao diện dùng chung và các màn đăng nhập (CM-01/WEB-CM-01), đổi PIN, mở khóa ngoại tuyến
 import { bi, biText, esc, L, execUrl, EXEC_FIXED, isValidExecUrl, ls, resMsg, session, NS } from './core.js';
 import { login, changePin, offlineUnlock, getVerifier, pinWeakReason, isSharedDevice, isIosSafariTab } from './auth.js';
+import { mountBgVideo } from './bg.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -280,21 +281,25 @@ function serverUrlBlock() {
 const BOOT_STEPS = ['auth.step_connect', 'auth.step_data', 'auth.step_open'];
 
 /**
- * Ảnh nhà máy + lời chào + 3 bước (kết nối máy chủ → cập nhật dữ liệu → mở trang chủ), thanh tiến độ, số giây chờ.
- * pin: hiện nút Mở bằng PIN (máy có verifier). Trả {step(n), page(n), slow(), hidePin()}
+ * Hình nền (video nền nếu có, js/bg.js) + thẻ gọn: lời chào, bước đang chạy (kết nối máy chủ → cập nhật dữ liệu → mở trang chủ), số giây chờ,
+ * vạch tiến độ ở đáy thẻ. d1.55: thẻ không che hình — iPhone nằm dưới hình, máy tính là thanh mỏng ở đáy như màn đăng nhập.
+ * pin: hiện nút Mở bằng PIN (máy có verifier). Trả {step(n), page(n), slow(), hidePin(), videoLap()}
  */
 export function renderBoot(root, { name = '', code = '', pin = false, onPin } = {}) {
   const el = h(`<div class="boot-screen">
     <div class="boot-photo" aria-hidden="true"></div>
     <div class="boot-card" role="status">
-      ${name ? `<p class="boot-hello">${bi('auth.hello')}</p><p class="boot-name"><strong>${esc(name)}</strong>${code ? `<span class="boot-code"> · ${esc(code)}</span>` : ''}</p>` : ''}
-      <ol class="boot-steps">${BOOT_STEPS.map((k, i) => `<li data-step="${i + 1}"><span class="st-ico" aria-hidden="true">${ICON.check}</span><span class="st-text">${bi(k)}</span></li>`).join('')}</ol>
+      ${name ? `<p class="boot-who"><span class="boot-hello">${bi('auth.hello')}</span> <strong>${esc(name)}</strong>${code ? `<span class="boot-code"> · ${esc(code)}</span>` : ''}</p>` : ''}
+      <div class="boot-now"><div>
+        <ol class="boot-steps">${BOOT_STEPS.map((k, i) => `<li data-step="${i + 1}"><span class="spinner tiny" aria-hidden="true"></span><span class="st-text">${bi(k)}</span></li>`).join('')}</ol>
+        <p class="boot-hint" hidden>${bi('auth.server_slow')}</p></div><span class="boot-secs"></span></div>
+      ${pin ? `<div class="boot-pin-box"><button type="button" class="btn block boot-pin" id="open-pin" aria-describedby="boot-pin-note">${ICON.lock}<span>${bi('auth.open_with_pin')}</span></button>
+        <span class="vh" id="boot-pin-note">${bi('auth.pin_skip_wait')}</span></div>` : ''}
+      <button type="button" class="btn block boot-pin" id="boot-enter" hidden>${bi('auth.enter_now')}</button>
       <div class="boot-bar" aria-hidden="true"><span></span></div>
-      <p class="boot-meta"><span class="boot-hint" hidden>${bi('auth.server_slow')}</span><span class="boot-secs"></span></p>
-      ${pin ? `<div class="boot-pin-box"><button type="button" class="btn block boot-pin" id="open-pin">${ICON.lock}<span>${bi('auth.open_with_pin')}</span></button>
-        <p class="boot-pin-note">${bi('auth.pin_skip_wait')}</p></div>` : ''}
     </div></div>`);
   root.replaceChildren(el);
+  const vid = mountBgVideo($('.boot-photo', el));
   const pinBtn = $('#open-pin', el);
   if (pinBtn) pinBtn.addEventListener('click', () => onPin && onPin());
   const bar = $('.boot-bar span', el), secs = $('.boot-secs', el);
@@ -329,7 +334,17 @@ export function renderBoot(root, { name = '', code = '', pin = false, onPin } = 
       if (li && n > 1) li.innerHTML = bi('auth.loading_page', { N: n });
     },
     slow() { $('.boot-hint', el).hidden = false; },
-    hidePin() { const b = $('.boot-pin-box', el); if (b) b.hidden = true; }
+    hidePin() { const b = $('.boot-pin-box', el); if (b) b.hidden = true; },
+    /**
+     * Đã sẵn sàng vào app: chờ video nền chạy hết ít nhất một lượt. Lượt đầu đã hết trong lúc tải thì vào ngay. Nút Vào ngay (chỗ nút
+     * Mở bằng PIN) cho người đang vội, vd quét tem ở máy.
+     */
+    async videoLap() {
+      if (vid.lapDone()) return;
+      const b = $('#boot-enter', el);
+      b.hidden = false;
+      await Promise.race([vid.lap(), new Promise((r) => b.addEventListener('click', r, { once: true }))]);
+    }
   };
   ctl.step(1);
   return ctl;
@@ -337,27 +352,29 @@ export function renderBoot(root, { name = '', code = '', pin = false, onPin } = 
 
 /* ---------------- Màn đăng nhập ---------------- */
 export function renderLogin(root, { onLoggedIn, onMustChange, reason } = {}) {
-  const wide = window.matchMedia('(min-width: 900px)').matches;
   const el = h(`<div class="login-screen">
-    <div class="login-hero">${brandHtml()}</div>
+    <div class="login-hero"><div class="login-media" aria-hidden="true"></div>${brandHtml()}</div>
     <form class="login-card" novalidate>
-      <h1>${bi('login')}${ls.get('env') === 'THU' ? ` <span class="tag env">${bi('env_test')}</span>` : ''}</h1>
+      <h1><span class="vh">${bi('login')}</span>${ls.get('env') === 'THU' ? `<span class="tag env">${bi('env_test')}</span>` : ''}</h1>
       ${reason ? `<p class="banner warn">${reason}</p>` : ''}
       ${isIosSafariTab() ? `<p class="banner info">${bi('safari_tab')}</p>` : ''}
-      <label for="emp">${bi('employee_code')}</label>
-      <div class="field"><span class="field-icon">${ICON.user}</span>
-        <input id="emp" type="text" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="40" required></div>
-      ${pinField('pin', bi('pin6'))}
-      <label class="check"><input type="checkbox" id="shared" ${isSharedDevice() ? 'checked' : ''}><span>${bi('shared_device')}</span></label>
-      <button type="submit" class="btn primary block" id="login-btn">${bi('login')}</button>
-      <p class="login-status" id="login-status" aria-live="polite" hidden></p>
-      <button type="button" class="link" id="forgot">${bi('forgot_pin')}</button>
-      <p class="muted center" id="forgot-help" hidden>${bi('forgot_pin_help')}</p>
       <p class="err" id="login-err" role="alert"></p>
-      ${wide ? `<p class="muted center foot">${bi('same_account')}</p>` : ''}
+      <p class="muted" id="forgot-help" hidden>${bi('forgot_pin_help')}</p>
+      <p class="login-status" id="login-status" aria-live="polite" hidden></p>
+      <div class="lc-row">
+        <div class="lc-f"><label for="emp">${bi('employee_code')}</label>
+          <div class="field"><input id="emp" type="text" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="40" required></div></div>
+        <div class="lc-f lc-pin">${pinField('pin', bi('pin6'))}</div>
+        <button type="submit" class="btn primary" id="login-btn"><span>${bi('login')}</span></button>
+        <div class="lc-sub">
+          <label class="check"><input type="checkbox" id="shared" ${isSharedDevice() ? 'checked' : ''}><span>${bi('shared_device')}</span></label>
+          <button type="button" class="link" id="forgot">${bi('forgot_pin')}</button>
+        </div>
+      </div>
       ${serverUrlBlock()}
     </form></div>`);
   root.replaceChildren(el);
+  mountBgVideo($('.login-media', el)); // video nền do Quản trị tải lên (js/bg.js); không có thì khung này trống, còn ảnh nền
   wireEyes(el);
   const last = ls.get('last_employee_code');
   if (last) $('#emp', el).value = last;

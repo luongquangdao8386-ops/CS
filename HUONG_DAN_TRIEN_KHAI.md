@@ -1,13 +1,13 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.54 (tổng hợp 22/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.55 (tổng hợp 24/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
 
 **Chỉ cần đọc từ đây tới hết mục *Khôi phục từ bản sao lưu*.** Các phần A, B, C… phía sau là hướng dẫn và lịch sử của từng bản, mở ra khi cần tra; phần **Cài** trong các bản cũ hơn d1.54 (dán Code.gs) không phải làm nữa.
 
-> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`).
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập
 
-## Tổng hợp — đọc trước (cập nhật d1.54)
+## Tổng hợp — đọc trước (cập nhật d1.55)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -28,7 +28,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Biểu mẫu trống của từng biểu, mã biểu tự động | Báo cáo → Biểu mẫu trống | AX, AY, BA |
 | Hồ sơ tháng (in cả tập, lưu Drive), Chốt tháng (tháng đã chốt giữ nguyên bản đã ký) | Báo cáo → Hồ sơ tháng | AB, AD, AO |
 | Nhắc chuẩn bị năm mới (ngày lễ/Tết, lịch bảo dưỡng năm sau) | Chờ xử lý; Trang chủ; Trạng thái hệ thống | AO |
-| Ảnh nền đăng nhập/trang chủ | Quản trị → Ảnh nền | AE |
+| Ảnh nền đăng nhập/trang chủ; video nền đăng nhập + màn chờ | Quản trị → Ảnh nền | AE, BL |
 | Lưu trữ năm (từ 01/01/2028 cho năm 2026) | Quản trị → Lưu trữ năm | AK |
 | App ISO đọc ngày có hồ sơ (cả điện nước BM-CĐ-08-01) | — (máy chủ ISO tự hỏi mỗi giờ) | AL |
 | Sao lưu, đổi mã kết nối, owner quên PIN | Quản trị → Sao lưu; trình soạn Apps Script | Lưu ý an toàn |
@@ -1792,3 +1792,30 @@ rm -rf ~/.clasprc.json ~/cs; clear
 1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
 2. Nói **"phát hành Checksheet"**. Đã phát hành 22/12/2026: GitHub tự cài lên máy chủ thật, lần đầu và đạt.
 3. App: Quản trị → Trạng thái hệ thống ghi `1.0.0-d1.54`.
+
+## Phần BL — Bản 1.0.0-d1.55: Video nền màn đăng nhập và màn chờ mở app
+
+**Vì sao:** anh yêu cầu 23/12/2026: màn đăng nhập và màn chờ của Checksheet chạy video nền như app M&E bản 1.0.0-d4.68.
+
+**Mới:**
+- **Quản trị → Ảnh nền** có thêm thẻ **Video nền đăng nhập và màn chờ**: chọn tệp MP4 (tối đa 3 MB), xem trước, Lưu, nhập PIN. Có nút *Thay video khác* và *Bỏ video*.
+- Có video thì **màn đăng nhập** và **màn chờ mở app** đều chạy video, không tiếng, lặp lại. Chưa có video thì vẫn dùng ảnh nền như trước.
+- **Ô đăng nhập và ô chờ gọn lại, không che hình:** iPhone nằm dưới hình; máy tính là một thanh mỏng ở đáy màn hình.
+- **Màn chờ chạy hết video ít nhất một lượt** rồi mới vào (tối đa 30 giây). Dữ liệu chưa tải xong thì video lặp lại; đã chạy hết một lượt thì tải xong là vào luôn. Người đang vội bấm **Vào ngay**.
+
+**Riêng tư:**
+- Video và ảnh cảnh đầu nằm riêng tư trên Drive của máy chủ, không có trong kho mã.
+- Link máy chủ nằm trong kho mã công khai, nên máy chủ **chỉ gửi video cho người đã đăng nhập**. Vì vậy mỗi máy phải đăng nhập một lần rồi màn đăng nhập mới có video; trước đó hiện ảnh nền. Đăng xuất thì máy vẫn giữ video.
+
+**Khi chỉ thấy ảnh đứng yên:** máy đang tắt hiệu ứng chuyển động, hoặc iPhone đang bật *Chế độ nguồn điện thấp*. Lúc đó app hiện cảnh đầu của video và không bắt chờ.
+- Windows: Cài đặt → Trợ năng → Visual effects → bật *Animation effects*.
+- iPhone: Cài đặt → Trợ năng → Chuyển động → tắt *Giảm chuyển động*.
+
+**Cài (máy chủ có đổi, không migrate):**
+1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
+2. Nói **"phát hành Checksheet"**. GitHub tự cài lên máy chủ thật.
+3. App: Quản trị → Trạng thái hệ thống ghi `1.0.0-d1.55`.
+4. Quản trị → **Ảnh nền** → thẻ *Video nền đăng nhập và màn chờ* → **Chọn video** → xem trước → **Lưu** → nhập PIN.
+5. Tắt hẳn app rồi mở lại: màn chờ chạy video. Đăng xuất để xem màn đăng nhập. Máy khác nhận video ở lần đồng bộ kế tiếp.
+
+**Tệp video nên dùng:** MP4 (H.264), ngang 1920×1080, không tiếng, tối đa 3 MB. Phần quan trọng nằm giữa hình, vì iPhone cắt hai bên.

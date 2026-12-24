@@ -42,42 +42,39 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.92em;
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--navy); animation: spin 0.9s linear infinite; }
 .spinner.tiny { width: 14px; height: 14px; border-width: 2px; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.boot-screen { position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; background: #fff; display: flex; flex-direction: column; justify-content: flex-end; }
-.boot-photo { position: absolute; left: 0; right: 0; top: 0; height: 62vh; background: url("../assets/bg/factory.jpg") center 40% / cover no-repeat; transform-origin: 60% 40%; animation: boot-zoom 24s ease-out forwards; }
-.boot-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,0) 55%, rgba(255,255,255,0.8) 85%, #fff 100%); }
+.boot-screen { position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+.boot-photo { position: relative; flex: none; height: 62vh; background: url("../assets/bg/factory.jpg") center 40% / cover no-repeat; transform-origin: 60% 40%; animation: boot-zoom 24s ease-out forwards; }
+.boot-photo::after { content: ""; position: absolute; inset: 0 0 -1px; background: linear-gradient(180deg, rgba(255,255,255,0) 55%, rgba(255,255,255,0.8) 85%, #fff 100%); }
 @keyframes boot-zoom { from { transform: scale(1); } to { transform: scale(1.1); } }
+/* d1.55 (như M&E 1.0.0-d4.67): thẻ gọn nằm dưới hình; máy tính là thanh mỏng ở đáy, cùng chỗ với thanh đăng nhập */
 .boot-card {
-  position: relative; z-index: 1; margin: 0 16px calc(var(--safe-bottom) + 28px); padding: 20px 18px 18px;
-  background: rgba(255,255,255,0.96); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(23,50,79,0.14);
+  position: relative; z-index: 1; margin: 6px 12px calc(var(--safe-bottom) + 12px); padding: 10px 12px 14px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 8px; color: var(--navy);
+  background: rgba(255,255,255,0.96); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px rgba(23,50,79,0.14);
   animation: boot-rise 0.45s ease-out both;
 }
 @keyframes boot-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-.boot-hello { margin: 0; font-size: 0.875rem; color: var(--graphite); }
-.boot-name { margin: 2px 0 14px; font-size: 1.25rem; color: var(--navy); line-height: 1.25; }
-.boot-code { font-size: 0.9375rem; color: var(--graphite); font-weight: 600; }
-.boot-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.boot-steps li { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; color: var(--muted); transition: color 0.3s; }
-.boot-steps .st-ico { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; flex: none; transition: background 0.3s, border-color 0.3s; }
-.boot-steps .st-ico svg { width: 15px; height: 15px; stroke-width: 2.6; opacity: 0; color: #fff; transition: opacity 0.3s; }
-.boot-steps li.active { color: var(--navy); font-weight: 700; }
-.boot-steps li.active .st-ico { border-color: var(--line); border-top-color: var(--navy); animation: spin 0.9s linear infinite; }
-.boot-steps li.done { color: var(--text); }
-.boot-steps li.done .st-ico { background: var(--green); border-color: var(--green); }
-.boot-steps li.done .st-ico svg { opacity: 1; }
-.boot-bar { height: 6px; margin: 16px 0 6px; border-radius: 3px; background: #EDF1F5; overflow: hidden; }
-.boot-bar span { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--navy-2), var(--navy)); transition: width 0.25s linear; }
-.boot-meta { display: flex; justify-content: space-between; gap: 8px; margin: 0; min-height: 20px; font-size: 0.8125rem; color: var(--graphite); }
-.boot-hint { color: var(--amber); font-weight: 600; }
-.boot-secs { margin-left: auto; font-variant-numeric: tabular-nums; }
-.boot-pin-box { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
-.boot-pin { margin-top: 12px; border-color: var(--navy); }
+.boot-who { margin: 0; font-size: 1rem; line-height: 1.4; }
+.boot-hello, .boot-code { font-size: 0.875rem; color: var(--graphite); }
+.boot-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* Ba bước chồng một chỗ, chỉ hiện bước đang chạy: thẻ không đổi bề rộng khi sang bước */
+.boot-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.boot-steps li { grid-area: 1 / 1; visibility: hidden; display: flex; align-items: center; gap: 8px; font-size: 0.9375rem; font-weight: 700; line-height: 1.4; }
+.boot-steps li.active { visibility: visible; }
+.boot-hint { margin: 2px 0 0; font-size: 0.8125rem; line-height: 1.35; color: var(--amber); font-weight: 600; }
+.boot-secs { flex: none; font-size: 0.8125rem; color: var(--graphite); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.boot-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #E3E9EF; }
+.boot-bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--navy-2), var(--navy)); transition: width 0.25s linear; }
+.btn.block.boot-pin { margin-top: 0; min-height: 44px; font-size: 1rem; border-color: var(--navy); }
 .boot-pin svg { width: 20px; height: 20px; }
-.boot-pin-note { margin: 6px 0 0; text-align: center; font-size: 0.8125rem; color: var(--graphite); }
 @media (min-width: 900px) {
-  .boot-screen { justify-content: center; align-items: center; }
-  .boot-photo { height: 100%; }
-  .boot-photo::after { background: linear-gradient(180deg, rgba(23,50,79,0) 50%, rgba(23,50,79,0.25) 100%); }
-  .boot-card { width: 420px; margin: 0; padding: 26px 26px 22px; }
+  .boot-photo { position: absolute; inset: 0; height: auto; }
+  .boot-photo::after { content: none; }
+  .boot-card { position: absolute; left: 0; right: 0; bottom: 12px; width: fit-content; max-width: calc(100vw - 20px); margin: 0 auto; padding: 8px 8px 12px 16px; border-radius: 12px; flex-direction: row; align-items: center; gap: 22px; }
+  .boot-now { flex: none; min-height: 44px; }
+  .boot-secs { min-width: 5.5rem; text-align: right; }
+  /* Hai nút thay nhau một chỗ (Mở bằng PIN → Vào ngay), cùng bề rộng để thanh không co giãn */
+  .btn.block.boot-pin { width: auto; min-width: 15.5rem; flex: none; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .boot-photo, .boot-card { animation: none; }
@@ -120,42 +117,107 @@ label { display: block; font-size: 0.875rem; color: var(--graphite); margin: 14p
 .tiny-input { width: 64px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .pin-input { width: 100%; font-size: 1.375rem; letter-spacing: 0.3em; text-align: center; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 
-/* ---------- đăng nhập (CM-01 / WEB-CM-01) ---------- */
-.login-screen { min-height: 100vh; display: flex; flex-direction: column; background: #fff; }
+/* ---------- đăng nhập (CM-01 / WEB-CM-01) ----------
+   d1.55 (như M&E 1.0.0-d4.65): ô đăng nhập gọn, không che hình. iPhone — khung hình rồi tới thẻ có mã nhân viên và PIN chung một hàng; máy
+   tính — một thanh mỏng ở đáy màn hình. Có video nền (html.bg-video) thì nền trang lấy màu mép trên / mép dưới của video (js/bg.js edgeTone). */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.login-screen { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #fff; }
 .login-hero {
-  position: relative; height: 40vh; min-height: 230px; max-height: 360px;
+  position: relative; height: 44vh; min-height: 230px; max-height: 400px;
   /* --bg-login: ảnh Quản trị tải lên (js/bg.js), không có thì ảnh mặc định */
   background: var(--bg-login, url("../assets/bg/factory.jpg")) center 40% / cover no-repeat;
-  padding: calc(var(--safe-top) + 16px) 18px 0;
+  padding: calc(var(--safe-top) + 10px) 12px 0;
 }
 .login-hero::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(255,255,255,0) 45%, rgba(255,255,255,0.75) 80%, #fff 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,0) 78%, #fff 100%);
 }
+.login-media { display: none; }
+.login-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 45% center; opacity: 0; pointer-events: none; }
+.login-video.on { opacity: 1; }
 .brand { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 14px; background: rgba(255,255,255,0.78); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .brand-logo { width: 46px; height: 46px; display: block; }
 .brand-name { font-size: 24px; font-weight: 800; color: var(--navy); line-height: 1; letter-spacing: 0.01em; }
 .brand-sub { font-size: 15px; font-weight: 700; color: var(--navy); line-height: 1.2; margin-top: 3px; letter-spacing: 0.08em; }
+.login-hero .brand { padding: 4px 10px 4px 4px; border-radius: 12px; }
+.login-hero .brand-logo { width: 36px; height: 36px; }
+.login-hero .brand-name { font-size: 19px; }
+.login-hero .brand-sub { font-size: 12px; margin-top: 2px; }
 .login-card {
-  position: relative; z-index: 2; margin: -36px 16px calc(var(--safe-bottom) + 20px); padding: 22px 18px 18px;
-  background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 24px rgba(23,50,79,0.10);
+  position: relative; z-index: 2; margin: 6px 12px calc(var(--safe-bottom) + 12px); padding: 10px 10px 2px;
+  background: rgba(255,255,255,0.96); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px rgba(23,50,79,0.14);
 }
-.login-card h1 { margin: 0 0 6px; text-align: center; font-size: 1.375rem; color: var(--navy); }
-.login-status { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; font-size: 0.875rem; color: var(--navy); font-weight: 600; text-align: center; }
-.foot { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.login-card h1 { margin: 0; font-size: 0.8125rem; line-height: 1; }
+/* Nhãn THỬ nằm trên mép thẻ, không làm thẻ cao thêm */
+.login-card h1 .tag { position: absolute; z-index: 1; left: 12px; top: -15px; }
+.login-card .banner { margin: 0 0 8px; padding: 6px 10px; font-size: 0.8125rem; }
+.login-card .err { margin: 0 0 8px; }
+.login-card .err:empty { display: none; }
+#forgot-help { margin: 0 0 8px; }
+.login-status { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 8px; font-size: 0.875rem; color: var(--navy); font-weight: 600; text-align: center; }
+.login-status[hidden] { display: none; }
+/* Hàng nhập: nhãn nhỏ nằm trong ô (chữ gõ 16 px để iPhone không tự phóng to) */
+.lc-row { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px; }
+.lc-f { position: relative; min-width: 0; }
+.lc-f label { position: absolute; z-index: 1; left: 11px; right: 4px; top: 5px; margin: 0; font-size: 0.6875rem; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.lc-f .field { min-height: 48px; }
+.lc-f .field-icon { display: none; }
+.lc-f .field input { padding: 19px 0 5px 11px; font-size: 1rem; }
+.lc-f .field-btn { width: 40px; flex: none; align-self: stretch; height: auto; padding-top: 16px; }
+.lc-f .field-btn svg { width: 20px; height: 20px; }
+.lc-row > .btn { grid-column: 1 / -1; min-height: 44px; }
+.lc-sub { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: -8px; min-width: 0; }
+.lc-sub .check { margin: 0; font-size: 0.8125rem; gap: 6px; white-space: nowrap; }
+.lc-sub .check input { width: 18px; height: 18px; margin: 0 2px; flex: none; }
+.lc-sub .link { margin: 0; font-size: 0.8125rem; white-space: nowrap; }
+/* Có video nền: hình ở khung riêng dưới logo, mép mờ dần vào nền trang; ảnh tĩnh cảnh đầu là nền của khung */
+html.bg-video .login-screen, html.bg-video .boot-screen { background: linear-gradient(180deg, var(--bg-video-top, var(--navy)) 0 30%, var(--bg-video-bottom, var(--navy)) 60% 100%); }
+html.bg-video .login-hero { height: auto; min-height: 0; max-height: none; background: none; padding: calc(var(--safe-top) + 10px) 0 0; display: flex; flex-direction: column; align-items: flex-start; }
+html.bg-video .login-hero::after { content: none; }
+html.bg-video .login-hero .brand { margin-left: 12px; }
+html.bg-video .login-media { display: block; order: 2; margin-top: -8px; }
+/* Màn chờ mở app dùng đúng khung hình của màn đăng nhập (chừa chỗ logo ở trên), không phóng to dần, không phủ mờ */
+html.bg-video .boot-photo { margin-top: calc(var(--safe-top) + 46px); animation: none; }
+html.bg-video .boot-photo::after { content: none; }
+html.bg-video .login-media, html.bg-video .boot-photo {
+  position: relative; width: 100%; height: clamp(230px, 44vh, 400px); overflow: hidden;
+  background: var(--bg-poster) 45% center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 94%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 94%, transparent 100%);
+}
+html.bg-video .login-card, html.bg-video .boot-card { border-color: transparent; box-shadow: 0 6px 20px rgba(0,0,0,0.25); }
 .server-url { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 10px; font-size: 0.875rem; }
 .server-url summary { cursor: pointer; color: var(--graphite); min-height: 32px; }
 .server-url input { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 1rem; }
+@media (max-width: 374px) { .lc-sub .check, .lc-sub .link { font-size: 0.75rem; } }
+@media (max-width: 339px) {
+  .lc-row { grid-template-columns: 1fr; }
+  .lc-sub { flex-wrap: wrap; column-gap: 12px; row-gap: 0; }
+  .lc-sub .check, .lc-sub .link { min-height: 36px; }
+}
 @media (min-width: 900px) {
   .login-screen { position: relative; min-height: 100vh; }
-  .login-hero { position: absolute; inset: 0; height: auto; max-height: none; padding: 48px 56px; background-position: center; }
-  .login-hero::after { background: linear-gradient(90deg, rgba(255,255,255,0) 40%, rgba(255,255,255,0.45) 100%); }
+  .login-hero, html.bg-video .login-hero { position: absolute; inset: 0; height: auto; max-height: none; padding: 24px 0 0 20px; background-position: center; }
+  .login-hero::after { content: none; }
   .brand { padding: 10px 18px 10px 10px; }
   .brand-logo { width: 64px; height: 64px; }
   .brand-name { font-size: 40px; }
   .brand-sub { font-size: 24px; }
-  .login-card { position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); width: 420px; margin: 0; padding: 30px 30px 24px; }
-  .login-card h1 { font-size: 1.75rem; }
+  .login-hero .brand-logo { width: 44px; height: 44px; }
+  .login-hero .brand-name { font-size: 24px; }
+  .login-hero .brand-sub { font-size: 15px; }
+  html.bg-video .login-hero .brand { margin-left: 0; }
+  /* Neo đáy hình: thanh đăng nhập luôn nằm trên phần mặt đường, cửa sổ thấp thì cắt bớt trời */
+  html.bg-video .login-media, html.bg-video .boot-photo { position: absolute; inset: 0; height: auto; margin: 0; background-position: 30% 100%; -webkit-mask-image: none; mask-image: none; }
+  .login-video { object-position: 30% 100%; }
+  .login-card { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 20px); margin: 0; padding: 7px 14px 7px 7px; border-radius: 12px; }
+  .lc-row { grid-template-columns: minmax(8.75rem, 10.5rem) minmax(9.5rem, 11rem) auto auto; align-items: center; }
+  .lc-row > .btn, .lc-sub { grid-column: auto; }
+  .lc-row > .btn { min-height: 48px; white-space: nowrap; }
+  .lc-sub { margin: 0 0 0 6px; gap: 16px; }
+}
+@media (min-width: 900px) and (max-width: 999px) {
+  .lc-sub { flex-direction: column; align-items: flex-start; gap: 0; }
+  .lc-sub .check, .lc-sub .link { min-height: 24px; padding: 0; }
 }
 
 /* ---------- trang nghiệp vụ (không logo) ---------- */
@@ -1512,6 +1574,8 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .bg-prev { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; border: 1px solid var(--line); background: #e9eef4 center / cover no-repeat; overflow: hidden; }
 .bg-prev .brand { position: absolute; left: 10px; top: 10px; transform: scale(0.8); transform-origin: left top; }
 .bg-prev .bg-tag { position: absolute; right: 8px; bottom: 8px; }
+/* Video nền (d1.55): xem trước chạy lặp, không tiếng */
+.bg-prev video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .bg-slot + .bg-slot { margin-top: 16px; }
 
 /* Nhật ký kết nối (Tài khoản, d1.24) */

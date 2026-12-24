@@ -7,6 +7,7 @@ import { roleLevel, isOwner, recs, boot, activeLocks } from '../data.js';
 import { textInput, selectInput, dateInput, wireForm, readField, showErrors, writeWithPin, writeFail, busy, fieldErr } from '../form.js';
 import { rememberReportLogo } from '../report-logo.js';
 import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
+import { loadVideoState, videoCardHtml, wireVideoCard } from './bg-video.js';
 import { shiftsFrom, shiftsOk } from '../judge.js';
 import { afterCommit } from '../app.js';
 import { confirmMassGone } from './machines.js';
@@ -658,7 +659,7 @@ export async function renderBackground(view, { shell }) {
   if (offline(view)) return;
   view.innerHTML = spinner;
   // Hỏi phiên bản ảnh trên máy chủ trước (máy khác vừa đổi ảnh thì máy này thấy ngay)
-  const ps = await api('system.getPublicState', {});
+  const [ps, vState] = await Promise.all([api('system.getPublicState', {}), loadVideoState()]);
   if (ps.ok && ps.data) await syncBg(ps.data.bg);
   const cur = {};
   for (const s of BG_SLOTS) cur[s] = await bgOf(s);
@@ -666,8 +667,10 @@ export async function renderBackground(view, { shell }) {
     ${BG_SLOTS.map((s) => `<div class="bg-slot"><p class="lbl">${bi('bg.' + s)}</p>${bgPrevHtml(s, cur[s].url, cur[s].custom)}
       <div class="row"><label class="btn file${cur[s].custom ? '' : ' primary'}">${ICON.upload}<span>${bi('bg.pick')}</span><input type="file" data-slot="${s}" accept="image/jpeg,image/png" hidden></label>
         ${cur[s].custom ? `<button type="button" class="btn" data-reset="${s}">${bi('bg.reset')}</button>` : ''}</div></div>`).join('')}
-    <p class="muted small">${bi('bg.hint')}</p></section>`;
+    <p class="muted small">${bi('bg.hint')}</p></section>
+    ${videoCardHtml(vState, ps.ok && ps.data ? ps.data.server_version : '')}`;
   const again = () => renderBackground(view, { shell });
+  wireVideoCard(view, again);
   $$('input[type=file][data-slot]', view).forEach((inp) => inp.addEventListener('change', async (e) => {
     const slot = inp.dataset.slot;
     const f = e.target.files && e.target.files[0];

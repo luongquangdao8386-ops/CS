@@ -7,7 +7,7 @@ import { renderLogin, renderChangePin, renderUnlock, renderBoot, toast, dialog, 
 import { app, enterApp, syncNow } from './app.js';
 import { stopRouter } from './router.js';
 import { invalidate } from './data.js';
-import { applyBg, syncBg } from './bg.js';
+import { applyBg, syncBg, bgVideoReady, rememberVideo } from './bg.js';
 
 const root = document.getElementById('app');
 applyEnvTitle(ls.get('env'));
@@ -198,7 +198,7 @@ async function start() {
   await applyBg().catch(() => {});
   await loadSession();
   // Trang đã đổi máy chủ (THỬ → THẬT): dữ liệu của máy chủ cũ không dùng được nữa
-  if (await checkServerBinding()) { applyEnvTitle(''); return showLogin(bi('auth.server_changed')); }
+  if (await checkServerBinding()) { applyEnvTitle(''); await rememberVideo(null); return showLogin(bi('auth.server_changed')); }
   const boot = await getMeta('bootstrap');
   if (boot) { session.settings = boot.settings || {}; if (!session.user) session.user = boot.user; }
   // Máy dùng chung mà không còn phiên: xóa cache nghiệp vụ của người trước
@@ -261,6 +261,8 @@ async function start() {
   const onPage = (n) => bootUi.page(n);
   if (cur0 === null || cur0 === undefined) await bootstrap({ onPage }); else await pullChanges({ first: r, onPage });
   bootUi.step(3);
+  await bgVideoReady(); // video giữ trên máy đã gắn vào màn chờ (nếu có) rồi mới biết có phải chờ hết lượt không
+  await bootUi.videoLap();
   await goApp(false); // enterApp tự gửi nháp của người này ở nền
 }
 

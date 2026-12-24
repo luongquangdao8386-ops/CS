@@ -288,7 +288,7 @@ function syncBootstrap_(ctx) {
     out.settings_rev = Number(stateGet_(st, 'settings_rev', 0));
     out.data_rev = Number(stateGet_(st, 'data_rev', 0));
     out.sync_sig = syncSig_(st);
-    out.bg = uiBgRevs_(st);
+    out.bg = uiBgRevsUser_(st);
   }
   return out;
 }
@@ -353,7 +353,7 @@ function syncChanges_(ctx) {
   out.settings_rev = Number(stateGet_(st, 'settings_rev', 0));
   out.data_rev = Number(stateGet_(st, 'data_rev', 0));
   out.sync_sig = syncSig_(st);
-  out.bg = uiBgRevs_(st);
+  out.bg = uiBgRevsUser_(st);
   return out;
 }
 

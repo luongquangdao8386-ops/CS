@@ -316,6 +316,7 @@ function sysStateCached_() {
     // Ảnh nền (d1.23, 39_ui_bg): màn đăng nhập hỏi phiên bản ảnh mỗi lần mở
     'ui_bg.login': st['ui_bg.login'] || '',
     'ui_bg.home': st['ui_bg.home'] || '',
+    'ui_bg.video': st['ui_bg.video'] || '',
     // Lưu trữ năm (d1.29, 43_archive): ngày trước mốc đã chuyển sang tệp lưu trữ
     archive_until: st.archive_until || ''
   };

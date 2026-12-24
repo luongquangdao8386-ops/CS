@@ -73,6 +73,7 @@ var HANDLERS_ = {
   'report.logo.set': function (ctx) { return reportLogoSet_(ctx); },
   'settings.bg.get': function (req) { return uiBgGet_(req); },
   'feed.isoEvidence': function (req) { return feedIsoEvidence_(req); },
+  'settings.bg.video': function (ctx) { return uiBgVideo_(ctx.req); },
   'settings.bg.set': function (ctx) { return uiBgSet_(ctx); },
   'user.pickList': function (ctx) { return userPickList_(ctx); },
   'user.view': function (ctx) { return userView_(ctx); },
