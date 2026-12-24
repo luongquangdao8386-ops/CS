@@ -1836,6 +1836,6 @@ rm -rf ~/.clasprc.json ~/cs; clear
 - Tem hỏng không quét được thì tìm đồng hồ theo tên trong Điện nước (mã vẫn hiện trong app).
 
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
-1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+1. Nói **"phát hành Checksheet"**. Đã phát hành 24/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.
 3. In thử một trang tem, quét thử bằng iPhone trước khi in nhiều.
