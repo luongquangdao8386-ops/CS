@@ -1813,7 +1813,7 @@ rm -rf ~/.clasprc.json ~/cs; clear
 
 **Cài (máy chủ có đổi, không migrate):**
 1. App → Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**, đợi *Đã kiểm chứng*.
-2. Nói **"phát hành Checksheet"**. GitHub tự cài lên máy chủ thật.
+2. Nói **"phát hành Checksheet"**. Đã phát hành 24/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 3. App: Quản trị → Trạng thái hệ thống ghi `1.0.0-d1.55`.
 4. Quản trị → **Ảnh nền** → thẻ *Video nền đăng nhập và màn chờ* → **Chọn video** → xem trước → **Lưu** → nhập PIN.
 5. Tắt hẳn app rồi mở lại: màn chờ chạy video. Đăng xuất để xem màn đăng nhập. Máy khác nhận video ở lần đồng bộ kế tiếp.
