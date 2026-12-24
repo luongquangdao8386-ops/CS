@@ -1854,5 +1854,5 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Không đổi:** phiếu đã bấm Lưu lúc mất mạng vẫn nằm ở *Nháp chờ gửi* và tự gửi. Màn ghi chỉ số đồng hồ và Nhập bảng vẫn giữ số đang gõ khi rời màn.
 
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
-1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+1. Nói **"phát hành Checksheet"**. Đã phát hành 24/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
