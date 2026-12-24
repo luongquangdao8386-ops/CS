@@ -49,6 +49,9 @@ var ACTION_TABLE_ = [
   'pm.report|1|net|R',
   // Đọc lịch bảo dưỡng M&E (d1.32): phần việc M&E cho báo cáo Kế hoạch – Thực hiện và "hôm nay M&E có việc gì" — chỉ đọc, khu vực mình
   'pm.me|1|net|R',
+  // Hai tệp bảo dưỡng năm để lưu hồ sơ (d1.58): tờ kế hoạch chung của hệ máy; hồ sơ thực hiện của từng máy — chỉ đọc, khu vực mình
+  'pm.planPdf|1|net|R',
+  'pm.machinePdf|1|net|R',
   // Xóa hẳn mẫu: mẫu đã có dữ liệu kiểm thì chỉ owner (kiểm trong templatePurge_)
   'template.purgeInfo|3|net|R',
   'template.purge|3|pin|W',

@@ -157,8 +157,10 @@ function mePmOcc_(o, today) {
  * pm.me — xem đầu tệp. Máy ghép theo ID (thiết bị Checksheet lấy nguyên ID của M&E), không có thì theo mã; khu vực theo máy bên
  * Checksheet (không có thì khu vực của M&E). Người dùng chỉ thấy máy khu vực mình.
  */
-function pmMe_(ctx) {
-  var p = ctx.req.payload || {};
+function pmMe_(ctx) { return pmMeFor_(ctx, ctx.req.payload || {}); }
+
+/** Phần đọc của pm.me (dùng lại cho hai tệp bảo dưỡng năm, 49_pm_files) */
+function pmMeFor_(ctx, p) {
   var today = todayVN_();
   var due = p.due === true;
   var years;

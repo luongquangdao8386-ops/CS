@@ -41,6 +41,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 20 ✅ | Checksheet | `Checksheet – Biểu trống bảng to` | **Xong 19/12/2026 (bản d1.45, sửa theo ý anh).** Biểu mẫu trống mọi biểu: lề trên/dưới 12 pt, bảng giãn kín trang (hàng cao hơn ~25–30 %), khối ký sát cuối trang, vẫn một trang | **Đã phát hành 19/12/2026.** Nếu chưa làm: HUONG_DAN **Phần BA** (Sao lưu → dán Code.gs → Phiên bản mới, không migrate) rồi tải lại app |
 
 Ghi chú:
+- **24/12/2026:** thêm phiên `Checksheet – Tệp bảo dưỡng năm` ✅ (d1.58, HUONG_DAN **Phần BO**, **chưa phát hành**) — Báo cáo → Kế hoạch – Thực hiện tải được hai loại PDF có chỗ ký: kế hoạch năm một tờ chung cho cả hệ máy (đủ mục Checksheet + M&E như tờ Word), hồ sơ thực hiện từng máy. Còn lại: anh Sao lưu ngay rồi nói "phát hành Checksheet".
 - **24/12/2026:** sửa nhỏ d1.57 ✅ (HUONG_DAN **Phần BN**, **đã phát hành 24/12/2026**) — phiếu kiểm: *Tất cả ✓* / *Máy dừng (B)* bấm lần nữa để bỏ tích; rời phiếu chưa Lưu thì bỏ phần đã tích.
 - **24/12/2026:** sửa nhỏ d1.56 ✅ (HUONG_DAN **Phần BM**, **đã phát hành 24/12/2026**) — tem QR đồng hồ bỏ mã và khu vực, tên dài xuống 2 dòng.
 - **24/12/2026:** thêm phiên `Checksheet – Video đăng nhập` ✅ (d1.55, HUONG_DAN **Phần BL**, **đã phát hành 24/12/2026**) — màn đăng nhập và màn chờ mở app chạy video nền như app M&E d4.68; quản trị tải video ở Quản trị → Ảnh nền, video riêng tư trên Drive, không có trong kho mã. Còn lại: anh tải tệp video lên ở Quản trị → Ảnh nền.

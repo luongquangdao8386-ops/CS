@@ -139,8 +139,10 @@ function templatePmApply_(ctx) {
  * mình: mỗi gán mẫu có lịch → mỗi hạng mục bảo dưỡng → mỗi ngày kế hoạch {plan, status, done, done_by, sym, result} (pmOccur_).
  * Đọc Runs theo cột (pm_json, không đọc results_json); chưa migrate 1.5.0 → MIGRATE_REQUIRED.
  */
-function pmReport_(ctx) {
-  var p = ctx.req.payload || {};
+function pmReport_(ctx) { return pmReportFor_(ctx, ctx.req.payload || {}); }
+
+/** Phần tính của pm.report; p.machine_id: chỉ một máy (hồ sơ bảo dưỡng của máy, 49_pm_files) */
+function pmReportFor_(ctx, p) {
   var year = String(p.year || todayVN_().slice(0, 4));
   if (!/^\d{4}$/.test(year)) throw validationError_([fieldError_('year', 'INVALID_VALUE')]);
   assertNotArchived_(year + '-12-31', 'year');
@@ -167,7 +169,8 @@ function pmReport_(ctx) {
   areas.forEach(function (a) { areaBy[a.area_id] = a; });
   var asgs = readRows_('Assignments').filter(function (a) {
     var m = macs[a.machine_id];
-    return !a.archived_at && plans[a.template_id] && m && areaAllowed_(ctx.user, m.area_id) && (!areaSet || areaSet[m.area_id]);
+    return !a.archived_at && plans[a.template_id] && m && areaAllowed_(ctx.user, m.area_id) && (!areaSet || areaSet[m.area_id]) &&
+      (!p.machine_id || a.machine_id === p.machine_id);
   });
   var asgIds = {};
   asgs.forEach(function (a) { asgIds[a.assignment_id] = true; });

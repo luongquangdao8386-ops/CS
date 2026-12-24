@@ -89,7 +89,7 @@ function requests(w, s) {
     'template.archive': [{ template_id: w.tid2, archived: false }, ver(w, 'Templates', 'template_id', w.tid2)],
     'template.formCodes': [{}], 'template.isoList': [{}], 'template.isoSeed': [{ keys: [] }], 'template.isoUpdate': [{ template_ids: [w.tid] }],
     'template.pmApply': [{ template_ids: [w.tid] }], 'template.purgeInfo': [{ template_ids: [w.tid] }], 'template.purge': [{ template_ids: [w.tid], reason: 'x' }],
-    'template.formPdf': [{ template_id: w.tid }], 'pm.report': [{ year: '2026' }], 'pm.me': [{ year: '2026' }],
+    'template.formPdf': [{ template_id: w.tid }], 'pm.report': [{ year: '2026' }], 'pm.me': [{ year: '2026' }], 'pm.planPdf': [{ year: '2026', template_id: w.tid }], 'pm.machinePdf': [{ year: '2026', machine_id: x.mac }],
     'library.edit': [{ item_id: uuid(), name_vi: 'Áp suất', input_type: 'NUMBER', unit: 'bar', std_type: 'MAX', std_max: 8 }],
     'assignment.edit': [{ assignment_id: x.asg, active: false }, ver(w, 'Assignments', 'assignment_id', x.asg)],
     'assignment.add': [{ template_id: w.tid2, machine_ids: [x.mac] }], 'machine.sync': [{}], 'i18n.suggest': [{ text: 'máy', from: 'vi' }],
@@ -175,7 +175,7 @@ test('mọi thao tác × người khu vực A nhắm vào khu vực B: hồ sơ 
   const seen = (r) => marks.filter((m) => textOf(r).includes(m));
   // Đối chứng: người mọi khu vực thấy dữ liệu khu vực B ở các cửa đọc này → cách dò là đúng
   const R0 = requests(w, 'B');
-  const blind = ['sync.bootstrap', 'sync.changes', 'check.month', 'report.pdf', 'template.formPdf', 'pm.report', 'pm.me', 'meter.view', 'meter.summary', 'meter.report', 'meter.reportPdf',
+  const blind = ['sync.bootstrap', 'sync.changes', 'check.month', 'report.pdf', 'template.formPdf', 'pm.report', 'pm.me', 'pm.planPdf', 'pm.machinePdf', 'meter.view', 'meter.summary', 'meter.report', 'meter.reportPdf',
     'meter.reportYear', 'meter.reportYearPdf', 'meter.balanceAlerts', 'dossier.list', 'audit.view'].filter((a) => !seen(c4.call(a, R0[a][0])).length);
   assert.deepEqual(blind, []);
   const ofB = () => JSON.stringify(BIZ.map((n) => w.env.rows(n).filter((r) => [r.machine_id, r.area_id, r.meter_id].some((v) => v && [B.mac, B.area, B.m, B.k].includes(v)) || r.document_id === B.doc)));

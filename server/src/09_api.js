@@ -36,6 +36,8 @@ var HANDLERS_ = {
   'template.pmApply': function (ctx) { return templatePmApply_(ctx); },
   'pm.report': function (ctx) { return pmReport_(ctx); },
   'pm.me': function (ctx) { return pmMe_(ctx); },
+  'pm.planPdf': function (ctx) { return pmPlanPdf_(ctx); },
+  'pm.machinePdf': function (ctx) { return pmMachinePdf_(ctx); },
   'template.purgeInfo': function (ctx) { return templatePurgeInfo_(ctx); },
   'template.purge': function (ctx) { return templatePurge_(ctx); },
   'library.edit': function (ctx) { return libraryEdit_(ctx); },

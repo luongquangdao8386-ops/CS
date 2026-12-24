@@ -4,15 +4,16 @@
 // (Word) khi ISO đánh giá: in trang (khổ ngang) hoặc tải Excel. Số liệu do máy chủ tính (pm.report) nên cần mạng.
 // d1.32 ("Checksheet – Đọc lịch bảo dưỡng M&E"): thêm phần việc "Làm ở = M&E" đọc từ M&E (pm.me → feed.maintenance): mỗi kế hoạch bảo
 // trì M&E một dòng (nhãn M&E, các bước checklist), ghép vào đúng máy; phiếu ngoài lịch hiện dấu +, không tính vào số đợt kế hoạch.
-import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText } from '../core.js';
+// d1.58: thẻ "Tải tệp lưu hồ sơ (PDF)": tờ kế hoạch năm chung cho cả hệ máy (pm.planPdf) và hồ sơ thực hiện từng máy (pm.machinePdf).
+import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes } from '../core.js';
 import { ICON, toast, $ } from '../ui.js';
-import { mapOf, inMyAreas, today, can, macCmp } from '../data.js';
+import { mapOf, recs, inMyAreas, today, can, macCmp } from '../data.js';
 import { busy } from '../form.js';
 import { app } from '../app.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
 import { offerFile, reportTabsFor } from './reports.js';
 
-const F = { y: '', a: '', t: '', s: '' };
+const F = { y: '', a: '', t: '', s: '', pt: '', pm: '' }; // pt, pm: hệ máy và máy đang chọn ở thẻ tải tệp
 let cache = null; // {key, at, data, me}
 const online = () => navigator.onLine && !app.offline;
 const ST = ['DONE', 'LATE', 'MISSED', 'OVERDUE', 'DUE', 'PLANNED'];
@@ -68,6 +69,50 @@ export function mergeMe(rows, me, macs) {
   return out;
 }
 
+/** "Máy nén khí – kiểm tra hằng ngày" → "Máy nén khí" (tên hệ máy, như tiêu đề tờ kế hoạch) */
+const sysName = (n) => String(n || '').split(/\s*–\s*|\s+-\s+/)[0].trim();
+
+/**
+ * Hệ máy (biểu) và máy chọn được ở thẻ tải tệp, theo khu vực và biểu đang lọc: {tpls: [{id, text}], macs: [{id, text}]}. Máy chỉ có việc M&E
+ * thì tính vào biểu theo ngày đang gán của máy. Máy chưa có ở Checksheet thì không có tệp.
+ */
+async function fileChoices(all) {
+  const [macs, tplBy, asgs] = [await mapOf('MACHINE'), await mapOf('TEMPLATE'), (await recs('ASSIGNMENT')).filter((a) => a.active)];
+  const inUse = (tid) => asgs.filter((a) => a.template_id === tid && macs.get(a.machine_id) && macs.get(a.machine_id).active !== false && inMyAreas(macs.get(a.machine_id).area_id)).length;
+  const rowTpl = (r) => r.template_id || (asgs.filter((a) => a.machine_id === r.machine_id).map((a) => tplBy.get(a.template_id))
+    .filter((t) => t && t.active !== false && (t.frequency === 'DAY' || t.frequency === 'SHIFT'))
+    .sort((a, b) => String(a.form_code || a.template_code).localeCompare(String(b.form_code || b.template_code)))[0] || {}).template_id || '';
+  const rows = all.filter((r) => macs.has(r.machine_id)).map((r) => ({ r, tid: rowTpl(r) })).filter((x) => !F.t || x.tid === F.t);
+  const tpls = [...new Set(rows.map((x) => x.tid))].map((id) => tplBy.get(id)).filter((t) => t && inUse(t.template_id))
+    .sort((a, b) => String(a.form_code || a.template_code).localeCompare(String(b.form_code || b.template_code)))
+    .map((t) => ({ id: t.template_id, text: `${t.form_code || t.template_code} · ${nameText({ name_vi: sysName(t.name_vi), name_zh: sysName(t.name_zh) })} (${biText('pmf.n', { N: inUse(t.template_id) })})` }));
+  const seen = new Map(rows.map(({ r }) => [r.machine_id, { id: r.machine_id, text: `${r.machine_code} · ${nameText(macs.get(r.machine_id))}` }]));
+  return { tpls, macs: [...seen.values()] };
+}
+
+/** Thẻ tải hai tệp PDF để lưu hồ sơ / đưa ra khi ISO kiểm */
+function filesHtml(c, may) {
+  const line = (id, key, pick, list, on) => (!on || !list.length ? '' : `<div class="pmf-line"><label class="small" for="${id}">${bi(key)}</label>
+      <div class="pmf-row"><select class="inp sel" id="${id}" aria-label="${esc(biText(pick))}">${list.map((x) => `<option value="${esc(x.id)}">${esc(x.text)}</option>`).join('')}</select>
+      <button type="button" class="btn small primary" id="${id}-dl">${ICON.download}<span>${bi('pmf.dl')}</span></button></div></div>`);
+  const body = line('pmf-t', 'pmf.plan', 'pmf.pick_tpl', c.tpls, may.plan) + line('pmf-m', 'pmf.rec', 'pmf.pick_mac', c.macs, may.rec);
+  return body ? `<section class="card pmf no-print"><h3>${bi('pmf.title')}</h3>${body}<p class="muted small">${bi('pmf.hint')}</p></section>` : '';
+}
+
+async function downloadFile(btn, action, payload, title) {
+  if (!online()) { toast(bi('sync.need_network'), 'err'); return; }
+  busy(btn, true);
+  const r = await api(action, payload, { retry: true, timeoutMs: 90000 });
+  busy(btn, false);
+  if (!r.ok) {
+    const e = r.errors && r.errors[0];
+    toast(esc(e && e.message_vi ? `${e.message_vi} · ${e.message_zh || ''}` : resMsg(r)), 'err');
+    return;
+  }
+  if (r.data.me_missing) toast(bi('pmf.me_warn'), 'err');
+  offerFile(new File([b64ToBytes(r.data.content_b64)], r.data.file_name, { type: r.data.mime_type || 'application/pdf' }), title(r.data));
+}
+
 let renderNo = 0; // đổi năm / khu vực nhanh: lần vẽ trước trả lời muộn thì bỏ (d1.50)
 
 export async function renderPmReport(view, { shell, query }) {
@@ -117,7 +162,10 @@ export async function renderPmReport(view, { shell, query }) {
   if (!hasMe) F.s = '';
   const rows = all.filter((r) => !F.t || r.template_id === F.t)
     .map((r) => (F.s ? { ...r, items: r.items.filter((it) => it.src === F.s) } : r)).filter((r) => r.items.length);
-  view.innerHTML = head + pageHtml(d, rows, c.me, hasMe);
+  const may = { plan: await can('pm.planPdf'), rec: await can('pm.machinePdf') };
+  const files = may.plan || may.rec ? await fileChoices(all) : { tpls: [], macs: [] };
+  if (my !== renderNo) return;
+  view.innerHTML = head + filesHtml(files, may) + pageHtml(d, rows, c.me, hasMe);
   const ts = $('#pr-t', view);
   if (tpls.length > 1) {
     ts.hidden = false;
@@ -209,6 +257,14 @@ function wire(view, shell, ctx) {
       go();
     });
   }
+  const ft = $('#pmf-t', view), fm = $('#pmf-m', view);
+  [[ft, 'pt'], [fm, 'pm']].forEach(([el, k]) => {
+    if (!el) return;
+    if ([...el.options].some((o) => o.value === F[k])) el.value = F[k];
+    el.addEventListener('change', () => { F[k] = el.value; });
+  });
+  if (ft) $('#pmf-t-dl', view).addEventListener('click', (e) => downloadFile(e.currentTarget, 'pm.planPdf', { year: Number(ctx.d.year), template_id: ft.value }, () => bi('pmf.ready_plan', { Y: ctx.d.year })));
+  if (fm) $('#pmf-m-dl', view).addEventListener('click', (e) => downloadFile(e.currentTarget, 'pm.machinePdf', { year: Number(ctx.d.year), machine_id: fm.value }, (x) => bi('pmf.ready_rec', { C: x.report_code })));
   pr.addEventListener('click', () => window.print());
   xb.addEventListener('click', async () => {
     busy(xb, true);

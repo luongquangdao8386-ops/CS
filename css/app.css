@@ -1659,6 +1659,16 @@ details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space:
 .pm-me-at { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 @media print { .pm-me-at .btn { display: none; } }
 
+/* Tải tệp lưu hồ sơ ở Kế hoạch – Thực hiện (d1.58) */
+.pmf h3 { margin-top: 0; }
+.pmf-line { margin: 0 0 10px; }
+.pmf-line label { display: block; margin-bottom: 4px; }
+.pmf-row { display: flex; gap: 8px; align-items: center; }
+.pmf-row .sel { flex: 1 1 auto; min-width: 0; max-width: 560px; }
+.pmf-row .btn { flex: 0 0 auto; }
+.pmf > p { margin: 0; }
+@media (max-width: 640px) { .pmf-row { flex-wrap: wrap; } .pmf-row .sel, .pmf-row .btn { flex: 1 1 100%; } .pmf-line { margin-bottom: 14px; } }
+
 /* Lưu trữ năm (d1.29) */
 .arc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; }
 @media (min-width: 700px) { .arc-cols { grid-template-columns: 1fr 1fr; } }
