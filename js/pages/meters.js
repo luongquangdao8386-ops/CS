@@ -860,11 +860,9 @@ export async function renderLabels(view, { shell, query }) {
   shell.setScreen({ title: 'ut.labels', back: ids.length === 1 ? '/meters/' + ids[0] : '/meters' });
   if (!(await can('meter.edit'))) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('err.forbidden')}</p></div>`; return; }
   const d = await meterData();
-  const areas = await mapOf('AREA');
   const items = ids.map((id) => d.byId.get(id)).filter((m) => m && m.qr_key && inMyAreas(m.area_id)).map((m) => {
-    const a = areas.get(m.area_id);
     const t = [biText('meter_kind.' + m.utility_type).split(' · ')[0], biText('meter_kind.' + m.utility_type).split(' · ')[1] || ''];
-    return { code: m.meter_code, qr_key: m.qr_key, type_vi: t[0], type_zh: t[1], name_vi: m.name_vi, name_zh: m.name_zh, area: a ? a.area_code || nameText(a) : '' };
+    return { qr_key: m.qr_key, type_vi: t[0], type_zh: t[1], name_vi: m.name_vi, name_zh: m.name_zh };
   });
   if (!items.length) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('err.not_found')}</p></div>`; return; }
   const b = await boot();

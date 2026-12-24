@@ -321,15 +321,14 @@ main { padding: 10px 12px 24px; max-width: 1100px; margin: 0 auto; }
 .large .label-qr svg { width: 40mm; height: 40mm; display: block; stroke: none; }
 .label-qr svg path { stroke: none; }
 .label-text { width: 100%; min-width: 0; line-height: 1.12; color: #000; }
-.label-text > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.label-code { font-weight: 800; font-size: 9.5pt; font-variant-numeric: tabular-nums; }
-.large .label-code { font-size: 16pt; }
+/* đệm + lề âm: nới khung cắt để dấu tiếng Việt (ồ, ế, ệ) không bị xén, chiều cao dòng giữ nguyên */
+.label-text > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0.25em 0 0.12em; margin: -0.25em 0 -0.12em; }
 .label-type { font-size: 5.5pt; }
 .label-name { font-size: 7pt; font-weight: 800; }
-.large .label-type { font-size: 9pt; margin: 0.4mm 0; }
+/* tên dài xuống tối đa 2 dòng (d1.56: tem không còn mã, chỉ phân biệt bằng tên) */
+.label-text > .label-name { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-bottom: 0.05em; margin-bottom: -0.05em; }
+.large .label-type { font-size: 9pt; margin-top: calc(0.4mm - 0.25em); margin-bottom: calc(0.4mm - 0.12em); }
 .large .label-name { font-size: 11pt; }
-.label-loc { font-size: 5.5pt; font-weight: 700; }
-.large .label-loc { font-size: 9pt; }
 .label-mt { font-size: 6pt; color: #5B6B7C; margin-top: 0.4mm; }
 @page { size: A4; margin: 0; }
 @media print {

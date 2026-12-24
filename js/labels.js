@@ -1,5 +1,6 @@
 // Tem QR đồng hồ điện nước (d1.8): A4, nhỏ 70 × 37 mm (24 tem) hoặc lớn 105 × 74 mm (8 tem) — cùng khổ tem thiết bị của M&E.
-// Nội dung (d1.34: chữ nằm dưới mã QR, tên đồng hồ in đậm): QR (link …/CS/#/r/<mã tem>), mã đồng hồ, loại, tên Việt, tên Trung, khu vực. Không logo.
+// Nội dung (d1.34: chữ nằm dưới mã QR, tên đồng hồ in đậm; d1.56: bỏ mã đồng hồ và khu vực): QR (link …/CS/#/r/<mã tem>), loại, tên Việt, tên Trung. Không logo.
+// Tên là chữ duy nhất phân biệt các tem nên tên dài được xuống dòng thứ hai (css .label-name).
 import qrcode from '../vendor/qrcode-generator-2.0.4.mjs';
 import { APP_BASE_URL, esc } from './core.js';
 
@@ -13,7 +14,7 @@ export function qrSvg(text) {
   return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); // vùng trắng 2 module (lề tem đã trắng)
 }
 
-/** items: [{code, qr_key, type_vi, type_zh, name_vi, name_zh, area}]; size: SMALL | LARGE */
+/** items: [{qr_key, type_vi, type_zh, name_vi, name_zh}]; size: SMALL | LARGE */
 export function labelSheetHtml(items, size) {
   const cls = size === 'LARGE' ? 'large' : 'small';
   const perPage = size === 'LARGE' ? 8 : 24;
@@ -22,10 +23,8 @@ export function labelSheetHtml(items, size) {
   return pages.map((page) => `<section class="label-page ${cls}">${page.map((it) => `<div class="label">
       <div class="label-qr">${qrSvg(qrLink(it.qr_key))}</div>
       <div class="label-text">
-        <div class="label-code">${esc(it.code)}</div>
         <div class="label-type">${esc(it.type_vi)} · ${esc(it.type_zh)}</div>
         <div class="label-name">${esc(it.name_vi || '')}</div>
         <div class="label-name zh">${esc(it.name_zh || '')}</div>
-        ${it.area ? `<div class="label-loc">${esc(it.area)}</div>` : ''}
       </div></div>`).join('')}</section>`).join('');
 }

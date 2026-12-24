@@ -1,13 +1,13 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.55 (tổng hợp 24/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.56 (tổng hợp 24/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
 
 **Chỉ cần đọc từ đây tới hết mục *Khôi phục từ bản sao lưu*.** Các phần A, B, C… phía sau là hướng dẫn và lịch sử của từng bản, mở ra khi cần tra; phần **Cài** trong các bản cũ hơn d1.54 (dán Code.gs) không phải làm nữa.
 
-> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập
+> Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực
 
-## Tổng hợp — đọc trước (cập nhật d1.55)
+## Tổng hợp — đọc trước (cập nhật d1.56)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -22,7 +22,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Việc bảo dưỡng làm ở M&E: xem trên phiếu, ở Kiểm tra hôm nay và trong Kế hoạch – Thực hiện (chỉ đọc) | Phiếu kiểm (khung Bảo dưỡng ở M&E); Báo cáo → Kế hoạch – Thực hiện | AN |
 | Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
-| Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI, AP |
+| Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI, AP, BM |
 | Điện nước: số ước lượng cho ngày nghỉ, nhập cả bảng, báo cáo năm | Điện nước → Nhập bảng; Báo cáo → Điện nước → Theo năm | AR, AS, AT, AU, AV |
 | Báo cáo một máy (PDF/Excel một trang) | Bảng tháng / Báo cáo | T–Z |
 | Biểu mẫu trống của từng biểu, mã biểu tự động | Báo cáo → Biểu mẫu trống | AX, AY, BA |
@@ -1819,3 +1819,23 @@ rm -rf ~/.clasprc.json ~/cs; clear
 5. Tắt hẳn app rồi mở lại: màn chờ chạy video. Đăng xuất để xem màn đăng nhập. Máy khác nhận video ở lần đồng bộ kế tiếp.
 
 **Tệp video nên dùng:** MP4 (H.264), ngang 1920×1080, không tiếng, tối đa 3 MB. Phần quan trọng nằm giữa hình, vì iPhone cắt hai bên.
+
+## Phần BM — Bản 1.0.0-d1.56: Tem QR đồng hồ — bỏ mã và khu vực
+
+**Vì sao:** anh yêu cầu 24/12/2026 (ảnh tem DH-0002): bỏ mã đồng hồ và khu vực trên tem.
+
+**Đổi:**
+- Tem QR đồng hồ (Điện nước → In tem QR) chỉ còn: **mã QR**, loại đồng hồ, **tên Việt** và **tên Trung** in đậm. Không còn dòng mã (DH-…) và dòng khu vực (KV-…).
+- Tên dài xuống được 2 dòng, vì giờ chỉ phân biệt các tem bằng tên. Dài hơn 2 dòng mới cắt "…".
+- Dấu tiếng Việt trên tem không còn bị xén mép trên (trước đây "Đồng hồ" in ra thiếu dấu huyền).
+
+**Không đổi:** nội dung mã QR, khổ giấy tem, vị trí tem trên trang. Tem cũ đã dán vẫn quét được, không phải in lại.
+
+**Nên biết:**
+- Hai đồng hồ trùng tên thì tem giống hệt nhau. Sửa tên cho khác nhau trước khi in.
+- Tem hỏng không quét được thì tìm đồng hồ theo tên trong Điện nước (mã vẫn hiện trong app).
+
+**Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
+1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.
+3. In thử một trang tem, quét thử bằng iPhone trước khi in nhiều.

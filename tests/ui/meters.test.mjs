@@ -53,6 +53,42 @@ async function login(page, code = OWNER_CODE, pin = OWNER_PIN) {
   await page.waitForSelector('.grid9', { timeout: 20000 });
 }
 
+test('web: tem QR không có mã và khu vực; tên dài xuống 2 dòng, không tràn khung tem nhỏ và lớn', async () => {
+  const long = 'Đồng hồ điện tổng trạm biến áp số 2 cấp cho xưởng in và khu máy nén khí';
+  const { env, owner, ids } = setup([{ code: 'DH-0002', name: 'Thoát khói PCCC' }, { code: 'DH-0003', name: long }]);
+  for (const [code, zh] of [['DH-0002', '火灾排气 排烟'], ['DH-0003', '二号变压器总电表供印刷车间和空压机区域使用以及附属设备']]) {
+    const m = env.rows('Meters').find((x) => x.meter_code === code);
+    ok(owner.write('meter.edit', { meter_id: m.meter_id, name_zh: zh }, { expected_version: m.record_version }));
+  }
+  const app = await openApp({ env, now: NOW, ...WEB });
+  const { page } = app;
+  try {
+    await login(page);
+    await go(page, '#/meters/print?ids=' + ids['DH-0002'].id + ',' + ids['DH-0003'].id);
+    for (const size of ['SMALL', 'LARGE']) {
+      await page.click(`input[name=lbsize][value=${size}]`);
+      await page.waitForSelector('.label-page.' + size.toLowerCase());
+      const r = await page.evaluate(() => [...document.querySelectorAll('.label')].map((el) => {
+        const box = el.getBoundingClientRect();
+        const kids = [...el.querySelectorAll('.label-qr, .label-text > div')].map((k) => k.getBoundingClientRect());
+        const names = [...el.querySelectorAll('.label-name')];
+        return { text: el.textContent, inside: kids.every((k) => k.top >= box.top && k.bottom <= box.bottom),
+          cut: names.some((x) => x.scrollHeight > x.clientHeight + 1), lines: names.map((x) => Math.round(x.clientHeight / parseFloat(getComputedStyle(x).lineHeight))) };
+      }));
+      assert.equal(r.length, 2);
+      for (const x of r) {
+        assert.ok(!/DH-|KV-/.test(x.text), 'không có mã, khu vực: ' + x.text);
+        assert.ok(x.inside, size + ': chữ nằm trong khung tem');
+        assert.ok(!x.cut, size + ': tên không bị cắt');
+      }
+      assert.deepEqual(r[0].lines, [1, 1]);
+      assert.equal(r[1].lines[0], 2, size + ': tên dài xuống 2 dòng');
+      assert.ok(r[0].text.includes('Thoát khói PCCC') && r[0].text.includes('火灾排气 排烟'));
+      await page.locator('.label-page').first().screenshot({ path: path.join(SHOTS, `d156-tem-${size.toLowerCase()}.png`) });
+    }
+  } finally { await app.close(); }
+});
+
 test('web: Quản trị thêm đồng hồ (hệ số, chỉ số ban đầu) → trang đồng hồ; danh sách dạng bảng; tem QR → trang in tem; nhật ký có nhóm Đồng hồ', async () => {
   const { env } = setup([{ code: 'DH-W01', name: 'Nước tổng', type: 'WATER', area: 'loc-b' }]);
   const app = await openApp({ env, now: NOW, ...WEB });
@@ -106,7 +142,8 @@ test('web: Quản trị thêm đồng hồ (hệ số, chỉ số ban đầu) �
     await page.waitForSelector('.label-page .label');
     assert.equal(await page.locator('.label').count(), 1);
     const lt = await tc(page, '.label');
-    for (const s of ['DH-0001', 'Đồng hồ điện', '电表', 'Điện tổng xưởng A', 'KV-A']) assert.ok(lt.includes(s), s);
+    for (const s of ['Đồng hồ điện', '电表', 'Điện tổng xưởng A']) assert.ok(lt.includes(s), s);
+    for (const s of ['DH-0001', 'KV-A']) assert.ok(!lt.includes(s), 'tem không in mã đồng hồ, khu vực: ' + s);
     assert.ok(await page.locator('.print-tools .banner.warn').isVisible(), 'môi trường THỬ cảnh báo không in tem thật');
     await page.click('input[name=lbsize][value=LARGE]');
     await page.waitForSelector('.label-page.large');
