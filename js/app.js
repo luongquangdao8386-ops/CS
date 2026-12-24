@@ -15,7 +15,9 @@ export const app = {
   /** do main.js gán: đăng xuất, đăng nhập lại, xử lý lỗi phiên */
   onLogout: null,
   onRelogin: null,
-  onSessionError: null
+  onSessionError: null,
+  /** do màn đang mở gán: chạy một lần khi người dùng sang màn khác (phiếu kiểm bỏ phần chưa lưu, d1.57) */
+  onLeave: null
 };
 
 let lastWide = null;
@@ -36,6 +38,9 @@ async function renderRoute() {
   let view = main.firstElementChild;
   const redraw = !!view && view.classList.contains('view-page') && view.dataset.hash === hash;
   if (!redraw) {
+    const leave = app.onLeave;
+    app.onLeave = null;
+    if (leave) leave();
     const fresh = document.createElement('div');
     fresh.className = 'view-page';
     fresh.dataset.hash = hash;
@@ -238,6 +243,7 @@ let routesReady = false;
 export async function enterApp(root, { offline = false, maintenance = false } = {}) {
   app.offline = offline || maintenance;
   app.maintenance = maintenance;
+  app.onLeave = null; // hết phiên lúc đang ghi phiếu: không phải người dùng rời phiếu, nháp còn để ghi tiếp
   invalidate();
   const b = await bootData();
   if (!routesReady) { registerRoutes(); routesReady = true; }

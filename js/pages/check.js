@@ -15,6 +15,10 @@ import { navigate, refresh, lastNavKind } from '../router.js';
 const MAX_PHOTOS = 3;
 /** Cho kiểm sớm trước giờ bắt đầu kỳ tối đa (phút) */
 const EARLY_MIN = 15;
+/** Nháp phiếu chỉ để vẽ lại màn / app bị tắt lúc phiếu đang mở; quá số giờ này thì bỏ */
+const DRAFT_HOURS = 12;
+/** Phiếu đang mở trên màn (khóa nháp): chỉ phiếu này được ghi nháp, rời phiếu là thôi (d1.57) */
+let liveDraft = null;
 
 /** Ô số: "5,4" và "5.4" đều được; trống → null; sai → NaN */
 export function parseNum(raw) {
@@ -73,7 +77,7 @@ function lastStartedShiftPeriod(tpl, sh) {
   return null;
 }
 
-export async function renderCheck(view, { shell, params, query }) {
+export async function renderCheck(view, { shell, params, query, app, isCurrent }) {
   shell.setScreen({ title: 'check.title', back: '/today' });
   const asg = await byId('ASSIGNMENT', params.assignment);
   const tpl = asg && await byId('TEMPLATE', asg.template_id);
@@ -176,7 +180,14 @@ export async function renderCheck(view, { shell, params, query }) {
     fromResults(p.results);
     overallNote = p.note || '';
   }
-  const draft = !ro ? await loadFormDraft(draftKey) : null;
+  // Rời phiếu mà chưa bấm Lưu thì bỏ phần đã tích/đã gõ (người dùng chốt 24/12/2026, d1.57). Nháp chỉ còn khi phiếu chưa hề bị rời:
+  // vẽ lại màn, app bị tắt lúc phiếu đang mở (iPhone mở máy ảnh, lên bản mới), hết phiên phải đăng nhập lại
+  const dr = !ro ? await loadFormDraft(draftKey) : null;
+  const draft = dr && dr.saved && Date.now() - dr.saved < DRAFT_HOURS * 3600000 ? dr : null;
+  if (!ro && isCurrent()) {
+    liveDraft = draftKey;
+    app.onLeave = () => { liveDraft = null; clearFormDraft(draftKey).catch((e) => console.warn('draft', e)); };
+  }
   // Nháp chỉ đè ô mình đã đổi so với lúc mở phiếu (base): người khác ghi thêm / sửa trong lúc nháp còn đó thì số mới của họ giữ nguyên (d1.48)
   const base = JSON.parse(JSON.stringify(vals)), baseNote = overallNote;
   if (draft && draft.vals) {
@@ -390,12 +401,18 @@ export async function renderCheck(view, { shell, params, query }) {
       lb.hidden = !reqLeft || !filled;
       lb.innerHTML = reqLeft ? bi('chk.left_n', { N: reqLeft }) : '';
     }
+    quick.forEach((q) => { const on = isFull(q); q.btn.classList.toggle('on', on); q.btn.setAttribute('aria-pressed', String(on)); });
     return { filled, fail, warn };
   };
+  // Nút điền nhanh sáng khi mọi mục của nút đã có giá trị và còn mục mang đúng ký hiệu của nút: bấm lần nữa là bỏ tích (d1.57)
+  const blank = (it) => { const v = vals[it.item_key]; return it.input_type === 'PASS_FAIL' ? !(v.pass === true || v.pass === false) : !v.choice; };
+  const picked = (it, pick) => { const v = vals[it.item_key]; return it.input_type === 'PASS_FAIL' ? v.pass === true : v.choice === pick(it).code; };
+  const quick = [['#ck-all-ok', fillOk, okChoice], ['#ck-all-stop', fillStop, stopChoice]].map(([sel, list, pick]) => ({ btn: $(sel, R), list, pick })).filter((q) => q.btn);
+  const isFull = (q) => !q.list.some(blank) && q.list.some((it) => picked(it, q.pick));
   items.forEach((_, i) => paint(i));
   summary();
 
-  // ---- Nháp trên máy: rời màn, tắt app vẫn còn chữ đang gõ ----
+  // ---- Nháp trên máy: vẽ lại màn, app bị tắt vẫn còn chữ đang gõ (rời phiếu thì bỏ, xem app.onLeave ở trên) ----
   let draftTimer = null;
   const saveDraftSoon = () => {
     if (ro) return;
@@ -404,9 +421,9 @@ export async function renderCheck(view, { shell, params, query }) {
   };
   // Bấm chọn: lưu ngay (màn có thể vẽ lại liền sau đó — đổi cỡ cửa sổ, xoay máy — thì nháp vẫn còn)
   function saveDraftNow() {
-    if (ro) return;
+    if (ro || liveDraft !== draftKey) return;
     clearTimeout(draftTimer);
-    saveFormDraft(draftKey, { run_id: runId, vals, note: $('#ck-note', R).value, photos, base, base_note: baseNote }).catch((e) => console.warn('draft', e));
+    saveFormDraft(draftKey, { saved: Date.now(), run_id: runId, vals, note: $('#ck-note', R).value, photos, base, base_note: baseNote }).catch((e) => console.warn('draft', e));
   }
 
   // ---- Sự kiện ----
@@ -419,6 +436,11 @@ export async function renderCheck(view, { shell, params, query }) {
     if (t.dataset.f === 'values') { v.values = v.values || ['', '', '']; v.values[Number(t.dataset.k)] = t.value; } else v[t.dataset.f] = t.value;
     paint(i); summary(); saveDraftSoon();
   });
+  /** Tô nút đang chọn của một hạng mục */
+  const markOpts = (i) => {
+    const v = vals[items[i].item_key];
+    $$(`button[data-i="${i}"]`, R).forEach((x) => x.classList.toggle('on', x.dataset.choice !== undefined ? x.dataset.choice === v.choice : (x.dataset.pass === '1' ? v.pass === true : v.pass === false)));
+  };
   R.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]');
     if (b && !ro && !b.disabled && (b.dataset.choice !== undefined || b.dataset.pass !== undefined)) {
@@ -427,31 +449,28 @@ export async function renderCheck(view, { shell, params, query }) {
       const v = vals[it.item_key];
       if (b.dataset.choice !== undefined) v.choice = v.choice === b.dataset.choice ? null : b.dataset.choice;
       else { const want = b.dataset.pass === '1'; v.pass = v.pass === want ? undefined : want; }
-      $$(`button[data-i="${i}"]`, R).forEach((x) => x.classList.toggle('on', x.dataset.choice !== undefined ? x.dataset.choice === v.choice : (x.dataset.pass === '1' ? v.pass === true : v.pass === false)));
-      paint(i); summary(); saveDraftNow();
+      markOpts(i); paint(i); summary(); saveDraftNow();
       if (results[i].result === 'FAIL') setTimeout(() => { const n = $('#n-' + i, R); if (n && !n.value) n.focus(); }, 50);
       return;
     }
     const an = e.target.closest('[data-addnote]');
     if (an) { const i = Number(an.dataset.addnote); $('#note-' + i, R).dataset.open = '1'; paint(i); $('#n-' + i, R).focus(); }
   });
-  // Điền nhanh: chỉ điền hạng mục còn trống, không đè hạng mục đã chọn; số đo, chữ vẫn nhập tay
-  const fill = (list, pick) => {
-    let n = 0;
+  // Điền nhanh: lần 1 chỉ điền hạng mục còn trống, không đè hạng mục đã chọn; lần 2 bỏ các mục đang mang ký hiệu của nút, mục chọn khác
+  // giữ nguyên. Số đo, chữ, ghi chú vẫn nhập tay
+  const fill = (q) => {
+    const off = isFull(q);
+    const list = q.list.filter((it) => (off ? picked(it, q.pick) : blank(it)));
     list.forEach((it) => {
       const i = items.indexOf(it), v = vals[it.item_key];
-      if (it.input_type === 'PASS_FAIL') { if (v.pass === true || v.pass === false) return; v.pass = true; }
-      else { if (v.choice) return; v.choice = pick(it).code; }
-      n++;
-      $$(`button[data-i="${i}"]`, R).forEach((x) => x.classList.toggle('on', x.dataset.choice !== undefined ? x.dataset.choice === v.choice : (x.dataset.pass === '1' ? v.pass === true : v.pass === false)));
+      if (it.input_type === 'PASS_FAIL') v.pass = off ? undefined : true; else v.choice = off ? null : q.pick(it).code;
+      markOpts(i);
       paint(i);
     });
     summary(); saveDraftNow();
-    toast(n ? bi('chk.filled_quick', { N: n }) : bi('chk.filled_none'));
+    toast(list.length ? bi(off ? 'chk.cleared_quick' : 'chk.filled_quick', { N: list.length }) : bi('chk.filled_none'));
   };
-  const bOk = $('#ck-all-ok', R), bStop = $('#ck-all-stop', R);
-  if (bOk) bOk.addEventListener('click', () => fill(fillOk, okChoice));
-  if (bStop) bStop.addEventListener('click', () => fill(fillStop, stopChoice));
+  quick.forEach((q) => q.btn.addEventListener('click', () => fill(q)));
   R.addEventListener('change', async (e) => {
     const f = e.target.closest('input[data-photo]');
     if (!f) return;

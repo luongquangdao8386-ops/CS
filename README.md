@@ -80,6 +80,8 @@ Bản `1.0.0-d1.55` (24/12/2026, nhánh `claude/kind-cray-3om12j`, **phát hành
 
 Bản `1.0.0-d1.56` (24/12/2026, nhánh `claude/festive-lovelace-uub6wn`, **phát hành THẬT 24/12/2026**; chỉ app, máy chủ GitHub tự cài, không migrate): **tem QR đồng hồ bỏ mã và khu vực** — còn mã QR, loại, tên Việt + Trung; tên dài xuống tối đa 2 dòng; dấu tiếng Việt không còn bị xén. Test: `tests/ui/meters.test.mjs`. HUONG_DAN Phần BM.
 
+Bản `1.0.0-d1.57` (24/12/2026, nhánh `claude/nice-pascal-zx5xhy`, **chưa phát hành**; chỉ app, không migrate): **phiếu kiểm – bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ** — nút *Tất cả ✓* / *Máy dừng (B)* sáng khi đã điền hết, bấm nữa bỏ các ô mang ký hiệu của nút; `app.onLeave` (`js/app.js renderRoute`) xóa nháp `check:<gán>|<kỳ>` khi sang địa chỉ khác, nháp chỉ còn cho vẽ lại màn / app bị tải lại / hết phiên và bỏ sau 12 giờ (`saved`). Test: `tests/ui/check_leave.test.mjs`. HUONG_DAN Phần BN.
+
 **Cài máy chủ tự động** (22/12/2026, không đổi số bản): `main` có `Code.gs` mới thì GitHub Actions tự đưa lên Apps Script THẬT và kiểm lại số bản; cần lưu khóa một lần theo HUONG_DAN Phần BJ.
 
 Bản `1.0.0-d1.43` (19/12/2026, nhánh `claude/festive-mendel-w28281`, **phát hành THẬT 19/12/2026**; dán Code.gs + Phiên bản mới, không migrate): **biểu mẫu trống một trang** (budget bảng 595−56−305−Áp dụng 10−tiêu đề 2 dòng 8; `g.tight` thêm mức chữ 7/6 pt trong `pdfGridScale_`; bất thường 2 dòng; `pdfSign_(…, noName)`) + **mã biểu tự động** (`14_templates.js`: mẫu mới trống mã → `presetCodeById_` (khóa bộ soạn sẵn) hoặc `formCodeNext_` KB-nn; `template.isoSeed` form_code = mã riêng hoặc khóa; `template.formCodes` cấp 3 điền mẫu đang dùng còn trống; app Biểu mẫu trống nút *Tự điền mã biểu*) (HUONG_DAN Phần AY).

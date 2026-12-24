@@ -127,10 +127,9 @@ test('B4 nháp cũ của phiếu: chỉ giữ ô mình đã gõ, số người k
     await openCheck(page, s.asg);
     await page.click('#ci-2 [data-pass="1"]'); // sửa dở, chưa lưu
     await page.waitForTimeout(600);
-    await go(page, '#/');
     s.submit(s.owner, id, [{ item_key: t, value: 61 }, { item_key: p, value: 7 }], { note: 'TBP sửa' }, 1);
-    await sync(page);
-    await openCheck(page, s.asg);
+    await page.reload(); // app bị tắt lúc phiếu đang mở (d1.57: tự rời phiếu thì nháp bỏ luôn, xem check_leave.test)
+    await page.waitForSelector('.check-page', { timeout: 20000 });
     assert.equal(await page.inputValue('#v-0'), '61');
     assert.equal(await page.inputValue('#v-1'), '7');
     assert.equal(await page.inputValue('#ck-note'), 'TBP sửa');

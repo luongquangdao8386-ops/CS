@@ -1525,6 +1525,8 @@ a.seg { display: flex; flex-direction: column; align-items: center; justify-cont
 .ci-opts.syms .opt .vi { font-size: 0.75rem; font-weight: 600; }
 .ci-opts.syms .opt .zh { font-size: 0.6875rem; font-weight: 500; }
 .ck-fill { flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.ck-fill .btn.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.ck-fill .btn.on .sep { color: rgba(255,255,255,0.7); }
 details.ci-how summary { cursor: pointer; color: #1F5FBF; font-weight: 600; }
 details.ci-how .ci-how-t { margin: 4px 0 0; color: var(--graphite); white-space: pre-line; }
 .ch-row .ch-sym { text-align: center; padding-left: 4px; padding-right: 4px; font-weight: 700; }

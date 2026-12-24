@@ -255,7 +255,7 @@ export function oneLang(base, text) {
   return /[\u3400-\u9fff]/.test(t) ? { [base + '_zh']: t } : { [base + '_vi']: t };
 }
 
-/* ---------------- Nháp biểu mẫu trên máy (C2: rời màn thì tự lưu, không hỏi) ---------------- */
+/* ---------------- Nháp biểu mẫu trên máy (C2: rời màn thì tự lưu, không hỏi; riêng phiếu kiểm rời màn là bỏ, d1.57) ---------------- */
 
 export async function loadFormDraft(key) {
   const d = await getMeta('form:' + key);
