@@ -2,11 +2,11 @@
 // tải Excel (dựng trên máy, dùng được cả khi mất mạng với tháng còn trên máy)
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes, session } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, today, weekday, inMyAreas, users, userName, can, macCmp } from '../data.js';
+import { recs, today, weekday, inMyAreas, users, userName, can, macCmp, localFrom, lockChecker } from '../data.js';
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
-import { pmPlan } from '../judge.js';
+import { pmPlan, inMonthPer, weekMonday } from '../judge.js';
 import { meDue } from '../me-pm.js';
 import { reportLogo, logoBytes, logoSize } from '../report-logo.js';
 import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy, pmPlanned } from './month.js';
@@ -32,6 +32,23 @@ export async function reportTabsFor(active) {
   return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start'), pm, bf: await can('template.formPdf') });
 }
 
+/**
+ * Máy trong ô chọn của Báo cáo (d1.59): máy đang dùng có biểu đang gán; xếp sau là máy đã ngừng (gán, biểu hoặc máy) mà tháng xem
+ * còn hồ sơ — có lượt kiểm trên máy, tháng đã chốt, hoặc tháng cũ hơn phần lượt kiểm giữ trên máy (chưa biết, máy chủ trả lời).
+ * Máy đang mở (`keep`) luôn có. Trước đây máy từng gán một lần là nằm mãi trong danh sách, ra phiếu trống (TB-0006, 25/12/2026).
+ */
+async function reportMachines(asgAll, ym, keep) {
+  const tplOn = new Set((await recs('TEMPLATE')).filter((t) => t.active).map((t) => t.template_id));
+  const live = new Set(asgAll.filter((a) => a.active && tplOn.has(a.template_id)).map((a) => a.machine_id));
+  const had = new Set(asgAll.filter((a) => !a.start_date || String(a.start_date) <= ym + '-31').map((a) => a.machine_id));
+  const ran = new Set((await recs('RUN')).filter((r) => inMonthPer(r, ym)).map((r) => r.machine_id));
+  const old = weekMonday(ym + '-01') < localFrom(), locked = await lockChecker();
+  const isLive = (m) => !!m.active && live.has(m.machine_id);
+  return (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id) && (isLive(m) || m.machine_id === keep || ran.has(m.machine_id) ||
+    (had.has(m.machine_id) && (old || !!locked(ym, m.area_id, m.machine_id)))))
+    .sort((a, b) => (isLive(b) - isLive(a)) || macCmp(a, b));
+}
+
 let renderNo = 0; // bấm chuyển tháng / máy nhanh: lần vẽ trước hỏi máy chủ xong muộn thì bỏ, kẻo màn hiện tháng này mà nút PDF tải tháng khác (d1.50)
 
 export async function renderReports(view, { shell, query }) {
@@ -42,9 +59,7 @@ export async function renderReports(view, { shell, query }) {
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) f.ym = query.ym;
   if (!f.ym) f.ym = ymOf(today());
   const asgAll = await recs('ASSIGNMENT');
-  const withAsg = new Set(asgAll.map((a) => a.machine_id));
-  const macs = (await recs('MACHINE')).filter((m) => withAsg.has(m.machine_id) && inMyAreas(m.area_id))
-    .sort(macCmp);
+  const macs = await reportMachines(asgAll, f.ym, f.m);
   if (!f.m || !macs.some((m) => m.machine_id === f.m)) f.m = macs.length ? macs[0].machine_id : '';
   if (!f.m) { view.innerHTML = `${tabs}<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const again = () => renderReports(view, { shell, query: {} });
@@ -52,15 +67,16 @@ export async function renderReports(view, { shell, query }) {
   const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id && a.active));
   // Còn lọc biểu của máy trước (mở máy khác từ màn Thiết bị / Bảng tháng) mà máy này không có: bỏ lọc (d1.50)
   if (f.t && !tpls.some((t) => t.template_id === f.t)) f.t = '';
-  const head = `${tabs}<div class="toolbar rp-filters">
+  const headHtml = (files) => `${tabs}<div class="toolbar rp-filters">
       <select class="inp sel" id="rp-m" aria-label="${esc(biText('rpt.machine'))}">${macs.map((m) => `<option value="${esc(m.machine_id)}"${m.machine_id === f.m ? ' selected' : ''}>${esc(m.machine_code)} · ${esc(nameText(m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="rp-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
         <strong>${bi('period.month', { M: ymLabel(f.ym) })}</strong>
         <button type="button" class="icon-btn" id="rp-next" aria-label="${esc(biText('month.next'))}"${f.ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>
       ${tpls.length > 1 ? `<select class="inp sel" id="rp-t"><option value="">${esc(biText('rp.all_templates'))}</option>${tpls.map((t) => `<option value="${esc(t.template_id)}"${t.template_id === f.t ? ' selected' : ''}>${esc(nameText(t))}</option>`).join('')}</select>` : ''}
-      <div class="row"><button type="button" class="btn small primary" id="rp-pdf">${ICON.file}<span>${bi('rp.pdf')}</span></button>
-        <button type="button" class="btn small" id="rp-xlsx">${ICON.excel}<span>${bi('rp.excel')}</span></button></div>
+      ${files ? `<div class="row"><button type="button" class="btn small primary" id="rp-pdf">${ICON.file}<span>${bi('rp.pdf')}</span></button>
+        <button type="button" class="btn small" id="rp-xlsx">${ICON.excel}<span>${bi('rp.excel')}</span></button></div>` : ''}
     </div>`;
+  const head = headHtml(true);
   view.innerHTML = head + '<div class="loading"><div class="spinner small"></div></div>';
   const wire = () => {
     $('#rp-m', view).addEventListener('change', (e) => { f.m = e.target.value; f.t = ''; again(); });
@@ -80,6 +96,13 @@ export async function renderReports(view, { shell, query }) {
   const um = await users();
   markBy(d, um);
   const model = monthModel(d, f.ym, { templateId: f.t });
+  // Tháng này máy không có biểu nào để in (đã ngừng gán, chưa kiểm lần nào): không dựng phiếu trống, không có nút tải — như Bảng tháng (d1.59)
+  if (!model.length) {
+    if (my !== renderNo) return;
+    view.innerHTML = headHtml(false) + `<div class="card empty-state"><p class="muted">${bi('month.no_data')}</p><a class="btn small" href="#/m/${encodeURIComponent(f.m)}">${bi('check.machine')}</a></div>`;
+    wire();
+    return;
+  }
   const logo = await reportLogo().catch(() => null);
   if (my !== renderNo) return;
   // Lọc một biểu: lượt kiểm, bất thường chỉ của biểu đang xem, như PDF (d1.50)
@@ -107,7 +130,7 @@ export async function renderReports(view, { shell, query }) {
         <span>${bi('rpt.tile_rate')}: <strong>${String(tiles.rate).replace('.', ',')} %</strong></span>
         <span>${bi('rpt.tile_fail')}: <strong class="${tiles.fail ? 't-red-text' : ''}">${tiles.fail}</strong></span>
         <span>${bi('rpt.tile_warn')}: <strong class="${tiles.warn ? 't-amber-text' : ''}">${tiles.warn}</strong></span></div>
-      ${model.map((g) => `${model.length > 1 ? `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>` : ''}${gridHtml(g, { clickable: false })}`).join('') || `<p class="muted">${bi('month.no_data')}</p>`}
+      ${model.map((g) => `${model.length > 1 ? `<h3 class="paper-sec">${esc(nameText(g.tpl))}${g.shift ? ' · ' + bi('shift.name' + g.shift) : ''} <span class="muted small">(${esc(g.tpl.template_code)}${g.tpl.form_code ? ' · ' + esc(g.tpl.form_code) : ''} · ${bi('freq_each.' + g.tpl.frequency)})</span></h3>` : ''}${gridHtml(g, { clickable: false })}`).join('')}
       <p class="muted small">${bi('rpt.legend')}</p>
       <div id="rp-me"></div>
       <h3 class="paper-sec">${bi('rpt.abnormals')}</h3>
