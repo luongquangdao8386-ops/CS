@@ -1884,6 +1884,6 @@ rm -rf ~/.clasprc.json ~/cs; clear
 
 **Cài (máy chủ + app, không migrate):**
 1. Quản trị → **Sao lưu ngay**.
-2. Nói **"phát hành Checksheet"**. GitHub tự cài lên máy chủ thật.
+2. Nói **"phát hành Checksheet"**. Đã phát hành 25/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 3. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.
 4. Báo cáo → Kế hoạch – Thực hiện → **Năm 2027** → tải thử Kế hoạch năm của KB-01, đối chiếu với tờ Word: 08/01 mục 1, 2 · 19/03 mục 1–4 · 18/06 mục 1–6.
