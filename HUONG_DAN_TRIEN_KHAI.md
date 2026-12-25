@@ -1916,5 +1916,5 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Không đổi:** lượt kiểm cũ vẫn giữ nguyên, ví dụ lượt tuần 46 tháng 11/2026 của TB-0006 (biểu BM-CĐ-07-06) vẫn xem và in được.
 
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
-1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+1. Nói **"phát hành Checksheet"**. Đã phát hành 25/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.

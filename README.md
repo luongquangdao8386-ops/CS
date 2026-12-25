@@ -86,7 +86,7 @@ Bản `1.0.0-d1.58` (24/12/2026, nhánh `claude/ecstatic-mendel-3ip6yo`, **phát
 
 Bản `1.0.0-d1.59` (25/12/2026, nhánh `claude/zealous-darwin-gcg989`, **phát hành THẬT 25/12/2026**; chỉ app, máy chủ GitHub tự cài, không migrate): **Báo cáo không còn phiếu trống của máy đã ngừng gán biểu** — `js/pages/reports.js reportMachines`: ô chọn máy = máy đang dùng có biểu đang gán, rồi tới máy đã ngừng mà tháng xem còn hồ sơ (có lượt kiểm trên máy, tháng đã chốt, tháng cũ hơn phần giữ trên máy); tháng không có biểu nào thì báo một dòng, không dựng phiếu, không nút tải. Test: `tests/ui/report_stopped.test.mjs`. HUONG_DAN Phần BP.
 
-Bản `1.0.0-d1.60` (25/12/2026, nhánh `claude/zealous-darwin-gcg989`, **chưa phát hành**; chỉ app, không migrate): **Bảng tháng cũng bỏ máy đã ngừng** — `js/pages/month.js monthMachines(ym, keep)` dùng chung cho Bảng tháng và Báo cáo (thay `machineChoices`, `reportMachines`); máy có gán còn hiệu lực mà biểu đã ngừng cũng là máy đã ngừng; `machines.js` không ghi biểu đã ngừng như đang gán. Test: `tests/ui/report_stopped.test.mjs`. HUONG_DAN Phần BQ.
+Bản `1.0.0-d1.60` (25/12/2026, nhánh `claude/zealous-darwin-gcg989`, **phát hành THẬT 25/12/2026**; chỉ app, máy chủ GitHub tự cài, không migrate): **Bảng tháng cũng bỏ máy đã ngừng** — `js/pages/month.js monthMachines(ym, keep)` dùng chung cho Bảng tháng và Báo cáo (thay `machineChoices`, `reportMachines`); máy có gán còn hiệu lực mà biểu đã ngừng cũng là máy đã ngừng; `machines.js` không ghi biểu đã ngừng như đang gán. Test: `tests/ui/report_stopped.test.mjs`. HUONG_DAN Phần BQ.
 
 **Cài máy chủ tự động** (22/12/2026, không đổi số bản): `main` có `Code.gs` mới thì GitHub Actions tự đưa lên Apps Script THẬT và kiểm lại số bản; cần lưu khóa một lần theo HUONG_DAN Phần BJ.
 
