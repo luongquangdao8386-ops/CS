@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.59 (tổng hợp 25/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.60 (tổng hợp 25/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
@@ -7,7 +7,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 
 > Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực · d1.57 bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ
 
-## Tổng hợp — đọc trước (cập nhật d1.59)
+## Tổng hợp — đọc trước (cập nhật d1.60)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -1901,4 +1901,20 @@ rm -rf ~/.clasprc.json ~/cs; clear
 
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
 1. Nói **"phát hành Checksheet"**. Đã phát hành 25/12/2026: GitHub tự cài lên máy chủ thật, đạt.
+2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.
+
+## Phần BQ — Bản 1.0.0-d1.60: Bảng tháng cũng bỏ máy đã ngừng
+
+**Vì sao:** anh báo 25/12/2026 (ảnh Bảng tháng): d1.59 chỉ sửa màn Báo cáo, ô chọn máy ở Bảng tháng vẫn có TB-0006, còn đứng đầu danh sách. Bảng tháng lấy mọi máy còn hoạt động và coi máy là "đã gán" dù biểu gán cho nó đã ngừng.
+
+**Đổi:**
+- **Bảng tháng** và **Báo cáo → Thiết bị** dùng chung một danh sách: máy đang dùng, có biểu đang gán và biểu còn dùng.
+- Máy đã ngừng (ngừng gán, ngừng biểu, ngừng máy bên M&E) chỉ hiện ở cuối danh sách trong tháng còn hồ sơ, như Phần BP.
+- Máy chưa gán biểu nào cũng không còn trong ô chọn của Bảng tháng. Mở Bảng tháng từ màn Thiết bị thì vẫn ra đúng máy đó, app báo chưa có biểu.
+- **Thiết bị:** biểu đã ngừng không còn ghi cạnh máy như đang gán; máy đó nằm trong bộ lọc *Chưa gán mẫu*.
+
+**Không đổi:** lượt kiểm cũ vẫn giữ nguyên, ví dụ lượt tuần 46 tháng 11/2026 của TB-0006 (biểu BM-CĐ-07-06) vẫn xem và in được.
+
+**Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
+1. Nói **"phát hành Checksheet"**: GitHub tự cài.
 2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.

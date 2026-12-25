@@ -2,14 +2,14 @@
 // tải Excel (dựng trên máy, dùng được cả khi mất mạng với tháng còn trên máy)
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, b64ToBytes, session } from '../core.js';
 import { ICON, toast, dialog, $ } from '../ui.js';
-import { recs, today, weekday, inMyAreas, users, userName, can, macCmp, localFrom, lockChecker } from '../data.js';
+import { recs, today, weekday, inMyAreas, users, userName, can } from '../data.js';
 import { busy } from '../form.js';
 import { shareFileNow } from '../media.js';
 import { loadXlsx, workbookFile } from '../xlsx.js';
-import { pmPlan, inMonthPer, weekMonday } from '../judge.js';
+import { pmPlan } from '../judge.js';
 import { meDue } from '../me-pm.js';
 import { reportLogo, logoBytes, logoSize } from '../report-logo.js';
-import { monthData, monthModel, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy, pmPlanned } from './month.js';
+import { monthData, monthModel, monthMachines, gridHtml, cellText, ymOf, addMonths, ymLabel, scrollGridsToToday, markBy, pmPlanned } from './month.js';
 
 const f = { m: '', ym: '', t: '', shift: '' };
 
@@ -32,23 +32,6 @@ export async function reportTabsFor(active) {
   return reportTabs(active, { ut: (await recs('METER')).some((m) => inMyAreas(m.area_id)), ds: await can('dossier.start'), pm, bf: await can('template.formPdf') });
 }
 
-/**
- * Máy trong ô chọn của Báo cáo (d1.59): máy đang dùng có biểu đang gán; xếp sau là máy đã ngừng (gán, biểu hoặc máy) mà tháng xem
- * còn hồ sơ — có lượt kiểm trên máy, tháng đã chốt, hoặc tháng cũ hơn phần lượt kiểm giữ trên máy (chưa biết, máy chủ trả lời).
- * Máy đang mở (`keep`) luôn có. Trước đây máy từng gán một lần là nằm mãi trong danh sách, ra phiếu trống (TB-0006, 25/12/2026).
- */
-async function reportMachines(asgAll, ym, keep) {
-  const tplOn = new Set((await recs('TEMPLATE')).filter((t) => t.active).map((t) => t.template_id));
-  const live = new Set(asgAll.filter((a) => a.active && tplOn.has(a.template_id)).map((a) => a.machine_id));
-  const had = new Set(asgAll.filter((a) => !a.start_date || String(a.start_date) <= ym + '-31').map((a) => a.machine_id));
-  const ran = new Set((await recs('RUN')).filter((r) => inMonthPer(r, ym)).map((r) => r.machine_id));
-  const old = weekMonday(ym + '-01') < localFrom(), locked = await lockChecker();
-  const isLive = (m) => !!m.active && live.has(m.machine_id);
-  return (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id) && (isLive(m) || m.machine_id === keep || ran.has(m.machine_id) ||
-    (had.has(m.machine_id) && (old || !!locked(ym, m.area_id, m.machine_id)))))
-    .sort((a, b) => (isLive(b) - isLive(a)) || macCmp(a, b));
-}
-
 let renderNo = 0; // bấm chuyển tháng / máy nhanh: lần vẽ trước hỏi máy chủ xong muộn thì bỏ, kẻo màn hiện tháng này mà nút PDF tải tháng khác (d1.50)
 
 export async function renderReports(view, { shell, query }) {
@@ -59,12 +42,12 @@ export async function renderReports(view, { shell, query }) {
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) f.ym = query.ym;
   if (!f.ym) f.ym = ymOf(today());
   const asgAll = await recs('ASSIGNMENT');
-  const macs = await reportMachines(asgAll, f.ym, f.m);
+  const macs = await monthMachines(f.ym, f.m);
   if (!f.m || !macs.some((m) => m.machine_id === f.m)) f.m = macs.length ? macs[0].machine_id : '';
   if (!f.m) { view.innerHTML = `${tabs}<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const again = () => renderReports(view, { shell, query: {} });
-  // Ô chọn mẫu: chỉ mẫu đang gán cho máy (mẫu đã ngừng gán vẫn hiện trong "Tất cả mẫu" nếu tháng có lượt kiểm)
-  const tpls = (await recs('TEMPLATE')).filter((t) => asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id && a.active));
+  // Ô chọn mẫu: chỉ mẫu đang dùng, đang gán cho máy (mẫu đã ngừng vẫn hiện trong "Tất cả mẫu" nếu tháng có lượt kiểm)
+  const tpls = (await recs('TEMPLATE')).filter((t) => t.active && asgAll.some((a) => a.machine_id === f.m && a.template_id === t.template_id && a.active));
   // Còn lọc biểu của máy trước (mở máy khác từ màn Thiết bị / Bảng tháng) mà máy này không có: bỏ lọc (d1.50)
   if (f.t && !tpls.some((t) => t.template_id === f.t)) f.t = '';
   const headHtml = (files) => `${tabs}<div class="toolbar rp-filters">

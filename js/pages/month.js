@@ -3,7 +3,7 @@
 import { bi, biText, esc, api, resMsg, fmtDate, fmtDateTime, nameText, badge } from '../core.js';
 import { ICON, $, $$ } from '../ui.js';
 import { isWide } from '../shell.js';
-import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, confirmCovers, macCmp } from '../data.js';
+import { recs, byId, today, nowMs, shifts, localFrom, weekday, inMyAreas, users, userName, offDay, monthLock, lockChecker, confirmCovers, macCmp } from '../data.js';
 import { monthPeriods, periodSpan, fmtNumVi, stdText, stdBounds, numOrNull, effItem, offSkip, tplShifts, isPmItem, pmPlan, tplOffDay, inMonthPer, weekMonday, shortNames } from '../judge.js';
 import { stateBadge } from './today.js';
 
@@ -277,13 +277,22 @@ function wireTrend(root) {
   });
 }
 
-/** Máy được chọn cho Bảng tháng: ?m= hoặc lần chọn trước hoặc máy đầu tiên có gán mẫu trong khu vực phụ trách */
-async function machineChoices() {
+/**
+ * Máy trong ô chọn của Bảng tháng (d1.60) và Báo cáo (d1.59): máy đang dùng có biểu đang gán, biểu còn dùng; xếp sau là máy đã ngừng
+ * (gán, biểu hoặc máy) mà tháng xem còn hồ sơ — có lượt kiểm trên máy, tháng đã chốt, hoặc tháng cũ hơn phần lượt kiểm giữ trên máy
+ * (chưa biết, máy chủ trả lời). Máy đang mở (`keep`) luôn có. Trước đây máy từng gán một lần là nằm mãi trong danh sách (TB-0006, 25/12/2026).
+ */
+export async function monthMachines(ym, keep = '') {
   const asg = await recs('ASSIGNMENT');
-  const withAsg = new Set(asg.filter((a) => a.active).map((a) => a.machine_id));
-  return (await recs('MACHINE')).filter((m) => (withAsg.has(m.machine_id) || m.active) && inMyAreas(m.area_id))
-    .sort((a, b) => (withAsg.has(b.machine_id) - withAsg.has(a.machine_id)) || macCmp(a, b))
-    .map((m) => ({ m, assigned: withAsg.has(m.machine_id) }));
+  const tplOn = new Set((await recs('TEMPLATE')).filter((t) => t.active).map((t) => t.template_id));
+  const live = new Set(asg.filter((a) => a.active && tplOn.has(a.template_id)).map((a) => a.machine_id));
+  const had = new Set(asg.filter((a) => !a.start_date || String(a.start_date) <= ym + '-31').map((a) => a.machine_id));
+  const ran = new Set((await recs('RUN')).filter((r) => inMonthPer(r, ym)).map((r) => r.machine_id));
+  const old = weekMonday(ym + '-01') < localFrom(), locked = await lockChecker();
+  const isLive = (m) => !!m.active && live.has(m.machine_id);
+  return (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id) && (isLive(m) || m.machine_id === keep || ran.has(m.machine_id) ||
+    (had.has(m.machine_id) && (old || !!locked(ym, m.area_id, m.machine_id)))))
+    .sort((a, b) => (isLive(b) - isLive(a)) || macCmp(a, b));
 }
 
 let renderNo = 0; // bấm chuyển tháng / máy nhanh: lần vẽ trước hỏi máy chủ xong muộn thì bỏ (d1.50)
@@ -291,23 +300,20 @@ let renderNo = 0; // bấm chuyển tháng / máy nhanh: lần vẽ trước h�
 export async function renderMonth(view, { shell, query }) {
   const my = ++renderNo;
   shell.setScreen({ title: 'nav.month', wide: true });
-  const choices = await machineChoices();
   if (query.m) state.m = query.m;
   if (query.ym && /^\d{4}-\d{2}$/.test(query.ym)) state.ym = query.ym;
   if (!state.ym) state.ym = ymOf(today());
-  if (!state.m || !choices.some((c) => c.m.machine_id === state.m)) {
-    const first = choices.find((c) => c.assigned);
-    state.m = query.m || (first ? first.m.machine_id : '');
-  }
+  const choices = await monthMachines(state.ym, state.m);
+  if (!state.m || !choices.some((m) => m.machine_id === state.m)) state.m = query.m || (choices.length ? choices[0].machine_id : '');
   if (!state.m) { view.innerHTML = `<div class="card empty-state"><p class="muted">${bi('month.no_machine')}</p></div>`; return; }
   const ym = state.ym;
   const again = () => renderMonth(view, { shell, query: {} });
   const go = (patch) => { Object.assign(state, patch); again(); };
   const um = await users();
   // Tháng đã chốt (d1.22): nhãn "Đã chốt" cạnh tháng, không còn nút Kiểm bù
-  const ml = await monthLock(ym, ((choices.find((c) => c.m.machine_id === state.m) || {}).m || {}).area_id, state.m);
+  const ml = await monthLock(ym, (choices.find((m) => m.machine_id === state.m) || {}).area_id, state.m);
   const head = `<div class="month-bar">
-      <select class="inp sel" id="mo-m" aria-label="${esc(biText('rpt.machine'))}">${choices.map((c) => `<option value="${esc(c.m.machine_id)}"${c.m.machine_id === state.m ? ' selected' : ''}>${esc(c.m.machine_code)} · ${esc(nameText(c.m))}</option>`).join('')}</select>
+      <select class="inp sel" id="mo-m" aria-label="${esc(biText('rpt.machine'))}">${choices.map((m) => `<option value="${esc(m.machine_id)}"${m.machine_id === state.m ? ' selected' : ''}>${esc(m.machine_code)} · ${esc(nameText(m))}</option>`).join('')}</select>
       <div class="month-nav"><button type="button" class="icon-btn" id="mo-prev" aria-label="${esc(biText('month.prev'))}">${ICON.back}</button>
         <strong>${bi('period.month', { M: ymLabel(ym) })}</strong>${ml ? ` <span class="badge t-navy lock-badge" title="${esc(biText('lock.badge_title', { D: fmtDate(ml.locked_at) }))}">${ICON.lock}${bi('lock.badge')}</span>` : ''}
         <button type="button" class="icon-btn" id="mo-next" aria-label="${esc(biText('month.next'))}"${ym >= ymOf(today()) ? ' disabled' : ''}>${ICON.chevron}</button></div>

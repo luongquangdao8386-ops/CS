@@ -58,7 +58,8 @@ export async function renderMachines(view, { shell }) {
   const asg = await recs('ASSIGNMENT');
   const tpls = await mapOf('TEMPLATE');
   const nAsg = new Map();
-  asg.filter((a) => a.active).forEach((a) => nAsg.set(a.machine_id, (nAsg.get(a.machine_id) || []).concat([a])));
+  // Biểu đã ngừng thì máy coi như chưa gán (d1.60)
+  asg.filter((a) => a.active && (tpls.get(a.template_id) || {}).active).forEach((a) => nAsg.set(a.machine_id, (nAsg.get(a.machine_id) || []).concat([a])));
   const all = (await recs('MACHINE')).filter((m) => inMyAreas(m.area_id));
   const q = filt.q.trim().toLowerCase();
   const list = all.filter((m) => {
