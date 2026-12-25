@@ -1900,5 +1900,5 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Không đổi:** lượt kiểm cũ, PDF, Hồ sơ tháng, Bảng tháng. Muốn máy có phiếu trở lại: Mẫu → mở biểu → gán máy.
 
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
-1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+1. Nói **"phát hành Checksheet"**. Đã phát hành 25/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.
