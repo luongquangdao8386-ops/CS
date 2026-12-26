@@ -59,6 +59,21 @@ function normPlanJson_(raw, pmKeys, errs) {
   return { v: 1, items: out };
 }
 
+/** Ngày hẹn của mẫu theo tuần (d1.62): plan_json.week_day 1 = Thứ Hai … 7 = Chủ nhật; 0 = chưa đặt (coi như Thứ Hai). Như tplWeekDay (js/judge.js) */
+function tplWeekDay_(tpl) {
+  var p = tpl ? tpl.plan_json : null;
+  if (typeof p === 'string') { try { p = p ? JSON.parse(p) : null; } catch (e) { p = null; } }
+  var n = p && typeof p === 'object' ? Number(p.week_day) : 0;
+  return Math.floor(n) === n && n >= 1 && n <= 7 ? n : 0;
+}
+
+/** plan_json giữ nguyên lịch bảo dưỡng, đặt lại ngày hẹn trong tuần (0 = bỏ) */
+function planWeekDay_(plan, day) {
+  var out = { v: 1, items: pmPlan_({ plan_json: plan }) };
+  if (day) out.week_day = day;
+  return out;
+}
+
 /** Lịch hiện có chỉ giữ hạng mục bảo dưỡng còn trong danh sách (sửa mẫu bỏ hạng mục → bỏ lịch của nó) */
 function planKeep_(plan, items) {
   var keys = items.filter(isPmItem_).map(function (it) { return it.item_key; });
@@ -97,7 +112,7 @@ function templatePmApply_(ctx) {
         var plan = pmPlan_(tpl), def = formPmPlan_(k), planAdd = 0;
         defs.forEach(function (d) { if (!plan[d.item_key] && def[d.item_key] && (have[d.item_key] || add.indexOf(d) >= 0)) { plan[d.item_key] = def[d.item_key]; planAdd++; } });
         if (!add.length && !planAdd) { skipped.push(k); return; }
-        var row = Object.assign({}, tpl, { plan_json: { v: 1, items: plan } });
+        var row = Object.assign({}, tpl, { plan_json: planWeekDay_({ v: 1, items: plan }, tplWeekDay_(tpl)) });
         delete row.__row;
         if (add.length) row.revision = Number(tpl.revision || 1) + 1;
         cUpdate_(ctx, row);

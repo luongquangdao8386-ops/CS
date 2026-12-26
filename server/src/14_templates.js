@@ -59,6 +59,8 @@ function tplFreqUsed_(templateId, freq) {
 /**
  * template.edit {template_id, name_vi|name_zh, frequency, shifts, note_vi|note_zh, form_code, off_days, items:[…]} (expected_version khi sửa)
  * off_days (d1.11): mẫu theo ca/ngày nghỉ theo lịch công ty; không gửi = giữ. Hạng mục có cycle (chu kỳ in trên biểu); không gửi = giữ.
+ * week_day (d1.62): mẫu theo tuần hẹn làm thứ mấy (1 = Thứ Hai … 7 = Chủ nhật; rỗng/0 = bỏ); không gửi = giữ. Chỉ để app hiện phiếu đúng ngày,
+ * hạn của kỳ vẫn là hết tuần.
  * Mẫu mới: template_id là UUID do app tạo. Hạng mục: item_key có sẵn (giữ khi sửa) hoặc để trống (hạng mục mới).
  */
 function templateEdit_(ctx) {
@@ -78,6 +80,9 @@ function templateEdit_(ctx) {
   var offDays = p.off_days !== undefined ? p.off_days === true : null;
   var migrated = formMigrated_();
   if (offDays === true && !migrated) errs.push(fieldError_('off_days', 'MIGRATE_REQUIRED'));
+  var weekDay = p.week_day === undefined ? null : Number(p.week_day || 0);
+  if (weekDay !== null && !(Math.floor(weekDay) === weekDay && weekDay >= 0 && weekDay <= 7)) errs.push(fieldError_('week_day', 'INVALID_VALUE'));
+  else if (weekDay && !migrated) errs.push(fieldError_('week_day', 'MIGRATE_REQUIRED'));
   var curItems = cur ? templateItems_(id, cur.revision) : [];
   var byKey = {};
   curItems.forEach(function (r) { byKey[r.item_key] = r; });
@@ -145,6 +150,8 @@ function templateEdit_(ctx) {
       if (offDays !== null) row.off_days = offDays; else if (!now) row.off_days = false;
       if (planIn) row.plan_json = planIn;
       else if (now && changed && migrated && now.plan_json) row.plan_json = planKeep_(now.plan_json, items);
+      var wd = freq !== 'WEEK' ? 0 : weekDay !== null ? weekDay : tplWeekDay_(now);
+      if (migrated && wd !== tplWeekDay_(row)) row.plan_json = planWeekDay_(row.plan_json, wd);
       var writes = [];
       if (!now) {
         row.template_code = allocCode_(st, su, 'TEMPLATE');
@@ -168,7 +175,7 @@ function templateEdit_(ctx) {
         record_version: row.record_version,
         audit: {
           entity_type: 'TEMPLATE', entity_id: id, before_json: now ? { revision: now.revision, name_vi: now.name_vi, frequency: now.frequency } : null,
-          after_json: { revision: row.revision, name_vi: row.name_vi, frequency: row.frequency, shifts: row.shifts, form_code: row.form_code || '', off_days: row.off_days === true, items: items ? items.length : nowItems.length, plan: planIn ? Object.keys(planIn.items).map(function (k) { return planIn.items[k].length; }).reduce(function (a, x) { return a + x; }, 0) : undefined }
+          after_json: { revision: row.revision, name_vi: row.name_vi, frequency: row.frequency, shifts: row.shifts, form_code: row.form_code || '', off_days: row.off_days === true, week_day: tplWeekDay_(row) || undefined, items: items ? items.length : nowItems.length, plan: planIn ? Object.keys(planIn.items).map(function (k) { return planIn.items[k].length; }).reduce(function (a, x) { return a + x; }, 0) : undefined }
         }
       };
     }

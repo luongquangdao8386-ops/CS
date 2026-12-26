@@ -29,7 +29,8 @@ var SHEETS = {
   LibraryItems: { book: 'B', dot: 1, key: 'item_id', c: true, i18n: true,
     cols: 'item_id ' + STD_COLS_ + ' sort_order active builtin' },
   // off_days (d1.11): mẫu theo ca/ngày nghỉ theo lịch công ty (Settings off_weekdays, off_dates_json) — ngày nghỉ không phải kiểm.
-  // plan_json (d1.11, dùng từ d1.25): lịch bảo dưỡng {v:1, items:{item_key: [ngày…]}} của mẫu theo Kế hoạch năm.
+  // plan_json (d1.11, dùng từ d1.25): lịch bảo dưỡng {v:1, items:{item_key: [ngày…]}} của mẫu theo Kế hoạch năm;
+  // week_day (d1.62): mẫu theo tuần hẹn làm thứ mấy (1–7).
   Templates: { book: 'B', dot: 1, key: 'template_id', c: true, i18n: true,
     cols: 'template_id template_code name_vi name_zh frequency shifts revision active note_vi note_zh form_code off_days plan_json' },
   // Mỗi lần sửa mẫu = một phiên bản mới (đủ các dòng); item_key giữ nguyên qua các phiên bản (tiêu chuẩn riêng theo máy dựa vào đó)

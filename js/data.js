@@ -2,7 +2,7 @@
 // danh sách máy phải kiểm kỳ này, việc chờ Trưởng bộ phận (bất thường, bỏ sót, xác nhận ngày)
 import { session, todayVN } from './core.js';
 import { getRecords, getMeta, queueItems, KEY } from './sync.js';
-import { weekMonday, shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt, effItem, judgeItem } from './judge.js';
+import { weekMonday, shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplWeekDay, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt, effItem, judgeItem } from './judge.js';
 
 export { KEY };
 
@@ -287,7 +287,9 @@ export function runState(run, queued, off = '', partial = false) {
 
 /**
  * Máy phải kiểm trong kỳ đang chạy (trang chủ): mỗi gán mẫu còn hiệu lực của máy đang dùng, thuộc khu vực phụ trách.
- * Trả [{asg, tpl, mac, area, items, period, run, queued, state, last}]; mẫu theo ca không có ca này → period null.
+ * Trả [{asg, tpl, mac, area, items, period, run, queued, state, last, hide, sched}]; mẫu theo ca không có ca này → period null.
+ * hide (d1.62): phiếu tuần/tháng hôm nay không có việc — 'DONE' đã kiểm xong từ hôm trước, 'LATER' chưa tới ngày hẹn trong tuần.
+ * sched: ngày hẹn của phiếu tuần trong tuần này.
  */
 export async function dueList({ all = false } = {}) {
   const now = new Date(nowMs());
@@ -334,9 +336,16 @@ export async function dueList({ all = false } = {}) {
       const due = pmDueFor(tpl, a, period.work_date, pmIdx, pmItems.get(a.template_id), rid);
       if (due.length) pm = { n: due.length, done: due.filter((x) => x.done).length, overdue: due.filter((x) => x.overdue && !x.done).length };
     }
+    const state = runState(run, q, off, queuedPartial(q, run, tpl, a, dayItems.get(a.template_id) || [], off));
+    const sched = period && tpl.frequency === 'WEEK' ? addDaysIso(weekMonday(period.work_date), (tplWeekDay(tpl) || 1) - 1) : '';
+    let hide = '';
+    if (period && (tpl.frequency === 'WEEK' || tpl.frequency === 'MONTH')) {
+      if (state.key === 'TODO' && sched > period.work_date) hide = 'LATER';
+      else if (['DONE', 'WARN', 'FAIL'].includes(state.key) && !state.draft && String(run.work_date || '').slice(0, 10) < period.work_date) hide = 'DONE';
+    }
     out.push({
-      asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q, off, pm,
-      state: runState(run, q, off, queuedPartial(q, run, tpl, a, dayItems.get(a.template_id) || [], off)), last: last && (!run || last.run_id !== run.run_id) ? last : null
+      asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q, off, pm, hide, sched,
+      state, last: last && (!run || last.run_id !== run.run_id) ? last : null
     });
   }
   out.sort((x, y) => macCmp(x.mac, y.mac) || String(x.tpl.template_code).localeCompare(String(y.tpl.template_code)));

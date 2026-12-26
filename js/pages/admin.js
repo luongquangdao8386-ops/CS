@@ -8,7 +8,7 @@ import { textInput, selectInput, dateInput, wireForm, readField, showErrors, wri
 import { rememberReportLogo } from '../report-logo.js';
 import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
 import { loadVideoState, videoCardHtml, wireVideoCard } from './bg-video.js';
-import { shiftsFrom, shiftsOk } from '../judge.js';
+import { shiftsFrom, shiftsOk, dayOnly } from '../judge.js';
 import { afterCommit } from '../app.js';
 import { confirmMassGone } from './machines.js';
 
@@ -204,21 +204,27 @@ export async function renderShifts(view, { shell }) {
   shell.setScreen({ title: 'admin.shifts', back: '/account' });
   if (offline(view)) return;
   const list = shiftsFrom(session.settings).map((s) => ({ ...s }));
+  let changed = false;
   const draw = () => {
+    const one = dayOnly(list);
     view.innerHTML = `<section class="card"><h2>${bi('admin.shifts')}</h2>
-      <p class="muted small">${bi('shf.hint')}</p>
-      <div class="shift-rows">${list.map((s, i) => `<div class="shift-row" data-i="${i}"><strong>${bi('shift.name' + s.no)}</strong>
+      <p class="muted small">${bi(one ? 'shf.hint_day' : 'shf.hint')}</p>
+      ${list.length > 1 ? `<div class="row"><button type="button" class="btn small" id="sf-day">${bi('shf.day_only')}</button></div>` : ''}
+      <div class="shift-rows">${list.map((s, i) => `<div class="shift-row" data-i="${i}"><strong>${bi(one ? 'shift.day' : 'shift.name' + s.no)}</strong>
         <label>${bi('shf.start')} <input class="inp tiny-input" type="time" data-f="start" value="${esc(s.start)}"></label>
         <label>${bi('shf.end')} <input class="inp tiny-input" type="time" data-f="end" value="${esc(s.end)}"></label>
-        ${list.length > 1 && i === list.length - 1 ? `<button type="button" class="icon-btn" data-del aria-label="${esc(biText('btn.delete'))}">${ICON.trash}</button>` : ''}</div>`).join('')}</div>
+        ${list.length > 1 && i === list.length - 1 ? `<button type="button" class="btn small danger" data-del>${ICON.trash}<span>${bi('shf.del')}</span></button>` : ''}</div>`).join('')}</div>
+      ${changed ? `<p class="t-amber-text small">${bi('shf.unsaved')}</p>` : ''}
       <div class="row">${list.length < 4 ? `<button type="button" class="btn small" id="sf-add">${ICON.plus}<span>${bi('shf.add')}</span></button>` : ''}
         <button type="button" class="btn small primary" id="sf-save">${bi('btn.save')}</button></div>
       <p class="muted small">${bi('shf.note')}</p></section>`;
     $$('.shift-row input', view).forEach((inp) => inp.addEventListener('change', () => { list[Number(inp.closest('.shift-row').dataset.i)][inp.dataset.f] = inp.value; }));
     const add = $('#sf-add', view);
-    if (add) add.addEventListener('click', () => { const last = list[list.length - 1]; list.push({ no: list.length + 1, start: last.end, end: list[0].start }); draw(); });
+    if (add) add.addEventListener('click', () => { const last = list[list.length - 1]; list.push({ no: list.length + 1, start: last.end, end: list[0].start }); changed = true; draw(); });
     const del = $('[data-del]', view);
-    if (del) del.addEventListener('click', () => { list.pop(); draw(); });
+    if (del) del.addEventListener('click', () => { list.pop(); changed = true; draw(); });
+    const day = $('#sf-day', view);
+    if (day) day.addEventListener('click', () => { list.splice(1); changed = true; draw(); });
     $('#sf-save', view).addEventListener('click', async (ev) => {
       const out = list.map((s) => ({ no: Number(s.no), start: s.start, end: s.end }));
       if (!shiftsOk(out)) { toast(bi('shf.invalid'), 'err'); return; }

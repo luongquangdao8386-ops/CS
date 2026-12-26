@@ -3,7 +3,7 @@ import { bi, biText, esc, badge, fmtDate, nameText } from '../core.js';
 import { ICON } from '../ui.js';
 import { isWide } from '../shell.js';
 import { dueList, roleLevel, today, currentShift, nowMs, shifts, openAbnormals, missedPeriods, unconfirmedDays, users, userName, stillTodo } from '../data.js';
-import { periodSpan } from '../judge.js';
+import { periodSpan, dayOnly } from '../judge.js';
 import { scanAndOpen } from '../app.js';
 import { meterDueList, needsRead } from '../meters.js';
 import { meDue, meOpenCount, meTag } from '../me-pm.js';
@@ -59,7 +59,10 @@ function leftText(ms) {
 export async function renderToday(view, { shell }) {
   shell.setScreen({ title: 'today.title' });
   const lvl = roleLevel();
-  const list = await dueList();
+  // Phiếu tuần/tháng chỉ hiện từ ngày hẹn tới khi kiểm xong; hôm sau không hiện nữa tới kỳ sau (d1.62)
+  const every = await dueList();
+  const list = every.filter((d) => !d.hide);
+  const nHide = every.length - list.length;
   const um = await users();
   // Việc bảo dưỡng làm ở M&E hôm nay / quá hạn trên máy (d1.32): thẻ "M&E n" — chỉ để biết, không tính vào Chưa kiểm
   const meN = meOpenCount(await meDue());
@@ -94,12 +97,12 @@ export async function renderToday(view, { shell }) {
   };
   if (!pick[filter] || (filter === 'pm' && !n.pm)) filter = 'todo';
   const shown = (filter === 'all' ? list : due).filter(pick[filter]);
-  // Đọc đồng hồ điện nước đến hạn (người kiểm trở lên): cần đọc vào "Chưa kiểm", đã đọc vào "Đã kiểm"
+  // Đọc đồng hồ điện nước đến hạn (người kiểm trở lên): cần đọc nằm dưới "Chưa kiểm", đã đọc dưới "Đã kiểm"; số trên ngăn chỉ đếm phiếu
+  // máy cho khớp thẻ ca (d1.62), đồng hồ có số riêng ở đầu mục Đọc đồng hồ
   const mAll = lvl >= 2 ? await meterDueList() : [];
   const mPick = { todo: (x) => needsRead(x.due), pm: () => false, fail: () => false, done: (x) => x.due.state === 'DONE', all: () => true };
   const mShown = mAll.filter(mPick[filter]);
   const mDue = mAll.filter((x) => needsRead(x.due)).length;
-  const mDone = mAll.filter((x) => x.due.state === 'DONE').length;
   // Nhóm theo khu vực
   const groups = new Map();
   for (const d of shown) {
@@ -111,13 +114,14 @@ export async function renderToday(view, { shell }) {
   const item = (d) => {
     const href = d.period ? '#/check/' + encodeURIComponent(d.asg.assignment_id) : '#/m/' + encodeURIComponent(d.mac.machine_id);
     const sub = d.state.key === 'LOCAL' ? ` · ${bi('home.local_wait')}` : (d.run ? ` · ${esc(userName(um, d.run.checked_by))}${['WEEK', 'MONTH'].includes(d.tpl.frequency) && d.run.work_date ? ` · ${bi('home.checked_on', { D: fmtDate(d.run.work_date) })}` : ''}` : lastText(d.last, null))
+      + (d.sched && isTodo(d) ? ` · <span${d.sched < d.period.work_date ? ' class="t-amber-text"' : ''}>${bi('home.sched', { D: fmtDate(d.sched).slice(0, 5) })}</span>` : '')
       + (d.state.key === 'SENDFAIL' || d.state.draft ? ` · <span class="t-red-text">${bi('home.draft_stuck')}</span>` : '');
     return `<a class="due-item st-${d.state.key.toLowerCase()}${d.period && (d.state.key !== 'OFFDAY' || pmOpen(d)) ? '' : ' dim'}" href="${href}">
       <div class="due-main"><div class="due-top"><span class="code">${esc(d.mac.machine_code)}</span>${d.period ? stateBadge(d.state) : badge('state.OFF_SHIFT')}${pmTag(d.pm)}${meTag(meN.get(d.mac.machine_id))}</div>
       <div class="due-name">${esc(nameText(d.mac))}</div>
       <div class="muted small">${esc(nameText(d.tpl))} · ${freqText(d.tpl, d.items)}${sub}</div></div>${ICON.chevron}</a>`;
   };
-  const chips = [['todo', 'home.f_todo', n.todo + mDue], ...(n.pm ? [['pm', 'home.f_pm', n.pm]] : []), ['fail', 'home.f_fail', n.fail], ['done', 'home.f_done', n.done + mDone], ['all', 'home.f_all', list.length + mAll.length]];
+  const chips = [['todo', 'home.f_todo', n.todo], ...(n.pm ? [['pm', 'home.f_pm', n.pm]] : []), ['fail', 'home.f_fail', n.fail], ['done', 'home.f_done', n.done], ['all', 'home.f_all', list.length]];
   const { icoOf, dueBadge, dueHint } = mAll.length ? await import('./meters.js') : {};
   const mItem = (x) => `<a class="due-item ut-due st-${x.due.state.toLowerCase()}" href="#/meters/${encodeURIComponent(x.m.meter_id)}${needsRead(x.due) ? '/read' : ''}">
       ${icoOf(x.m.utility_type)}<div class="due-main"><div class="due-top"><span class="code">${esc(x.m.meter_code)}</span>${dueBadge(x.m, x.due)}</div>
@@ -125,7 +129,7 @@ export async function renderToday(view, { shell }) {
       <div class="muted small">${bi('freq_each.' + (x.m.read_freq || 'DAY'))}${dueHint(x.m, x.due) ? ' · ' + dueHint(x.m, x.due) : ''}</div></div>${ICON.chevron}</a>`;
   const meterHtml = mShown.length ? `<div class="area-head ut-today-head"><h3><a href="#/meters">${ICON.utilities}${bi('ut.today_title')}</a></h3>${mDue ? `<span class="muted small">${bi('ut.due_n', { N: mDue })}</span>` : ''}</div><div class="due-list">${mShown.map(mItem).join('')}</div>` : '';
   const shiftCard = `<section class="card shift-card">
-      <div class="shift-head"><h2>${cs.def ? `${bi('shift.name' + cs.shift)} <span class="muted">${esc(cs.def.start)} – ${esc(cs.def.end)}</span>` : bi('home.no_shift')}</h2>
+      <div class="shift-head"><h2>${cs.def ? `${bi(dayOnly(sh) ? 'shift.day' : 'shift.name' + cs.shift)} <span class="muted">${esc(cs.def.start)} – ${esc(cs.def.end)}</span>` : bi('home.no_shift')}</h2>
         ${span ? `<span class="muted small">${esc(leftText(span.end - nowMs()))}</span>` : ''}</div>
       <div class="shift-body"><div class="ring-box">${ring(n.done, due.length)}<div class="ring-num"><strong>${n.done}/${due.length}</strong><span>${bi('home.ring_unit')}</span></div></div>
         <div class="kcounts">
@@ -148,6 +152,7 @@ export async function renderToday(view, { shell }) {
       ${!list.length && lvl >= 3 ? `<a class="btn small primary" href="#/machines">${bi('nav.machines')}</a>` : ''}</div>`)}
     ${meterHtml}
     ${n.pm && filter === 'todo' ? `<p class="t-amber-text small">${bi('home.pm_left_n', { N: n.pm })}</p>` : ''}
+    ${nHide && (filter === 'todo' || filter === 'all') ? `<p class="muted small">${bi('home.hide_n', { N: nHide })}</p>` : ''}
     ${off.length && filter !== 'all' ? `<p class="muted small">${bi('home.off_shift_n', { N: off.length })}</p>` : ''}
     ${offDay.length && filter !== 'all' ? `<p class="muted small">${bi('home.offday_n', { N: offDay.length, K: biText('off.' + offDay[0].state.kind) })}</p>` : ''}`;
   const scanBtn = `<button type="button" class="scan-big" id="h-scan">${ICON.scan}<span>${bi('home.scan')}</span></button>`;

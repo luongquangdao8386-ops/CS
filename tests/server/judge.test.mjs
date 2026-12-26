@@ -61,10 +61,11 @@ test('đánh giá và chữ tiêu chuẩn: app = máy chủ', () => {
   assert.ok(n > 300);
 });
 
-test('ca, kỳ, các kỳ của bảng tháng, mốc kỳ: app = máy chủ (ca mặc định và ca 2 kíp 12 giờ)', () => {
+test('ca, kỳ, các kỳ của bảng tháng, mốc kỳ: app = máy chủ (ca mặc định, 2 kíp 12 giờ, chỉ một ca)', () => {
   const env = freshServer();
   const g = env.g;
-  const cfgs = [J.DEFAULT_SHIFTS, [{ no: 1, start: '07:00', end: '19:00' }, { no: 2, start: '19:00', end: '07:00' }]];
+  const cfgs = [J.DEFAULT_SHIFTS, [{ no: 1, start: '07:00', end: '19:00' }, { no: 2, start: '19:00', end: '07:00' }],
+    [{ no: 1, start: '07:30', end: '16:30' }], [{ no: 1, start: '22:00', end: '06:00' }]]; // d1.62: chỉ làm một ca ngày; một ca đêm
   for (const cfg of cfgs) {
     env.g.writeSetting_('shifts_json', cfg, 'TEST');
     g.dbReset_();
@@ -105,4 +106,14 @@ test('ca của mẫu theo Giờ ca đang cài: app = máy chủ; ca đã bớt k
   // Mẫu chỉ còn ca đã bớt: không có kỳ đang chạy
   assert.equal(J.currentPeriod({ frequency: 'SHIFT', shifts: '3' }, new Date('2026-10-29T08:00:00+07:00'), sh), null);
   assert.equal(J.currentPeriod(tpl, new Date('2026-10-29T08:00:00+07:00'), sh).shift, '1');
+});
+
+test('chỉ làm một ca ngày (d1.62): ngày làm việc tính từ 0 giờ, đến sớm kiểm trước giờ vào ca vẫn là hôm nay; ca đêm giữ như cũ', () => {
+  const day = [{ no: 1, start: '07:30', end: '16:30' }];
+  assert.deepEqual(J.shiftAt('2026-12-28T07:10:00+07:00', day), { work_date: '2026-12-28', shift: '' });
+  assert.deepEqual(J.shiftAt('2026-12-28T00:00:00+07:00', day), { work_date: '2026-12-28', shift: '' });
+  assert.deepEqual(J.shiftAt('2026-12-27T23:59:00+07:00', day), { work_date: '2026-12-27', shift: '' });
+  assert.equal(J.shiftAt('2026-12-28T08:00:00+07:00', day).shift, '1');
+  assert.deepEqual(J.shiftAt('2026-12-28T02:00:00+07:00', [{ no: 1, start: '22:00', end: '06:00' }]), { work_date: '2026-12-27', shift: '1' });
+  assert.equal(J.shiftAt('2026-12-28T05:00:00+07:00', J.DEFAULT_SHIFTS).work_date, '2026-12-27', 'ba ca: vẫn theo giờ vào ca đầu tiên');
 });

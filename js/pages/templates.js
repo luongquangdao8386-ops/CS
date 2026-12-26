@@ -8,7 +8,7 @@ import { bilingualInputs, wireForm, showErrors, writeOnline, writeWithPin, write
 import { app, afterCommit } from '../app.js';
 import { navigate } from '../router.js';
 import { itemEditorHtml, readItem, wireItems, GROUPS } from '../std-edit.js';
-import { stdText, tplShifts, isPmItem, pmPlan } from '../judge.js';
+import { stdText, tplShifts, isPmItem, pmPlan, tplWeekDay, dayOnly } from '../judge.js';
 
 const FREQS = ['SHIFT', 'DAY', 'WEEK', 'MONTH'];
 let showArchived = false;
@@ -22,7 +22,8 @@ function needC3(view) {
 export function freqLabel(tpl) {
   const s = tpl.frequency === 'SHIFT' && tpl.shifts ? ' · ' + tplShifts(tpl, shifts()).map((x) => biText('shift.n', { N: x })).join(', ') : '';
   const off = tpl.off_days === true && (tpl.frequency === 'SHIFT' || tpl.frequency === 'DAY') ? ' · ' + bi('tpl.off_days_short') : '';
-  return `${bi('freq_each.' + tpl.frequency)}${esc(s)}${off}`;
+  const wd = tpl.frequency === 'WEEK' ? ' · ' + bi('weekday.' + (tplWeekDay(tpl) || 1)) : '';
+  return `${bi('freq_each.' + tpl.frequency)}${esc(s)}${wd}${off}`;
 }
 
 export async function renderTemplates(view, { shell }) {
@@ -186,7 +187,10 @@ export async function renderTemplateForm(view, { shell, params, keep = null }) {
         <div class="fld" data-field="frequency"><label for="f-frequency">${bi('tpl.frequency')} <span class="req">*</span></label>
           <select class="inp sel" id="f-frequency">${FREQS.map((f) => `<option value="${f}"${f === freq ? ' selected' : ''}>${esc(biText('freq_each.' + f))}</option>`).join('')}</select><div class="ferr"></div></div>
         <div class="fld" data-field="shifts" id="shift-box"${freq === 'SHIFT' ? '' : ' hidden'}><label>${bi('tpl.shifts')}</label>
-          <div class="row">${sh.map((s) => `<label class="check"><input type="checkbox" data-shift="${s.no}"${curShifts.includes(String(s.no)) ? ' checked' : ''}><span>${bi('shift.name' + s.no)} <span class="muted small">${esc(s.start)}–${esc(s.end)}</span></span></label>`).join('')}</div><div class="ferr"></div></div>
+          <div class="row">${sh.map((s) => `<label class="check"><input type="checkbox" data-shift="${s.no}"${curShifts.includes(String(s.no)) ? ' checked' : ''}><span>${bi(dayOnly(sh) ? 'shift.day' : 'shift.name' + s.no)} <span class="muted small">${esc(s.start)}–${esc(s.end)}</span></span></label>`).join('')}</div><div class="ferr"></div></div>
+        <div class="fld" data-field="week_day" id="wd-box"${freq === 'WEEK' ? '' : ' hidden'}><label for="f-week_day">${bi('tpl.week_day')}</label>
+          <select class="inp sel" id="f-week_day">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<option value="${d}"${d === (tplWeekDay(tpl) || 1) ? ' selected' : ''}>${esc(biText('weekday.' + d))}</option>`).join('')}</select>
+          <div class="muted small">${bi('tpl.week_day_hint')}</div><div class="ferr"></div></div>
       </div>
       <div class="fld" data-field="off_days" id="off-box"${freq === 'SHIFT' || freq === 'DAY' ? '' : ' hidden'}><label class="check"><input type="checkbox" id="f-off_days"${tpl && tpl.off_days === true ? ' checked' : ''}><span>${bi('tpl.off_days')}</span></label>
         <div class="muted small">${bi('tpl.off_days_hint')}</div><div class="ferr"></div></div>
@@ -235,7 +239,7 @@ export async function renderTemplateForm(view, { shell, params, keep = null }) {
     if (del) items.splice(Number(del.dataset.del), 1);
     draw();
   });
-  const freqBoxes = () => { freq = $('#f-frequency', view).value; $('#shift-box', view).hidden = freq !== 'SHIFT'; $('#off-box', view).hidden = freq !== 'SHIFT' && freq !== 'DAY'; };
+  const freqBoxes = () => { freq = $('#f-frequency', view).value; $('#shift-box', view).hidden = freq !== 'SHIFT'; $('#wd-box', view).hidden = freq !== 'WEEK'; $('#off-box', view).hidden = freq !== 'SHIFT' && freq !== 'DAY'; };
   if (kept) freqBoxes();
   $('#f-frequency', view).addEventListener('change', freqBoxes);
   /** Vẽ lại (lịch, máy đã gán, trạng thái mẫu mới) mà giữ phần đang sửa */
@@ -264,6 +268,7 @@ export async function renderTemplateForm(view, { shell, params, keep = null }) {
       form_code: $('#f-form_code', view).value.trim(), off_days: $('#f-off_days', view).checked,
       frequency: $('#f-frequency', view).value, shifts: $$('[data-shift]', view).filter((c) => c.checked).map((c) => c.dataset.shift), items: its
     };
+    if (p.frequency === 'WEEK') p.week_day = Number($('#f-week_day', view).value);
     if (!p.name_vi && !p.name_zh) errs.push({ field: 'name', key: 'field.one_lang' });
     if (p.frequency === 'SHIFT' && !p.shifts.length) errs.push({ field: 'shifts', key: 'tpl.shifts_required' });
     if (!its.length) errs.push({ field: 'items', key: 'tpl.items_required' });

@@ -100,7 +100,7 @@ export async function renderHome(view, { shell }) {
   const wide = isWide();
   const u = session.user || {};
   const t = today();
-  const due = await dueList();
+  const due = (await dueList()).filter((d) => !d.hide); // phiếu tuần/tháng đã xong hoặc chưa tới ngày: hôm nay không có việc (d1.62)
   view.innerHTML = `<div class="home">
     <div class="home-hero">${brandHtml()}<div class="home-who">${esc(u.display_name || '')} · ${bi('level.' + roleLevel())}<br>${bi('weekday.' + weekday(t))} ${esc(fmtDate(t))}</div></div>
     <div class="home-body${wide ? ' wide' : ''}">

@@ -104,7 +104,7 @@ test('iPhone: bản lưu trên máy bị từ chối vì kỳ đã kiểm từ m
   } finally { await app.close(); }
 });
 
-test('iPhone: biểu hằng tuần kiểm Thứ Hai → Thứ Tư vẫn Đạt cả tuần, dòng ghi rõ "kiểm ngày 07/12/2026 (cả kỳ)"', async () => {
+test('iPhone: biểu hằng tuần kiểm Thứ Hai → Thứ Tư vẫn Đạt cả tuần nhưng không hiện ở Kiểm tra hôm nay nữa (d1.62), có dòng báo', async () => {
   const env = freshServer({ now: '2026-12-07T09:00:00+07:00' });
   const owner = ownerClient(env);
   linkMe(env);
@@ -134,8 +134,11 @@ test('iPhone: biểu hằng tuần kiểm Thứ Hai → Thứ Tư vẫn Đạt c
     const st = await page.evaluate(async (id) => (await (await import('./js/data.js')).dueList()).find((d) => d.asg.assignment_id === id).state.key, aid);
     assert.equal(st, 'DONE');
     await page.click('[data-f="done"]');
-    await page.waitForSelector(row);
-    assert.match(await page.textContent(row), /kiểm ngày 07\/12\/2026 \(cả kỳ\)/);
+    await page.waitForSelector('[data-f="done"].on');
+    assert.equal(await page.locator(row).count(), 0);
+    await page.click('[data-f="todo"]');
+    await page.waitForFunction(() => document.querySelector('#view').textContent.includes('1 phiếu tuần/tháng đã kiểm xong kỳ này'), null, { timeout: 8000 });
+    assert.equal(await page.locator(row).count(), 0);
     assert.deepEqual(app.consoleErrors, []);
   } finally { await app.close(); }
 });

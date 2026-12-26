@@ -356,12 +356,31 @@ export function periodKey(freq, workDate, shift) {
 
 const p2 = (n) => String(n).padStart(2, '0');
 
-/** Ngày làm việc và ca của một thời điểm (ngày làm việc bắt đầu lúc vào ca đầu tiên) */
+/** Chỉ làm một ca, không qua nửa đêm ("Ca ngày", d1.62) */
+export function dayOnly(shifts) {
+  return shifts.length === 1 && hhmmMin(shifts[0].start) < hhmmMin(shifts[0].end);
+}
+
+/**
+ * Phút bắt đầu ngày làm việc: lúc vào ca đầu tiên; chỉ làm một ca ngày thì từ 0 giờ (d1.62: đến sớm kiểm trước giờ vào ca không bị tính
+ * sang hôm trước) — như dayStart_ của máy chủ
+ */
+function dayStartMin(shifts) { return dayOnly(shifts) ? 0 : hhmmMin(shifts[0].start); }
+
+/** Ngày hẹn của mẫu theo tuần (1 = Thứ Hai … 7 = Chủ nhật; 0 = chưa đặt, coi như Thứ Hai) — như tplWeekDay_ của máy chủ */
+export function tplWeekDay(tpl) {
+  let p = tpl ? tpl.plan_json : null;
+  if (typeof p === 'string') { try { p = p ? JSON.parse(p) : null; } catch (e) { p = null; } }
+  const n = p && typeof p === 'object' ? Number(p.week_day) : 0;
+  return Number.isInteger(n) && n >= 1 && n <= 7 ? n : 0;
+}
+
+/** Ngày làm việc và ca của một thời điểm (ngày làm việc bắt đầu theo dayStartMin) */
 export function shiftAt(date, shifts) {
   const t = new Date((date instanceof Date ? date.getTime() : Date.parse(date)) + 7 * 3600 * 1000);
   const iso = `${t.getUTCFullYear()}-${p2(t.getUTCMonth() + 1)}-${p2(t.getUTCDate())}`;
   const min = t.getUTCHours() * 60 + t.getUTCMinutes();
-  const dayStart = hhmmMin(shifts[0].start);
+  const dayStart = dayStartMin(shifts);
   const workDate = min >= dayStart ? iso : addDaysIso(iso, -1);
   let no = '';
   for (const s of shifts) {
@@ -396,7 +415,7 @@ const vnMs = (iso, min) => Date.parse(iso + 'T00:00:00+07:00') + min * 60000;
 
 /** Mốc bắt đầu/kết thúc (ms) của một kỳ — như periodSpan_ của máy chủ */
 export function periodSpan(freq, per, shift, shifts) {
-  const dayStart = hhmmMin(shifts[0].start);
+  const dayStart = dayStartMin(shifts);
   if (freq === 'SHIFT') {
     const s = shifts.find((x) => String(x.no) === String(shift)) || shifts[0];
     const a = hhmmMin(s.start), b = hhmmMin(s.end);

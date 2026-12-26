@@ -151,7 +151,8 @@ export async function openMachine(machineId, { replace = false } = {}) {
   const due = (await dueList({ all: true })).filter((d) => d.mac.machine_id === machineId && d.period);
   // Ngày nghỉ theo lịch: mẫu nghỉ hôm nay không tính khi chọn (vd Chủ nhật máy phát chỉ còn biểu chạy thử tuần)
   // — trừ khi hôm nay có việc bảo dưỡng theo kế hoạch (d1.25: tủ điện làm Chủ nhật)
-  const work = due.filter((d) => d.state.key !== 'OFFDAY' || (d.pm && d.pm.done < d.pm.n));
+  // Phiếu tuần/tháng hôm nay không có việc (đã xong, chưa tới ngày hẹn) cũng không tính (d1.62)
+  const work = due.filter((d) => !d.hide && (d.state.key !== 'OFFDAY' || (d.pm && d.pm.done < d.pm.n)));
   const one = work.length === 1 ? work[0] : due.length === 1 ? due[0] : null;
   if (one) { navigate('/check/' + encodeURIComponent(one.asg.assignment_id), { replace }); return; }
   navigate('/m/' + encodeURIComponent(machineId), { replace });

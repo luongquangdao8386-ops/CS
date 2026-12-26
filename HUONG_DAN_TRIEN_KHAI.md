@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.61 (tổng hợp 26/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.62 (tổng hợp 26/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
@@ -7,7 +7,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 
 > Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực · d1.57 bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ
 
-## Tổng hợp — đọc trước (cập nhật d1.61)
+## Tổng hợp — đọc trước (cập nhật d1.62)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -15,13 +15,13 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Việc | Ở đâu trong app | Phần |
 | --- | --- | --- |
 | Dựng máy chủ, đăng nhập lần đầu, nối M&E lấy thiết bị/khu vực | Tài khoản → Quản trị → Kết nối M&E | A–D, I |
-| Người dùng, cấp 1–4, khu vực phụ trách, giờ ca, logo báo cáo | Tài khoản → Quản trị | F |
+| Người dùng, cấp 1–4, khu vực phụ trách, giờ ca, logo báo cáo | Tài khoản → Quản trị | F, BS |
 | Mẫu checksheet, thư viện hạng mục, tiêu chuẩn riêng từng máy, xóa hẳn mẫu | Mẫu checksheet | F, J, K, L, M |
 | 12 biểu KB-01…12, ký hiệu ✓✗△○●B, lịch ngày nghỉ | Mẫu → Tạo bộ biểu; Quản trị → Lịch ngày nghỉ | S |
 | Bảo dưỡng trong biểu (lịch theo Word KH 2027), Kế hoạch – Thực hiện năm | Phiếu kiểm (phần Bảo dưỡng hôm nay); Báo cáo → Kế hoạch – Thực hiện | AG |
 | Việc bảo dưỡng làm ở M&E: xem trên phiếu, ở Kiểm tra hôm nay và trong Kế hoạch – Thực hiện (chỉ đọc) | Phiếu kiểm (khung Bảo dưỡng ở M&E); Báo cáo → Kế hoạch – Thực hiện | AN |
 | Tệp PDF lưu hồ sơ / ISO: kế hoạch năm một tờ cho cả hệ máy, hồ sơ thực hiện từng máy | Báo cáo → Kế hoạch – Thực hiện → *Tải tệp lưu hồ sơ* | BO |
-| Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ, BN, BR |
+| Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ, BN, BR, BS |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
 | Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI, AP, BM |
 | Điện nước: số ước lượng cho ngày nghỉ, nhập cả bảng, báo cáo năm | Điện nước → Nhập bảng; Báo cáo → Điện nước → Theo năm | AR, AS, AT, AU, AV |
@@ -1936,3 +1936,29 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
 1. Nói **"phát hành Checksheet"**. Đã phát hành 26/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
+
+## Phần BS — Bản 1.0.0-d1.62: một ca ngày, số đếm khớp nhau, phiếu tuần chỉ hiện khi tới ngày
+
+**Vì sao:** anh báo 26/12/2026 (ảnh Kiểm tra hôm nay): bên anh chỉ làm một ca ngày mà không chọn được; ngăn *Chưa kiểm* ghi 54 còn thẻ ca ghi 39; phiếu chạy thử máy phát hằng tuần muốn tới ngày mới hiện, kiểm xong thì hết.
+
+**1. Chỉ làm một ca ngày.** Quản trị → **Giờ ca** → **Chỉ làm 1 ca ngày** → sửa giờ vào ca, tan ca → **Lưu** → PIN.
+- Thẻ ca ghi *Ca ngày · 白班*.
+- Làm một ca ngày thì ngày làm việc tính từ 0 giờ: đến sớm kiểm trước giờ vào ca vẫn tính đúng hôm nay (trước đây bị tính sang hôm trước).
+- Làm nhiều ca, hoặc một ca qua đêm, thì vẫn như cũ. Nút *Bỏ ca này* thay cho biểu tượng thùng rác.
+
+**2. Số đếm.** 54 = 38 phiếu chưa kiểm + 16 đồng hồ chưa đọc; 39 = 38 phiếu chưa kiểm + 1 phiếu đã kiểm. Nay các ngăn chỉ đếm **phiếu**, khớp với thẻ ca. Đồng hồ vẫn nằm dưới danh sách, có số riêng ở đầu mục *Đọc đồng hồ* và dòng vàng trong thẻ ca.
+
+**3. Phiếu theo tuần.** Mẫu checksheet → mở biểu theo tuần → ô mới **Ngày kiểm trong tuần** (không chọn thì là Thứ Hai).
+- Tới ngày đó phiếu mới hiện. Kiểm xong: trong ngày xem lại ở *Đã kiểm*, hôm sau không hiện nữa, tuần sau tới ngày lại hiện.
+- Chưa kiểm thì phiếu còn hiện tới hết Chủ nhật, dòng *Lịch dd/mm* đổi màu vàng. Hết tuần mới tính bỏ sót, như trước.
+- Cuối danh sách có dòng *N phiếu tuần/tháng đã kiểm xong kỳ này hoặc chưa tới lịch*. Muốn làm sớm: Thiết bị → mở máy → *Kiểm ngay*.
+- Biểu theo tháng: kiểm xong thì hôm sau cũng không hiện nữa tới tháng sau.
+- Quét QR máy có cả phiếu ngày và phiếu tuần: phiếu tuần không có việc hôm nay thì vào thẳng phiếu ngày.
+
+**Không đổi:** Bảng tháng, báo cáo, PDF, lượt kiểm cũ. Đổi *Ngày kiểm trong tuần* không lên phiên bản mẫu.
+
+**Cài (máy chủ + app, không migrate):**
+1. Quản trị → **Sao lưu ngay**.
+2. Nói **"phát hành Checksheet"**.
+3. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
+4. Quản trị → Giờ ca → **Chỉ làm 1 ca ngày**. Mẫu → biểu chạy thử máy phát → chọn **Ngày kiểm trong tuần**.

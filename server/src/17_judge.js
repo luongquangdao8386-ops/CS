@@ -223,6 +223,15 @@ function shiftsCfg_() {
   return s.slice().sort(function (a, b) { return Number(a.no) - Number(b.no); });
 }
 
+/**
+ * Phút bắt đầu ngày làm việc: lúc vào ca đầu tiên; chỉ làm một ca, không qua nửa đêm (Ca ngày, d1.62) thì từ 0 giờ — đến sớm kiểm trước
+ * giờ vào ca không bị tính sang hôm trước. Cùng quy tắc với dayStartMin (js/judge.js).
+ */
+function dayStart_(shifts) {
+  var a = hhmmMin_(shifts[0].start);
+  return shifts.length === 1 && a < hhmmMin_(shifts[0].end) ? 0 : a;
+}
+
 function addDaysIso_(iso, n) {
   var d = new Date(iso + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
@@ -379,7 +388,7 @@ function shiftAt_(d) {
   var date = p.y + '-' + pad2_(p.m) + '-' + pad2_(p.d);
   var min = p.hh * 60 + p.mi;
   var shifts = shiftsCfg_();
-  var dayStart = hhmmMin_(shifts[0].start);
+  var dayStart = dayStart_(shifts);
   var workDate = min >= dayStart ? date : addDaysIso_(date, -1);
   var no = '';
   shifts.forEach(function (s) {
@@ -440,7 +449,7 @@ function vnMs_(iso, min) { return Date.parse(iso + 'T00:00:00+07:00') + min * 60
  */
 function periodSpan_(freq, per, shift, cfg) {
   var shifts = cfg || shiftsCfg_();
-  var dayStart = hhmmMin_(shifts[0].start);
+  var dayStart = dayStart_(shifts);
   if (freq === 'SHIFT') {
     var s = shifts.filter(function (x) { return String(x.no) === String(shift); })[0] || shifts[0];
     var a = hhmmMin_(s.start), b = hhmmMin_(s.end);
