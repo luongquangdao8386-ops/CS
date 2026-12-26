@@ -41,7 +41,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 20 ✅ | Checksheet | `Checksheet – Biểu trống bảng to` | **Xong 19/12/2026 (bản d1.45, sửa theo ý anh).** Biểu mẫu trống mọi biểu: lề trên/dưới 12 pt, bảng giãn kín trang (hàng cao hơn ~25–30 %), khối ký sát cuối trang, vẫn một trang | **Đã phát hành 19/12/2026.** Nếu chưa làm: HUONG_DAN **Phần BA** (Sao lưu → dán Code.gs → Phiên bản mới, không migrate) rồi tải lại app |
 
 Ghi chú:
-- **26/12/2026:** sửa lỗi d1.64 ✅ (HUONG_DAN **Phần BU**, **chưa phát hành**) — màn *Bắt buộc quét QR* báo nhầm "Máy chủ chưa lên bản mới" với app mở đúng lúc máy chủ đổi bản.
+- **26/12/2026:** sửa lỗi d1.64 ✅ (HUONG_DAN **Phần BU**, **đã phát hành 26/12/2026**) — màn *Bắt buộc quét QR* báo nhầm "Máy chủ chưa lên bản mới" với app mở đúng lúc máy chủ đổi bản.
 - **26/12/2026:** thêm chức năng d1.63 ✅ (HUONG_DAN **Phần BT**, **đã phát hành 26/12/2026**) — Quản trị → *Bắt buộc quét QR*: bật thì phải quét tem trên máy mới kiểm được phiếu, tắt thì như cũ. Cài xong mặc định đang tắt.
 - **26/12/2026:** sửa nhỏ d1.62 ✅ (HUONG_DAN **Phần BS**, **đã phát hành 26/12/2026**) — Giờ ca có nút *Chỉ làm 1 ca ngày*; số ở các ngăn Kiểm tra hôm nay chỉ đếm phiếu, khớp thẻ ca; biểu theo tuần có *Ngày kiểm trong tuần*, kiểm xong thì hôm sau không hiện nữa.
 - **26/12/2026:** sửa nhỏ d1.61 ✅ (HUONG_DAN **Phần BR**, **đã phát hành 26/12/2026**) — bấm Lưu là phiếu rời *Chưa kiểm* ngay, không đợi gửi xong; phiếu đã kiểm mà còn việc bảo dưỡng sang ngăn *Còn bảo dưỡng*.
