@@ -171,7 +171,7 @@ async function applyCommitted(op, data) {
   });
 }
 
-/* Báo màn đang mở: có thao tác vừa lưu máy chủ (app.js vẽ lại Hôm nay…) */
+/* Báo màn đang mở: có thao tác vừa lưu máy chủ hoặc vừa bị từ chối (app.js vẽ lại Hôm nay…) */
 function notifySent(n) {
   if (n && typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new CustomEvent('cs:sent', { detail: { n } }));
 }
@@ -439,6 +439,7 @@ export async function flushQueue(onProgress) {
     if (res.code === 'VERSION_CONFLICT') op.conflict = res.data || null; // bản máy chủ để màn Xử lý xung đột so sánh
     op.rejected_at = isoNowVN();
     await idb.put('cs_data', 'queue', op.operation_id, op);
+    notifySent(1); // phiếu không gửi được hiện lại ngay ở "Chưa kiểm" với chữ Gửi lỗi (d1.61: lúc chờ gửi phiếu đã rời danh sách)
     return null;
   };
   const begin = (op) => queueLock(async () => {

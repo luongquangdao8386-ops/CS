@@ -456,6 +456,8 @@ export const DICT = {"rpt.title":["Phiếu kiểm tra thiết bị","设备点�
 "home.scan":["Quét QR máy để kiểm","扫码点检"],
 "home.pending_me":["Chờ bạn xử lý","待您处理"],
 "home.f_todo":["Chưa kiểm","未检"],
+"home.f_pm":["Còn bảo dưỡng","待保养"],
+"home.pm_left_n":["{N} phiếu đã kiểm nhưng còn việc bảo dưỡng (xem ở Còn bảo dưỡng)","{N}张已检但仍有保养未做（在“待保养”中查看）"],
 "home.f_fail":["Không đạt","不合格"],
 "home.f_done":["Đã kiểm","已检"],
 "home.f_all":["Tất cả","全部"],

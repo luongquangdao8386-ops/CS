@@ -2,7 +2,7 @@
 // danh sách máy phải kiểm kỳ này, việc chờ Trưởng bộ phận (bất thường, bỏ sót, xác nhận ngày)
 import { session, todayVN } from './core.js';
 import { getRecords, getMeta, queueItems, KEY } from './sync.js';
-import { weekMonday, shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt } from './judge.js';
+import { weekMonday, shiftsFrom, currentPeriod, endedPeriods, periodKey, periodSpan, addDaysIso, shiftAt, tplShifts, tplOffDay, offDayKind, isPmItem, pmOff, pmPlan, pmDueAt, effItem, judgeItem } from './judge.js';
 
 export { KEY };
 
@@ -246,15 +246,36 @@ async function runIndex() {
 export function queuedStuck(q) { return !!q && (q.state === 'REJECTED' || q.state === 'CONFLICT'); }
 
 /**
+ * Phiếu đã Lưu trên máy còn chờ gửi mà thiếu hạng mục bắt buộc: máy chủ nhận sẽ là "Kiểm dở" (như evaluateRun_).
+ * items: hạng mục kiểm hằng ngày của phiên bản mẫu hiện tại; off: ngày nghỉ theo lịch (phần hằng ngày không bắt buộc).
+ * Sửa lượt đã có theo phiên bản mẫu cũ: chỉ xét mục có trong lượt đó
+ */
+function queuedPartial(q, run, tpl, asg, items, off) {
+  if (!q || off) return false;
+  const had = run && Number(run.template_revision) !== Number(tpl.revision) ? new Set((run.results_json || []).map((r) => r.item_key)) : null;
+  const byKey = new Map((q.payload && q.payload.results || []).map((r) => [r.item_key, r]));
+  return items.some((ti) => ti.required !== false && (!had || had.has(ti.item_key)) && judgeItem(effItem(ti, asg.overrides_json), byKey.get(ti.item_key) || {}).result === 'EMPTY');
+}
+
+/**
+ * Phiếu còn phải kiểm (ngăn "Chưa kiểm")? Bấm Lưu đủ mục là xong, kể cả đang chờ gửi (d1.61: trước đây phiếu vừa lưu nằm lại
+ * trong Chưa kiểm tới khi máy chủ nhận). Còn lại: chưa kiểm, kiểm dở, máy chủ không nhận.
+ */
+export function stillTodo(st) {
+  return st.key === 'LOCAL' ? !!st.partial : ['TODO', 'PARTIAL', 'SENDFAIL'].includes(st.key);
+}
+
+/**
  * Trạng thái của một lượt: TODO · OFFDAY (ngày nghỉ theo lịch, chưa kiểm — không phải kiểm) · LOCAL · SENDFAIL · PARTIAL · FAIL · WARN · DONE.
  * Bản trên máy bị máy chủ từ chối (vd phiếu kỳ này đã được kiểm từ máy khác — RUN_EXISTS): có lượt máy chủ thì theo lượt máy chủ
  * (kèm `draft` để nhắc xem Nháp chờ gửi), chưa có thì SENDFAIL (vẫn là chưa kiểm). d1.21: trước đây hiện mãi "Đã lưu trên máy, chờ gửi".
+ * partial: bản chờ gửi còn thiếu hạng mục bắt buộc (queuedPartial).
  */
-export function runState(run, queued, off = '') {
+export function runState(run, queued, off = '', partial = false) {
   const stuck = queuedStuck(queued);
   if (queued && queued.state !== 'COMMITTED' && !stuck) {
     const p = queued.payload || {};
-    return { key: 'LOCAL', filled: (p.results || []).length };
+    return { key: 'LOCAL', filled: (p.results || []).length, partial };
   }
   if (!run) return stuck ? { key: 'SENDFAIL' } : (off ? { key: 'OFFDAY', kind: off } : { key: 'TODO' });
   const draft = stuck ? queued.state : '';
@@ -272,20 +293,21 @@ export async function dueList({ all = false } = {}) {
   const now = new Date(nowMs());
   const sh = shifts();
   const [tpls, macs, areas, runIdx, queued] = [await mapOf('TEMPLATE'), await mapOf('MACHINE'), await mapOf('AREA'), await runIndex(), await queuedRuns()];
-  const itemsN = new Map();
+  const dayItems = new Map(); // mẫu → hạng mục kiểm hằng ngày
   const optKeys = new Map(); // mẫu → item_key các hạng mục không bắt buộc (bỏ được theo máy)
   const pmItems = new Map(); // mẫu → hạng mục bảo dưỡng định kỳ (d1.25: không tính vào số hạng mục kiểm)
   for (const ti of await recs('TEMPLATE_ITEM')) {
     const t = tpls.get(ti.template_id);
     if (!t || Number(ti.revision) !== Number(t.revision)) continue;
     if (isPmItem(ti)) { if (!pmItems.has(ti.template_id)) pmItems.set(ti.template_id, []); pmItems.get(ti.template_id).push(ti); continue; }
-    itemsN.set(ti.template_id, (itemsN.get(ti.template_id) || 0) + 1);
+    if (!dayItems.has(ti.template_id)) dayItems.set(ti.template_id, []);
+    dayItems.get(ti.template_id).push(ti);
     if (ti.required === false) { if (!optKeys.has(ti.template_id)) optKeys.set(ti.template_id, new Set()); optKeys.get(ti.template_id).add(ti.item_key); }
   }
   // Số hạng mục của một máy: trừ hạng mục máy này không có (Tiêu chuẩn riêng: off)
   const nItems = (a) => {
     const opt = optKeys.get(a.template_id), ov = a.overrides_json || {};
-    return (itemsN.get(a.template_id) || 0) - (opt ? [...opt].filter((k) => ov[k] && ov[k].off === true).length : 0);
+    return (dayItems.get(a.template_id) || []).length - (opt ? [...opt].filter((k) => ov[k] && ov[k].off === true).length : 0);
   };
   const lastBy = new Map();
   for (const r of await recs('RUN')) {
@@ -314,7 +336,7 @@ export async function dueList({ all = false } = {}) {
     }
     out.push({
       asg: a, tpl, mac, area: areas.get(mac.area_id) || null, items: nItems(a), period, run, queued: q, off, pm,
-      state: runState(run, q, off), last: last && (!run || last.run_id !== run.run_id) ? last : null
+      state: runState(run, q, off, queuedPartial(q, run, tpl, a, dayItems.get(a.template_id) || [], off)), last: last && (!run || last.run_id !== run.run_id) ? last : null
     });
   }
   out.sort((x, y) => macCmp(x.mac, y.mac) || String(x.tpl.template_code).localeCompare(String(y.tpl.template_code)));
@@ -331,6 +353,7 @@ export async function weekSummary(from, days = 7) {
   const now = nowMs();
   const [tpls, macs, runIdx] = [await mapOf('TEMPLATE'), await mapOf('MACHINE'), await runIndex()];
   const reasons = new Set((await recs('MISSED')).map((m) => m.assignment_id + '|' + m.period_key));
+  const queued = await queuedRuns(); // đã Lưu trên máy, chờ gửi: không còn là chưa kiểm / bỏ sót (d1.61)
   const asgs = (await recs('ASSIGNMENT')).filter((a) => {
     const t = tpls.get(a.template_id), m = macs.get(a.machine_id);
     return a.active && t && m && t.active && m.active && inMyAreas(m.area_id) && (t.frequency === 'SHIFT' || t.frequency === 'DAY');
@@ -353,7 +376,8 @@ export async function weekSummary(from, days = 7) {
           else if (r.fail_count) x.fail++;
           else if (r.warn_count) x.warn++;
           else x.ok++;
-        } else if (reasons.has(k)) x.excused++;
+        } else if (queued.has(k) && !queuedStuck(queued.get(k))) continue;
+        else if (reasons.has(k)) x.excused++;
         else if (periodSpan(t.frequency, { date: d, last: d }, s, sh).end <= now) x.missed++;
         else x.pending++;
       }

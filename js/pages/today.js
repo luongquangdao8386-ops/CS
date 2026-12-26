@@ -2,13 +2,16 @@
 import { bi, biText, esc, badge, fmtDate, nameText } from '../core.js';
 import { ICON } from '../ui.js';
 import { isWide } from '../shell.js';
-import { dueList, roleLevel, today, currentShift, nowMs, shifts, openAbnormals, missedPeriods, unconfirmedDays, users, userName } from '../data.js';
+import { dueList, roleLevel, today, currentShift, nowMs, shifts, openAbnormals, missedPeriods, unconfirmedDays, users, userName, stillTodo } from '../data.js';
 import { periodSpan } from '../judge.js';
 import { scanAndOpen } from '../app.js';
 import { meterDueList, needsRead } from '../meters.js';
 import { meDue, meOpenCount, meTag } from '../me-pm.js';
 
 let filter = 'todo';
+
+/** Vừa Lưu một phiếu: đang xem "Tất cả" thì về "Chưa kiểm", để phiếu vừa kiểm không nằm lẫn với phiếu chưa kiểm (d1.61) */
+export function leaveAllFilter() { if (filter === 'all') filter = 'todo'; }
 
 /** Nhãn trạng thái một phiếu kỳ này */
 export function stateBadge(st) {
@@ -61,15 +64,18 @@ export async function renderToday(view, { shell }) {
   // Việc bảo dưỡng làm ở M&E hôm nay / quá hạn trên máy (d1.32): thẻ "M&E n" — chỉ để biết, không tính vào Chưa kiểm
   const meN = meOpenCount(await meDue());
   // Ngày nghỉ theo lịch (mẫu "Nghỉ theo lịch", chưa kiểm): không phải kiểm — chỉ hiện ở "Tất cả", vẫn mở kiểm được
-  // Bảo dưỡng định kỳ (d1.25): phiếu còn việc bảo dưỡng đến hạn chưa làm vẫn là "Chưa kiểm" (kể cả ngày nghỉ)
+  // Bảo dưỡng định kỳ (d1.25): ngày nghỉ mà có việc bảo dưỡng đến hạn thì phiếu vẫn là "Chưa kiểm". Phiếu đã Lưu mà còn việc bảo dưỡng
+  // rời "Chưa kiểm" sang ngăn "Còn bảo dưỡng" (d1.61), không nằm lẫn với phiếu chưa kiểm
   const pmOpen = (d) => !!d.pm && d.pm.done < d.pm.n;
-  const isTodo = (d) => ['TODO', 'PARTIAL', 'LOCAL', 'SENDFAIL'].includes(d.state.key) || pmOpen(d);
+  const isTodo = (d) => stillTodo(d.state) || (d.state.key === 'OFFDAY' && pmOpen(d));
+  const isPmLeft = (d) => !isTodo(d) && pmOpen(d);
   const due = list.filter((d) => d.period && (d.state.key !== 'OFFDAY' || pmOpen(d)));
   const off = list.filter((d) => !d.period);
   const offDay = list.filter((d) => d.state.key === 'OFFDAY' && !pmOpen(d));
   const n = {
     done: due.filter((d) => !isTodo(d)).length,
     todo: due.filter(isTodo).length,
+    pm: due.filter(isPmLeft).length,
     fail: due.filter((d) => d.state.key === 'FAIL').length,
     warn: due.filter((d) => d.state.key === 'WARN').length
   };
@@ -81,15 +87,16 @@ export async function renderToday(view, { shell }) {
   if (lvl >= 3) pend = { abn: (await openAbnormals()).length, missed: (await missedPeriods()).length, days: (await unconfirmedDays()).length };
   const pick = {
     todo: isTodo,
+    pm: isPmLeft,
     fail: (d) => d.state.key === 'FAIL',
     done: (d) => !isTodo(d),
     all: () => true
   };
-  if (!pick[filter]) filter = 'todo';
+  if (!pick[filter] || (filter === 'pm' && !n.pm)) filter = 'todo';
   const shown = (filter === 'all' ? list : due).filter(pick[filter]);
   // Đọc đồng hồ điện nước đến hạn (người kiểm trở lên): cần đọc vào "Chưa kiểm", đã đọc vào "Đã kiểm"
   const mAll = lvl >= 2 ? await meterDueList() : [];
-  const mPick = { todo: (x) => needsRead(x.due), fail: () => false, done: (x) => x.due.state === 'DONE', all: () => true };
+  const mPick = { todo: (x) => needsRead(x.due), pm: () => false, fail: () => false, done: (x) => x.due.state === 'DONE', all: () => true };
   const mShown = mAll.filter(mPick[filter]);
   const mDue = mAll.filter((x) => needsRead(x.due)).length;
   const mDone = mAll.filter((x) => x.due.state === 'DONE').length;
@@ -110,7 +117,7 @@ export async function renderToday(view, { shell }) {
       <div class="due-name">${esc(nameText(d.mac))}</div>
       <div class="muted small">${esc(nameText(d.tpl))} · ${freqText(d.tpl, d.items)}${sub}</div></div>${ICON.chevron}</a>`;
   };
-  const chips = [['todo', 'home.f_todo', n.todo + mDue], ['fail', 'home.f_fail', n.fail], ['done', 'home.f_done', n.done + mDone], ['all', 'home.f_all', list.length + mAll.length]];
+  const chips = [['todo', 'home.f_todo', n.todo + mDue], ...(n.pm ? [['pm', 'home.f_pm', n.pm]] : []), ['fail', 'home.f_fail', n.fail], ['done', 'home.f_done', n.done + mDone], ['all', 'home.f_all', list.length + mAll.length]];
   const { icoOf, dueBadge, dueHint } = mAll.length ? await import('./meters.js') : {};
   const mItem = (x) => `<a class="due-item ut-due st-${x.due.state.toLowerCase()}" href="#/meters/${encodeURIComponent(x.m.meter_id)}${needsRead(x.due) ? '/read' : ''}">
       ${icoOf(x.m.utility_type)}<div class="due-main"><div class="due-top"><span class="code">${esc(x.m.meter_code)}</span>${dueBadge(x.m, x.due)}</div>
@@ -140,6 +147,7 @@ export async function renderToday(view, { shell }) {
     }).join('') || (meterHtml ? '' : `<div class="card empty-state"><p class="muted">${filter === 'todo' && !due.length && offDay.length ? bi('home.offday_all', { K: biText('off.' + offDay[0].state.kind) }) : bi(list.length ? (filter === 'todo' ? 'home.all_done' : 'home.none_filter') : (lvl >= 3 ? 'home.no_assign_c3' : 'home.no_assign'))}</p>
       ${!list.length && lvl >= 3 ? `<a class="btn small primary" href="#/machines">${bi('nav.machines')}</a>` : ''}</div>`)}
     ${meterHtml}
+    ${n.pm && filter === 'todo' ? `<p class="t-amber-text small">${bi('home.pm_left_n', { N: n.pm })}</p>` : ''}
     ${off.length && filter !== 'all' ? `<p class="muted small">${bi('home.off_shift_n', { N: off.length })}</p>` : ''}
     ${offDay.length && filter !== 'all' ? `<p class="muted small">${bi('home.offday_n', { N: offDay.length, K: biText('off.' + offDay[0].state.kind) })}</p>` : ''}`;
   const scanBtn = `<button type="button" class="scan-big" id="h-scan">${ICON.scan}<span>${bi('home.scan')}</span></button>`;

@@ -130,6 +130,10 @@ test('iPhone: mất mạng vẫn lưu phiếu (Đã lưu trên máy), có mạng
     await page.locator('.due-item', { hasText: 'TB-0031' }).click();
     await fillCheck(page, ['28', '29', '12', '3', '41', '42', '43']);
     await page.click('#ck-save');
+    // Lưu xong phiếu rời "Chưa kiểm" ngay (d1.61), nằm ở "Đã kiểm" với chữ chờ gửi
+    await page.waitForSelector('.shift-card');
+    assert.equal(await page.locator('.due-item', { hasText: 'TB-0031' }).count(), 0);
+    await page.click('[data-f="done"]');
     await page.waitForSelector('.due-item.st-local', { timeout: 10000 });
     assert.ok((await page.textContent('.due-item.st-local')).includes('chờ gửi'));
     env.g.dbReset_();

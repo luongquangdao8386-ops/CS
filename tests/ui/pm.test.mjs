@@ -84,7 +84,12 @@ test('iPhone thứ Sáu 08/01/2027: Hôm nay có thẻ Bảo dưỡng; phiếu c
     assert.equal(run.status, 'DONE');
     const pj = typeof run.pm_json === 'string' ? JSON.parse(run.pm_json) : run.pm_json;
     assert.deepEqual(pj.map((x) => [x.k, x.s]), [[dueToday[0].item_key, '○']]);
-    // Hôm nay: còn việc bảo dưỡng → vẫn ở "Chưa kiểm"
+    // Hôm nay: đã Lưu mà còn việc bảo dưỡng → rời "Chưa kiểm" sang ngăn "Còn bảo dưỡng" (d1.61)
+    await page.waitForSelector('[data-f="pm"]');
+    assert.equal(await page.locator(row).count(), 0);
+    assert.ok((await page.textContent('.view')).includes('1 phiếu đã kiểm nhưng còn việc bảo dưỡng'));
+    await page.screenshot({ path: path.join(SHOTS, 'd161-iphone-pm-left.png') });
+    await page.click('[data-f="pm"]');
     await page.waitForSelector(row);
     await page.waitForFunction((sel) => /Bảo dưỡng 1\b|Bảo dưỡng \d/.test(document.querySelector(sel)?.textContent || ''), row, { timeout: 15000 });
   } finally { await app.close(); }

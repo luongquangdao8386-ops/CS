@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.60 (tổng hợp 25/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.61 (tổng hợp 26/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
@@ -7,7 +7,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 
 > Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực · d1.57 bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ
 
-## Tổng hợp — đọc trước (cập nhật d1.60)
+## Tổng hợp — đọc trước (cập nhật d1.61)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -21,7 +21,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Bảo dưỡng trong biểu (lịch theo Word KH 2027), Kế hoạch – Thực hiện năm | Phiếu kiểm (phần Bảo dưỡng hôm nay); Báo cáo → Kế hoạch – Thực hiện | AG |
 | Việc bảo dưỡng làm ở M&E: xem trên phiếu, ở Kiểm tra hôm nay và trong Kế hoạch – Thực hiện (chỉ đọc) | Phiếu kiểm (khung Bảo dưỡng ở M&E); Báo cáo → Kế hoạch – Thực hiện | AN |
 | Tệp PDF lưu hồ sơ / ISO: kế hoạch năm một tờ cho cả hệ máy, hồ sơ thực hiện từng máy | Báo cáo → Kế hoạch – Thực hiện → *Tải tệp lưu hồ sơ* | BO |
-| Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ, BN |
+| Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ, BN, BR |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
 | Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI, AP, BM |
 | Điện nước: số ước lượng cho ngày nghỉ, nhập cả bảng, báo cáo năm | Điện nước → Nhập bảng; Báo cáo → Điện nước → Theo năm | AR, AS, AT, AU, AV |
@@ -61,7 +61,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Dữ liệu bị xóa hoặc hỏng nhiều, bảng tính mất | Sửa tay hoặc xóa nhầm bảng tính | Mục *Khôi phục từ bản sao lưu* ở dưới |
 | Báo *Dữ liệu đã được đặt lại*, bắt đăng nhập lại | Quản trị vừa khôi phục từ bản sao lưu | Đăng nhập lại; phiếu chưa gửi xem ở Tài khoản → Nháp chờ gửi |
 | App báo cần cập nhật | Quản trị đặt *Phiên bản app tối thiểu* cao hơn bản đang chạy | App tự lấy bản mới; chưa được thì đóng hẳn rồi mở lại |
-| Phiếu nằm mãi "Đã lưu trên máy · chờ gửi" | Mất mạng, hoặc máy chủ từ chối (kỳ đã kiểm ở máy khác) | Tài khoản → Nháp chờ gửi xem lý do; Phần AC |
+| Phiếu nằm mãi "Đã lưu trên máy · chờ gửi" (ngăn *Đã kiểm*) | Mất mạng, hoặc máy chủ từ chối (kỳ đã kiểm ở máy khác) | Tài khoản → Nháp chờ gửi xem lý do; Phần AC |
 | Không ghi/sửa được, báo tháng đã chốt | Tháng đã Chốt tháng | Trưởng bộ phận mở khóa có lý do (Phần AD) |
 | App ISO thẻ Checksheet báo "App kia từ chối" | Máy chủ Checksheet chưa có d1.30, hoặc mã kết nối khác | Phần AL |
 | Kế hoạch – Thực hiện báo *máy chủ M&E chưa có cửa đọc lịch* | M&E chưa dán Code.gs d4.54 / chưa Phiên bản mới | Phần AN |
@@ -1918,3 +1918,21 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
 1. Nói **"phát hành Checksheet"**. Đã phát hành 25/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. Máy tính: Ctrl+Shift+R. iPhone: tắt hẳn app rồi mở lại.
+
+## Phần BR — Bản 1.0.0-d1.61: Lưu xong là phiếu rời danh sách "Chưa kiểm"
+
+**Vì sao:** anh yêu cầu 26/12/2026: kiểm xong một phiếu, bấm Lưu thì phiếu đó không hiện nữa, để bấm phiếu khác không lẫn. Trước đây phiếu vừa lưu nằm lại trong *Chưa kiểm* tới khi máy chủ nhận xong (vài giây, mạng yếu thì vài phút, mất mạng thì tới khi có mạng).
+
+**Đổi ở Kiểm tra hôm nay:**
+- Bấm **Lưu** là phiếu rời *Chưa kiểm* ngay, kể cả lúc còn đang gửi hoặc mất mạng. Số đếm và vòng tiến độ đổi theo. Xem lại phiếu ở **Đã kiểm**; đang chờ gửi thì phiếu có chữ *Đã lưu trên máy, chờ gửi*.
+- Đang xem **Tất cả** mà mở phiếu rồi Lưu: danh sách trở về *Chưa kiểm*.
+- Phiếu đã kiểm nhưng **còn việc bảo dưỡng** hôm nay chưa làm: rời *Chưa kiểm* sang ngăn mới **Còn bảo dưỡng**. Ngăn này chỉ hiện khi có phiếu như vậy; cuối danh sách *Chưa kiểm* có dòng nhắc màu vàng.
+- Trang chủ (ô *Kiểm tra hôm nay*, lịch tuần) đếm giống vậy.
+
+**Vẫn ở lại *Chưa kiểm*:** phiếu Lưu khi còn thiếu mục bắt buộc (*Kiểm dở*); phiếu máy chủ không nhận (*Gửi lỗi*, màn tự vẽ lại ngay khi bị từ chối).
+
+**Không đổi:** bảng *Phiếu kỳ này* ở Trang chủ trên máy tính vẫn liệt kê đủ mọi phiếu kèm trạng thái.
+
+**Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
+1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+2. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.

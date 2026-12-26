@@ -11,6 +11,7 @@ import { processPhoto } from '../media.js';
 import { meDueLive, meItemsFor, meCardHtml } from '../me-pm.js';
 import { syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
 import { navigate, refresh, lastNavKind } from '../router.js';
+import { leaveAllFilter } from './today.js';
 
 const MAX_PHOTOS = 3;
 /** Cho kiểm sớm trước giờ bắt đầu kỳ tối đa (phút) */
@@ -551,6 +552,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
       await clearFormDraft(draftKey);
       toast(bi(s.fail ? 'chk.saved_fail' : 'chk.saved'), 'ok');
       await updateSyncStatus();
+      leaveAllFilter();
       navigate('/today', { replace: true });
       if (navigator.onLine) syncNow({ quiet: true }).then(refreshAfterSend);
     } catch (err) {

@@ -61,6 +61,8 @@ test('iPhone: bản lưu trên máy bị từ chối vì kỳ đã kiểm từ m
     await fill(page, '20');
     await page.click('#ck-save');
     await page.waitForFunction(() => location.hash.startsWith('#/today'));
+    await page.waitForSelector('.shift-card');
+    await page.click('[data-f="all"]'); // phiếu vừa lưu đã rời "Chưa kiểm" (d1.61)
     await page.waitForSelector(row);
     assert.match(await page.getAttribute(row, 'class'), /st-local/);
 
