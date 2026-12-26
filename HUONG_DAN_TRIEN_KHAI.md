@@ -1959,6 +1959,6 @@ rm -rf ~/.clasprc.json ~/cs; clear
 
 **Cài (máy chủ + app, không migrate):**
 1. Quản trị → **Sao lưu ngay**.
-2. Nói **"phát hành Checksheet"**.
+2. Nói **"phát hành Checksheet"**. Đã phát hành 26/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 3. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
 4. Quản trị → Giờ ca → **Chỉ làm 1 ca ngày**. Mẫu → biểu chạy thử máy phát → chọn **Ngày kiểm trong tuần**.
