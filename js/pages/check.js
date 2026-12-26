@@ -9,7 +9,9 @@ import { effItem, storedItem, keepStd, judgeItem, stdText, warnText, fmtNumVi, n
 import { loadFormDraft, saveFormDraft, clearFormDraft, writeWithPin, writeFail } from '../form.js';
 import { processPhoto } from '../media.js';
 import { meDueLive, meItemsFor, meCardHtml } from '../me-pm.js';
-import { syncNow, updateSyncStatus, refreshAfterSend, afterCommit } from '../app.js';
+import { syncNow, updateSyncStatus, refreshAfterSend, afterCommit, openResolved } from '../app.js';
+import { openScanner, parseScan, resolveScan } from '../scan.js';
+import { scanNeeded, scannedLately, markScanned, SCAN_VALID_MIN } from '../scan-gate.js';
 import { navigate, refresh, lastNavKind } from '../router.js';
 import { leaveAllFilter } from './today.js';
 
@@ -20,6 +22,8 @@ const EARLY_MIN = 15;
 const DRAFT_HOURS = 12;
 /** Phiếu đang mở trên màn (khóa nháp): chỉ phiếu này được ghi nháp, rời phiếu là thôi (d1.57) */
 let liveDraft = null;
+/** Phiếu đang mở đã qua bước quét QR (khóa nháp): vẽ lại màn (xoay máy, đồng bộ) lúc hết hạn quét thì không khóa phiếu đang ghi dở (d1.63) */
+let scanPassed = null;
 
 /** Ô số: "5,4" và "5.4" đều được; trống → null; sai → NaN */
 export function parseNum(raw) {
@@ -160,7 +164,12 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   const tooOld = !run && per.work_date < addDaysIso(today(), -backdateDays());
   // Kỳ chưa bắt đầu (vd chọn ca 3 lúc đang ca 1): chưa cho kiểm trước
   const notYet = !run && !queued && periodSpan(tpl.frequency, { date: per.work_date, last: per.work_date }, per.shift, sh).start > nowMs() + EARLY_MIN * 60000;
-  const ro = !canCheck || !!mLock || locked || others || tooOld || notYet || !mac.active || (!run && (!asg.active || !tpl.active));
+  const roBase = !canCheck || !!mLock || locked || others || tooOld || notYet || !mac.active || (!run && (!asg.active || !tpl.active));
+  // Bắt buộc quét QR (d1.63): chưa quét tem của máy thì chỉ xem. Bản trên máy bị máy chủ từ chối đã qua bước quét lúc ghi: sửa rồi gửi lại được ngay
+  const draftKey = 'check:' + asg.assignment_id + '|' + per.period_key;
+  const needScan = !roBase && !stuckQ && scanNeeded(mac) && !scannedLately(mac.machine_id) && !(lastNavKind() === 'refresh' && scanPassed === draftKey);
+  if (isCurrent()) scanPassed = roBase || needScan ? null : draftKey;
+  const ro = roBase || needScan;
   const offK = offDay(tpl, per.work_date); // ngày nghỉ theo lịch: không bắt buộc kiểm, kiểm vẫn được
   // Điền nhanh như ghi biểu: "Tất cả ✓" (hạng mục chọn có lựa chọn Đạt, Đạt/Không đạt) · "Máy dừng (B)" (hạng mục có lựa chọn B)
   const okChoice = (it) => (it.choices_json || []).find((c) => c.sym === '✓') || (it.choices_json || []).find((c) => c.result === 'OK' && c.code === 'OK') || null;
@@ -171,7 +180,6 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   const roWhy = !canCheck ? 'check.ro_level' : mLock ? 'check.ro_month' : locked ? 'check.ro_locked' : others ? 'check.ro_others' : tooOld ? 'check.ro_old' : notYet ? 'check.ro_future' : 'check.ro_inactive';
 
   // ---- Giá trị ban đầu: nháp đang gõ > bản trong hàng chờ > bản máy chủ ----
-  const draftKey = 'check:' + asg.assignment_id + '|' + per.period_key;
   const vals = {};
   const fromResults = (list) => { for (const r of list || []) vals[r.item_key] = valFromResult(r); };
   if (run) fromResults(run.results_json);
@@ -185,8 +193,8 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   // vẽ lại màn, app bị tắt lúc phiếu đang mở (iPhone mở máy ảnh, lên bản mới), hết phiên phải đăng nhập lại
   const dr = !ro ? await loadFormDraft(draftKey) : null;
   const draft = dr && dr.saved && Date.now() - dr.saved < DRAFT_HOURS * 3600000 ? dr : null;
-  if (!ro && isCurrent()) {
-    liveDraft = draftKey;
+  if (!roBase && isCurrent()) {
+    liveDraft = needScan ? null : draftKey;
     app.onLeave = () => { liveDraft = null; clearFormDraft(draftKey).catch((e) => console.warn('draft', e)); };
   }
   // Nháp chỉ đè ô mình đã đổi so với lúc mở phiếu (base): người khác ghi thêm / sửa trong lúc nháp còn đó thì số mới của họ giữ nguyên (d1.48)
@@ -326,7 +334,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
     ${offShift && !query.d ? `<p class="banner warn">${bi('check.off_shift')}</p>` : ''}
     ${offK && !run && !queued ? `<p class="banner info">${bi(pmList.length ? 'pm.offday' : 'check.offday', { K: biText('off.' + offK) })}</p>` : ''}
     ${notMine && !others && !ro ? `<p class="banner info">${bi('pm.others_fill', { U: userName(um, run.checked_by) })}</p>` : ''}
-    ${ro ? `<p class="banner warn">${mLock ? bi('check.ro_month', { M: mLock.ym.slice(5, 7) + '/' + mLock.ym.slice(0, 4) }) + (lvl >= 3 ? ` <a class="btn tiny" href="#/reports/dossier?ym=${esc(mLock.ym)}">${ICON.lock}<span>${bi('lock.open_dossier')}</span></a>` : `<br><span class="small">${bi('lock.ask_unlock')}</span>`) : bi(roWhy)}${locked && !mLock && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked && !mLock ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
+    ${needScan ? `<p class="banner info" id="ck-need-scan">${bi('check.need_scan', { C: mac.machine_code, N: SCAN_VALID_MIN })}</p>` : ro ? `<p class="banner warn">${mLock ? bi('check.ro_month', { M: mLock.ym.slice(5, 7) + '/' + mLock.ym.slice(0, 4) }) + (lvl >= 3 ? ` <a class="btn tiny" href="#/reports/dossier?ym=${esc(mLock.ym)}">${ICON.lock}<span>${bi('lock.open_dossier')}</span></a>` : `<br><span class="small">${bi('lock.ask_unlock')}</span>`) : bi(roWhy)}${locked && !mLock && lvl >= 3 ? ` <button type="button" class="btn tiny" id="ck-unlock">${ICON.lock}<span>${bi('check.unconfirm')}</span></button>` : locked && !mLock ? `<br><span class="small">${bi('check.ask_unconfirm')}</span>` : ''}</p>` : ''}
     ${queued && !stuckQ ? `<p class="banner info">${bi('check.queued_note')}</p>` : ''}
     ${stuckQ ? `<p class="banner warn" id="ck-stuck">${bi('check.draft_stuck')} ${bi(ro ? 'check.draft_stuck_ro' : 'check.draft_stuck_save')}${stuckMsg(stuckQ)} <a class="btn tiny" href="#/account/drafts">${bi('tile.drafts')}</a></p>` : ''}
     ${run && !ro ? `<p class="banner info">${bi('check.editing')}</p>` : ''}
@@ -338,7 +346,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
     <div class="fld"><label for="ck-note">${bi('chk.overall_note')}</label><textarea class="inp" id="ck-note" rows="2" maxlength="500"${ro || notMine ? ' disabled' : ''}>${esc(overallNote)}</textarea></div>
     <div class="ck-spacer"></div>
   </div>
-  ${ro ? '' : `<div class="ck-bar" id="ck-foot">
+  ${needScan ? `<div class="ck-bar" id="ck-foot"><button type="button" class="btn primary block" id="ck-scan">${ICON.scan}<span>${bi('check.scan_btn')}</span></button></div>` : ro ? '' : `<div class="ck-bar" id="ck-foot">
     <div class="ck-sum small"><span id="ck-s-filled"></span><span class="t-red-text" id="ck-s-fail"></span><span class="t-amber-text" id="ck-s-warn"></span></div>
     <div class="ck-left small" id="ck-left" hidden></div>
     <button type="button" class="btn primary block" id="ck-save">${bi('btn.save')}</button>
@@ -487,6 +495,8 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
       paint(i); saveDraftNow();
     } catch (err) { toast(bi('chk.photo_fail'), 'err'); }
   });
+  const sb = $('#ck-scan', R);
+  if (sb) sb.addEventListener('click', () => scanToUnlock(mac));
   const ub = $('#ck-unlock', R);
   if (ub) ub.addEventListener('click', () => unconfirmDay(per.work_date, mac, ub));
   const pb = $('#ck-period', R);
@@ -558,6 +568,29 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
     } catch (err) {
       sv.disabled = false;
       toast(esc(err && err.message), 'err');
+    }
+  });
+}
+
+/** Quét tem để mở phiếu (d1.63): đúng máy thì phiếu ghi được ngay; tem máy khác thì báo, cho mở máy vừa quét */
+function scanToUnlock(mac) {
+  const at = location.hash;
+  openScanner({
+    manual: false,
+    hint: bi('check.scan_hint', { C: mac.machine_code, N: nameText(mac) }),
+    onResult: async (raw) => {
+      const r = await resolveScan(parseScan(raw));
+      if (r.qr_state === 'OK' && r.machine_id) markScanned(r.machine_id);
+      if (location.hash !== at) return;
+      if (r.machine_id === mac.machine_id) { refresh(); return; }
+      if (!r.code && !r.machine_id && !r.meter_id) { await openResolved(r); return; } // tem lạ, tem hỏng, máy ngoài khu vực: báo như màn Quét
+      const other = r.machine_id ? await byId('MACHINE', r.machine_id) : await byId('METER', r.meter_id);
+      const go = await dialog({
+        title: bi('check.scan_wrong'),
+        body: `<p>${bi('check.scan_wrong_q', { A: r.code || (other && other.machine_code) || '', B: mac.machine_code })}</p>${other ? `<p class="muted small">${esc(nameText(other))}</p>` : ''}`,
+        actions: [{ label: bi('btn.close'), value: false }, { label: bi('check.scan_open'), kind: 'primary', value: true }]
+      });
+      if (go) await openResolved(r, { replace: true });
     }
   });
 }

@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.62 (tổng hợp 26/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.63 (tổng hợp 26/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
@@ -7,7 +7,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 
 > Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực · d1.57 bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ
 
-## Tổng hợp — đọc trước (cập nhật d1.62)
+## Tổng hợp — đọc trước (cập nhật d1.63)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -22,6 +22,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Việc bảo dưỡng làm ở M&E: xem trên phiếu, ở Kiểm tra hôm nay và trong Kế hoạch – Thực hiện (chỉ đọc) | Phiếu kiểm (khung Bảo dưỡng ở M&E); Báo cáo → Kế hoạch – Thực hiện | AN |
 | Tệp PDF lưu hồ sơ / ISO: kế hoạch năm một tờ cho cả hệ máy, hồ sơ thực hiện từng máy | Báo cáo → Kế hoạch – Thực hiện → *Tải tệp lưu hồ sơ* | BO |
 | Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ, BN, BR, BS |
+| Bật/tắt bắt buộc quét QR trên máy mới kiểm được phiếu | Tài khoản → Quản trị → Bắt buộc quét QR | BT |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
 | Điện nước: đồng hồ, chỉ số, tem QR, sự kiện, Excel, báo cáo tháng, thất thoát | Điện nước; Báo cáo → Điện nước | O, P, Q, R, AI, AP, BM |
 | Điện nước: số ước lượng cho ngày nghỉ, nhập cả bảng, báo cáo năm | Điện nước → Nhập bảng; Báo cáo → Điện nước → Theo năm | AR, AS, AT, AU, AV |
@@ -1962,3 +1963,28 @@ rm -rf ~/.clasprc.json ~/cs; clear
 2. Nói **"phát hành Checksheet"**. Đã phát hành 26/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 3. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
 4. Quản trị → Giờ ca → **Chỉ làm 1 ca ngày**. Mẫu → biểu chạy thử máy phát → chọn **Ngày kiểm trong tuần**.
+
+## Phần BT — Bản 1.0.0-d1.63: bắt buộc quét QR mới kiểm được phiếu (bật/tắt được)
+
+**Vì sao:** anh yêu cầu 26/12/2026: trên điện thoại bấm vào phiếu là kiểm được, không cần tới máy quét mã. Anh muốn bắt buộc quét và bật/tắt được.
+
+**Bật hoặc tắt:** Tài khoản → Quản trị → **Bắt buộc quét QR** → *Bật bắt buộc quét* / *Tắt bắt buộc quét* → PIN. Chỉ Quản trị đổi được. Cài bản mới xong thì chức năng **đang tắt**, app chạy như cũ tới khi anh bật.
+
+**Khi đang bật:**
+- Bấm vào phiếu: vẫn mở xem được, nhưng không ghi được. Cuối màn có nút **Quét mã QR để kiểm**.
+- Quét đúng tem dán trên máy: phiếu ghi được ngay. Quét bằng nút Quét ở thanh dưới cũng vậy.
+- Quét tem máy khác: app báo không đúng máy, phiếu vẫn khóa.
+- Quét một lần ghi được mọi phiếu của máy đó trong 30 phút. Phiếu đang ghi dở thì không bị khóa giữa chừng.
+- Nhập mã máy bằng tay (vd TB-0007): chỉ mở xem, không tính là quét.
+- Mất mạng vẫn quét và ghi được.
+- Trên điện thoại thì ai cũng phải quét, kể cả Trưởng bộ phận và Quản trị. Trên **máy tính**, Trưởng bộ phận và Quản trị vẫn ghi bù, sửa phiếu không cần quét; Người kiểm thì vẫn phải quét.
+
+**Tem hỏng, điện thoại không mở được camera:** Trưởng bộ phận ghi giúp trên máy tính, hoặc Quản trị tạm tắt. Tem in lại ở app M&E.
+
+**Không đổi:** ghi chỉ số điện nước, Bảng tháng, báo cáo, phiếu đã lưu. App không phân biệt được tem dán trên máy với ảnh chụp tem.
+
+**Cài (máy chủ + app, không migrate):**
+1. Quản trị → **Sao lưu ngay**.
+2. Nói **"phát hành Checksheet"**.
+3. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
+4. Kiểm mọi máy đã dán tem rồi mới vào Quản trị → **Bắt buộc quét QR** → bật. Điện thoại đang mở app nhận thay đổi ở lần đồng bộ kế tiếp.

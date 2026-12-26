@@ -5,7 +5,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.62';
+var SERVER_VERSION = '1.0.0-d1.63';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -82,6 +82,8 @@ var SETTINGS_DEFAULTS = [
   ['runs_sync_days', 'INT', 40, true, 1, 'Số ngày lượt kiểm giữ trên máy', '本机保留点检记录天数'],
   ['missed_lookback_days', 'INT', 7, true, 1, 'Số ngày xem lại máy bỏ sót', '回看漏检天数'],
   ['check_backdate_days', 'INT', 7, true, 1, 'Lượt kiểm ghi muộn tối đa (ngày, khi mất mạng)', '离线补交点检最长天数'],
+  // Bắt buộc quét QR (d1.63): app chỉ cho ghi phiếu sau khi quét tem của máy; máy chủ không chặn (phiếu ghi lúc mất mạng, app bản cũ gửi lên vẫn nhận)
+  ['check_require_scan', 'BOOL', false, true, 1, 'Phải quét mã QR trên máy mới kiểm được phiếu', '必须扫描设备二维码才能点检'],
   // Lịch ngày nghỉ (d1.11): mẫu có "Nghỉ theo lịch" (theo ca, theo ngày) không phải kiểm, không tính bỏ sót, ô xám trên bảng tháng
   ['off_weekdays', 'STRING', '7', true, 1, 'Ngày nghỉ hằng tuần (1 = Thứ Hai … 7 = Chủ nhật)', '每周休息日（1=周一…7=周日）'],
   ['off_dates_json', 'JSON', OFF_DATES_DEFAULT_, true, 1, 'Ngày lễ, nghỉ Tết', '节假日、春节休假'],

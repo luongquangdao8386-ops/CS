@@ -49,16 +49,17 @@ export function qrStateText(st, r = {}) {
 
 /**
  * Mở màn quét. onResult(raw, info) với info = {method, ms_to_decode, manual}.
+ * manual: false = chỉ quét bằng camera, không có ô nhập mã (quét để mở phiếu kiểm, d1.63); hint: dòng nhắc dưới khung (HTML).
  * Trả hàm đóng.
  */
-export function openScanner({ onResult, onClose }) {
+export function openScanner({ onResult, onClose, manual: allowManual = true, hint = '' }) {
   const el = h(`<div class="scanner" role="dialog" aria-modal="true">
     <div class="scanner-top"><button type="button" class="icon-btn light" id="sc-close" aria-label="${esc(biText('back'))}">${ICON.back}</button>
       <h2>${bi('scan')}</h2></div>
     <div class="scanner-view"><video id="sc-video" playsinline muted autoplay></video><div class="scanner-frame" aria-hidden="true"></div></div>
-    <p class="scanner-status" id="sc-status">${bi('scan_hint')}</p>
-    <form class="scanner-manual" id="sc-form"><input id="sc-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-0007 / DH-0001" aria-label="${esc(biText('manual_code'))}">
-      <button type="submit" class="btn primary small">${bi('manual_code')}</button></form>
+    <p class="scanner-status" id="sc-status">${hint || bi('scan_hint')}</p>
+    ${allowManual ? `<form class="scanner-manual" id="sc-form"><input id="sc-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-0007 / DH-0001" aria-label="${esc(biText('manual_code'))}">
+      <button type="submit" class="btn primary small">${bi('manual_code')}</button></form>` : ''}
   </div>`);
   document.body.appendChild(el);
   const video = $('#sc-video', el);
@@ -80,17 +81,20 @@ export function openScanner({ onResult, onClose }) {
     onResult && onResult(raw, info);
   }
   $('#sc-close', el).addEventListener('click', () => { stop(); onClose && onClose(); });
-  $('#sc-form', el).addEventListener('submit', (e) => { e.preventDefault(); const v = $('#sc-input', el).value.trim(); if (v) done(v, true); });
+  if (allowManual) $('#sc-form', el).addEventListener('submit', (e) => { e.preventDefault(); const v = $('#sc-input', el).value.trim(); if (v) done(v, true); });
+
+  // Không quét được: nhập mã thay, hoặc (phiếu bắt buộc quét) chỉ cách bật camera
+  const noCam = () => (allowManual ? bi('manual_code') : `<br>${bi('scan_no_cam')}`);
 
   (async () => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      status.innerHTML = 'Không có camera · 无摄像头 — ' + bi('manual_code');
+      status.innerHTML = 'Không có camera · 无摄像头 — ' + noCam();
       return;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     } catch (e) {
-      status.innerHTML = `Không mở được camera (${esc(e.name)}) · 无法打开摄像头 — ${bi('manual_code')}`;
+      status.innerHTML = `Không mở được camera (${esc(e.name)}) · 无法打开摄像头 — ${noCam()}`;
       return;
     }
     if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }

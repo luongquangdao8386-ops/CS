@@ -10,6 +10,7 @@ import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
 import { loadVideoState, videoCardHtml, wireVideoCard } from './bg-video.js';
 import { shiftsFrom, shiftsOk, dayOnly } from '../judge.js';
 import { afterCommit } from '../app.js';
+import { scanRuleOn, SCAN_VALID_MIN } from '../scan-gate.js';
 import { confirmMassGone } from './machines.js';
 
 const errBox = (r) => `<div class="card">${esc(resMsg(r))}</div>`;
@@ -482,6 +483,36 @@ export async function renderAudit(view, { shell }) {
     const f = readField(view, 'a_from'), t = readField(view, 'a_to');
     if (f === null || t === null) { toast(bi('field.invalid_date'), 'err'); return; }
     auditFilt.from = f || ''; auditFilt.to = t || ''; re();
+  });
+}
+
+/* ====================== Bắt buộc quét QR (d1.63) ====================== */
+
+/** Bật/tắt: phải quét tem QR trên máy mới kiểm được phiếu (cài đặt check_require_scan, cần PIN) */
+export async function renderScanRule(view, { shell }) {
+  shell.setScreen({ title: 'admin.scan_rule', back: '/account' });
+  if (offline(view)) return;
+  const st = session.settings || {};
+  const oldServer = st.check_require_scan === undefined;
+  const on = scanRuleOn();
+  // Máy đang gán biểu mà M&E chưa có mã QR: không có tem để quét, phiếu vẫn mở như cũ
+  const used = new Set((await recs('ASSIGNMENT')).filter((a) => a.active).map((a) => a.machine_id));
+  const noQr = (await recs('MACHINE')).filter((m) => m.active && !m.qr_key && used.has(m.machine_id));
+  view.innerHTML = `${oldServer ? `<p class="banner warn">${bi('sqr.old_server')}</p>` : ''}
+    <section class="card"><div class="row between"><h2>${bi('admin.scan_rule')}</h2><span class="pill ${on ? 't-green' : 't-grey'}" id="sq-state">${bi(on ? 'sqr.on' : 'sqr.off')}</span></div>
+      <p>${bi(on ? 'sqr.now_on' : 'sqr.now_off')}</p>
+      <ul class="sqr-list small">${['sqr.h_scan', 'sqr.h_manual', 'sqr.h_pc', 'sqr.h_sync'].map((k) => `<li>${bi(k, { N: SCAN_VALID_MIN })}</li>`).join('')}</ul>
+      ${noQr.length ? `<p class="banner warn">${bi('sqr.no_qr', { N: noQr.length })}<br><span class="small">${esc(noQr.slice(0, 20).map((m) => m.machine_code).join(', '))}${noQr.length > 20 ? '…' : ''}</span></p>` : ''}
+      <div class="row"><button type="button" class="btn${on ? '' : ' primary'}" id="sq-toggle"${oldServer ? ' disabled' : ''}>${ICON.scan}<span>${bi(on ? 'sqr.turn_off' : 'sqr.turn_on')}</span></button></div></section>`;
+  $('#sq-toggle', view).addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    busy(btn, true);
+    const res = await writeWithPin('settings.edit', { changes: { check_require_scan: !on } });
+    busy(btn, false);
+    if (!res.ok) { writeFail(res); return; }
+    toast(bi(on ? 'sqr.done_off' : 'sqr.done_on'), 'ok');
+    await afterCommit();
+    if (view.isConnected) renderScanRule(view, { shell });
   });
 }
 

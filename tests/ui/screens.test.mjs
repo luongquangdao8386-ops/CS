@@ -56,7 +56,7 @@ function routes(ids) {
     '/meters/' + ids.meter + '/read', '/meters/' + ids.meter + '/event',
     '/reports', '/reports/utilities?ym=2026-10', '/reports/dossier', '/reports/pm',
     '/account', '/account/drafts',
-    '/admin/users', '/admin/status', '/admin/shifts', '/admin/offdays', '/admin/me-link', '/admin/report-logo', '/admin/background',
+    '/admin/users', '/admin/status', '/admin/shifts', '/admin/offdays', '/admin/scan-rule', '/admin/me-link', '/admin/report-logo', '/admin/background',
     '/admin/backup', '/admin/archive', '/admin/audit', '/admin/sample'
   ];
 }

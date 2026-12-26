@@ -66,6 +66,31 @@ test('cấu hình ca: kiểm giờ HH:MM, không trùng số ca; đổi xong app
   assert.deepEqual({ ...at }, { work_date: '2026-10-28', shift: '2' });
 });
 
+test('bắt buộc quét QR (d1.63): mặc định tắt, gửi xuống app; chỉ Quản trị đổi được, chỉ nhận bật/tắt; máy chủ vẫn nhận phiếu gửi muộn', () => {
+  const env = freshServer({ now: NOW });
+  const owner = ownerClient(env);
+  env.g.dbReset_();
+  env.g.seedSample_('SYSTEM');
+  owner.pin(OWNER_PIN);
+  const val = (c) => { env.g.dbReset_(); return c.call('sync.bootstrap', {}).data.settings.check_require_scan; };
+  const kt = userClient(env, 'KT9', 2, '583920', '');
+  const tbp = userClient(env, 'TBP9', 3, '583921', '');
+  assert.equal(val(kt), false);
+  tbp.pin('583921');
+  assert.equal(tbp.write('settings.edit', { changes: { check_require_scan: true } }).ok, false);
+  assert.equal(owner.write('settings.edit', { changes: { check_require_scan: 'yes' } }).errors[0].code, 'INVALID_VALUE');
+  assert.equal(val(kt), false);
+  assert.equal(owner.write('settings.edit', { changes: { check_require_scan: true } }).ok, true);
+  assert.equal(val(kt), true);
+  const tpl = env.rows('Templates').find((t) => t.frequency === 'DAY');
+  const asg = env.rows('Assignments').find((x) => x.template_id === tpl.template_id);
+  const it = env.rows('TemplateItems').find((x) => x.template_id === tpl.template_id && x.input_type === 'NUMBER');
+  const r = kt.write('check.submit', { run_id: uuid(), assignment_id: asg.assignment_id, template_revision: 1, work_date: '2026-10-28', results: [{ item_key: it.item_key, value: 20, note: 'x' }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(owner.write('settings.edit', { changes: { check_require_scan: false } }).ok, true);
+  assert.equal(val(kt), false);
+});
+
 test('logo báo cáo + PDF bảng tháng của máy (logo đầu trang, bảng ca, bất thường, khối ký)', () => {
   const env = freshServer({ now: NOW });
   const owner = ownerClient(env);

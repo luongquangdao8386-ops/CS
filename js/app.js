@@ -6,6 +6,7 @@ import { route, match, currentPath, queryParams, navigate, back, startRouter, re
 import { invalidate, boot as bootData, dueList, pendingCount, recs, inMyAreas, can } from './data.js';
 import { toast, dialog, reloadFreshHtml, wireReloadFresh, resetListChunks } from './ui.js';
 import { openScanner, parseScan, resolveScan, qrStateText } from './scan.js';
+import { markScanned } from './scan-gate.js';
 
 export const app = {
   shell: null,
@@ -163,6 +164,7 @@ export function scanAndOpen() {
   openScanner({
     onResult: async (raw, info) => {
       const r = await resolveScan(parseScan(raw, info.manual));
+      if (!info.manual && r.qr_state === 'OK' && r.machine_id) markScanned(r.machine_id);
       await openResolved(r);
     }
   });
@@ -222,6 +224,7 @@ function registerRoutes() {
   route('/admin/status', lazy('./pages/admin.js', 'renderStatus'), { nav: 'account' });
   route('/admin/shifts', lazy('./pages/admin.js', 'renderShifts'), { nav: 'account' });
   route('/admin/offdays', lazy('./pages/admin.js', 'renderOffDays'), { nav: 'account' });
+  route('/admin/scan-rule', lazy('./pages/admin.js', 'renderScanRule'), { nav: 'account' });
   route('/admin/me-link', lazy('./pages/admin.js', 'renderMeLink'), { nav: 'account' });
   route('/admin/report-logo', lazy('./pages/admin.js', 'renderReportLogo'), { nav: 'account' });
   route('/admin/background', lazy('./pages/admin.js', 'renderBackground'), { nav: 'account' });

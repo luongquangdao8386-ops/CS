@@ -84,7 +84,7 @@ export async function renderAccount(view, { shell }) {
   const pend = lvl >= 3 ? await pendingCount() : 0;
   const admin = [];
   if (await can('user.view')) admin.push(['admin.users', '/admin/users']);
-  if (await can('settings.edit')) admin.push(['admin.shifts', '/admin/shifts'], ['admin.offdays', '/admin/offdays']);
+  if (await can('settings.edit')) admin.push(['admin.shifts', '/admin/shifts'], ['admin.offdays', '/admin/offdays'], ['admin.scan_rule', '/admin/scan-rule']);
   if (await can('me.link.set')) admin.push(['admin.me_link', '/admin/me-link']);
   if (await can('report.logo.set')) admin.push(['admin.report_logo', '/admin/report-logo']);
   if (await can('settings.bg.set')) admin.push(['admin.bg', '/admin/background']);

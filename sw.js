@@ -1,8 +1,8 @@
 // Service Worker của Checksheet — phạm vi thư mục của trang (/CS/ THẬT, /CS-thu/ THỬ); chỉ quản lý cache của chính trang này
 // (cs-shell-* ở /CS/, cs_thu-shell-* ở /CS-thu/ — cùng quy tắc storageNs trong js/core.js). Chung origin github.io với M&E:
 // tiền tố "cs" không đụng cache "me-*" của M&E.
-const VERSION = '1.0.0-d1.62';
-const BUILD_HASH = '2a1b57828158'; // tools/build.mjs ghi mã băm nội dung các tệp vỏ app
+const VERSION = '1.0.0-d1.63';
+const BUILD_HASH = '07090ea04fdd'; // tools/build.mjs ghi mã băm nội dung các tệp vỏ app
 const NS = (() => {
   const m = /^\/([^/]+)\//.exec(self.location.pathname);
   const seg = m ? m[1].toLowerCase().replace(/[^a-z0-9]+/g, '_') : '';
@@ -12,7 +12,7 @@ const PREFIX = NS + '-shell-';
 const SHELL = PREFIX + VERSION + '-' + BUILD_HASH;
 const FILES = [
   './', 'index.html', 'config.js', 'manifest.webmanifest', 'css/app.css',
-  'js/early.js', 'js/main.js', 'js/core.js', 'js/dict.js', 'js/auth.js', 'js/sync.js', 'js/sync-rules.js', 'js/ui.js', 'js/scan.js', 'js/media.js', 'js/qr-worker.js',
+  'js/early.js', 'js/main.js', 'js/core.js', 'js/dict.js', 'js/auth.js', 'js/sync.js', 'js/sync-rules.js', 'js/ui.js', 'js/scan.js', 'js/scan-gate.js', 'js/media.js', 'js/qr-worker.js',
   'js/router.js', 'js/std-edit.js', 'js/data.js', 'js/judge.js', 'js/shell.js', 'js/app.js', 'js/form.js', 'js/xlsx.js', 'js/report-logo.js', 'js/bg.js',
   'js/meters.js', 'js/meter-balance.js', 'js/me-pm.js', 'js/labels.js', 'js/chart.js',
   'js/pages/home.js', 'js/pages/today.js', 'js/pages/check.js', 'js/pages/month.js', 'js/pages/history.js', 'js/pages/pending.js', 'js/pages/machines.js', 'js/pages/templates.js',
