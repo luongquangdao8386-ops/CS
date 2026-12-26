@@ -1934,5 +1934,5 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Không đổi:** bảng *Phiếu kỳ này* ở Trang chủ trên máy tính vẫn liệt kê đủ mọi phiếu kèm trạng thái.
 
 **Cài (chỉ app đổi, máy chủ chỉ đổi số bản, không migrate):**
-1. Nói **"phát hành Checksheet"**: GitHub tự cài.
+1. Nói **"phát hành Checksheet"**. Đã phát hành 26/12/2026: GitHub tự cài lên máy chủ thật, đạt.
 2. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
