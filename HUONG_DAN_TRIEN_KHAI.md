@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.63 (tổng hợp 26/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.64 (tổng hợp 26/12/2026)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
@@ -7,7 +7,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 
 > Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực · d1.57 bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ
 
-## Tổng hợp — đọc trước (cập nhật d1.63)
+## Tổng hợp — đọc trước (cập nhật d1.64)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -1988,3 +1988,15 @@ rm -rf ~/.clasprc.json ~/cs; clear
 2. Nói **"phát hành Checksheet"**.
 3. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
 4. Kiểm mọi máy đã dán tem rồi mới vào Quản trị → **Bắt buộc quét QR** → bật. Điện thoại đang mở app nhận thay đổi ở lần đồng bộ kế tiếp.
+
+## Phần BU — Bản 1.0.0-d1.64: màn Bắt buộc quét QR báo nhầm "Máy chủ chưa lên bản mới"
+
+**Vì sao:** anh báo 26/12/2026: phát hành d1.63 xong, màn *Bắt buộc quét QR* cứ báo máy chủ chưa lên bản mới, nút Bật bị khóa.
+
+**Nguyên nhân:** máy chủ đã lên d1.63. Trong khoảng 60 giây đầu sau khi lên bản, máy chủ còn dùng cài đặt nhớ tạm của bản cũ, chưa có mục này. App nào đang mở đúng lúc đó nhận thiếu, rồi không hỏi lại nữa.
+
+**Đã sửa:** máy chủ luôn gửi đủ cài đặt mới ngay khi lên bản. Màn *Bắt buộc quét QR* thấy thiếu thì tự hỏi lại máy chủ. Các bản sau thêm cài đặt mới cũng không bị nữa.
+
+**Bật ngay khi chưa cài d1.64:** Quản trị → **Trạng thái hệ thống** → mục *Phải quét mã QR trên máy mới kiểm được phiếu* → **Sửa** → tick → Lưu → PIN.
+
+**Cài (máy chủ + app, không migrate):** nói **"phát hành Checksheet"**, rồi tải lại app. Không phải làm gì thêm.

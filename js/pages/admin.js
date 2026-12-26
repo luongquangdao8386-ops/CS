@@ -10,6 +10,7 @@ import { BG_SLOTS, bgOf, rememberBg, syncBg } from '../bg.js';
 import { loadVideoState, videoCardHtml, wireVideoCard } from './bg-video.js';
 import { shiftsFrom, shiftsOk, dayOnly } from '../judge.js';
 import { afterCommit } from '../app.js';
+import { refreshHead } from '../sync.js';
 import { scanRuleOn, SCAN_VALID_MIN } from '../scan-gate.js';
 import { confirmMassGone } from './machines.js';
 
@@ -492,8 +493,15 @@ export async function renderAudit(view, { shell }) {
 export async function renderScanRule(view, { shell }) {
   shell.setScreen({ title: 'admin.scan_rule', back: '/account' });
   if (offline(view)) return;
-  const st = session.settings || {};
-  const oldServer = st.check_require_scan === undefined;
+  const missing = () => (session.settings || {}).check_require_scan === undefined;
+  // Cài đặt trên máy thiếu mục này (tải đúng lúc máy chủ vừa đổi bản, d1.64): hỏi lại máy chủ rồi mới kết luận
+  if (missing()) {
+    view.innerHTML = spinner;
+    const r = await refreshHead();
+    if (!view.isConnected) return;
+    if (!r.ok) { view.innerHTML = errBox(r); return; }
+  }
+  const oldServer = missing();
   const on = scanRuleOn();
   // Máy đang gán biểu mà M&E chưa có mã QR: không có tem để quét, phiếu vẫn mở như cũ
   const used = new Set((await recs('ASSIGNMENT')).filter((a) => a.active).map((a) => a.machine_id));

@@ -1,5 +1,5 @@
 /**
- * Checksheet · 点检表 — Code.gs 1.0.0-d1.63
+ * Checksheet · 点检表 — Code.gs 1.0.0-d1.64
  * TỆP TẠO TỰ ĐỘNG từ server/src/*.js bằng "npm run build". Không sửa tay.
  * Dán toàn bộ nội dung vào tệp Code.gs của dự án Apps Script Checksheet.
  * Không chứa ID, khóa bí mật hay dữ liệu: các giá trị đó nằm trong Thuộc tính tập lệnh.
@@ -13,7 +13,7 @@
  * ===================================================================== */
 
 var APP_ID = 'CS';
-var SERVER_VERSION = '1.0.0-d1.63';
+var SERVER_VERSION = '1.0.0-d1.64';
 var API_CONTRACT_VERSION = '1.0';
 var SCHEMA_VERSION = '1.7.0';  // 1.1.0 (d1.7): sheet điện nước Meters, MeterSegments, MeterReadings; 1.2.0 (d1.9): MeterEvents;
                                // 1.3.0 (d1.11): Templates.off_days, plan_json; TemplateItems.cycle (biểu kiểm tra & bảo dưỡng)
@@ -997,6 +997,8 @@ function settings_() {
   var map;
   if (c) {
     map = JSON.parse(c);
+    // Vừa lên bản mới, đệm còn do bản cũ ghi: thiếu cài đặt mới. Không bù thì app nhận thiếu mà tưởng đã đủ, không hỏi lại nữa (d1.64)
+    SETTINGS_DEFAULTS.forEach(function (d) { if (!Object.prototype.hasOwnProperty.call(map, d[0])) map[d[0]] = d[2]; });
   } else {
     map = {};
     SETTINGS_DEFAULTS.forEach(function (d) { map[d[0]] = d[2]; });

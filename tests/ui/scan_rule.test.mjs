@@ -234,3 +234,25 @@ test('web: Quản trị bật/tắt ở Quản trị → Bắt buộc quét QR (
     await locked(app2.page);
   } finally { await app2.close(); }
 });
+
+test('web: cài đặt trên máy thiếu mục này (tải đúng lúc máy chủ vừa đổi bản) thì màn tự hỏi lại, không báo nhầm "chưa lên bản mới" (d1.64)', async () => {
+  const { env } = seeded({ on: false });
+  const app = await openApp({ env, now: NOW, ...WEB });
+  try {
+    const { page } = app;
+    await login(page, OWNER_CODE, OWNER_PIN);
+    await page.evaluate(async () => {
+      const { session } = await import(new URL('js/core.js', location.href).href);
+      const { getMeta, setMeta } = await import(new URL('js/sync.js', location.href).href);
+      delete session.settings.check_require_scan;
+      const b = await getMeta('bootstrap');
+      delete b.settings.check_require_scan;
+      await setMeta('bootstrap', b);
+    });
+    await go(page, '#/admin/scan-rule');
+    await page.waitForSelector('#sq-state.t-grey');
+    assert.equal(await page.locator('#sq-toggle').isDisabled(), false);
+    assert.equal(await page.getByText('Máy chủ chưa lên bản mới').count(), 0);
+    assert.deepEqual(app.consoleErrors, []);
+  } finally { await app.close(); }
+});

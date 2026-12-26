@@ -91,6 +91,23 @@ test('bắt buộc quét QR (d1.63): mặc định tắt, gửi xuống app; ch�
   assert.equal(val(kt), false);
 });
 
+test('vừa lên bản mới, đệm cài đặt còn do bản cũ ghi: app vẫn nhận đủ cài đặt mới, giá trị đã đặt giữ nguyên (d1.64)', () => {
+  const env = freshServer({ now: NOW });
+  const owner = ownerClient(env);
+  owner.pin(OWNER_PIN);
+  assert.equal(owner.write('settings.edit', { changes: { runs_sync_days: 33 } }).ok, true);
+  env.g.dbReset_();
+  env.g.settings_();
+  const old = JSON.parse(env.cache.get('cfg:settings'));
+  delete old.check_require_scan;
+  env.cache.put('cfg:settings', JSON.stringify(old), 60);
+  env.g.dbReset_();
+  // Qua JSON như khi gửi xuống app: khóa undefined sẽ biến mất
+  const head = JSON.parse(JSON.stringify(owner.call('sync.bootstrap', { head_only: 1, pack: 1 }).data));
+  assert.equal(head.settings.check_require_scan, false);
+  assert.equal(head.settings.runs_sync_days, 33);
+});
+
 test('logo báo cáo + PDF bảng tháng của máy (logo đầu trang, bảng ca, bất thường, khối ký)', () => {
   const env = freshServer({ now: NOW });
   const owner = ownerClient(env);

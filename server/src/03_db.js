@@ -353,6 +353,8 @@ function settings_() {
   var map;
   if (c) {
     map = JSON.parse(c);
+    // Vừa lên bản mới, đệm còn do bản cũ ghi: thiếu cài đặt mới. Không bù thì app nhận thiếu mà tưởng đã đủ, không hỏi lại nữa (d1.64)
+    SETTINGS_DEFAULTS.forEach(function (d) { if (!Object.prototype.hasOwnProperty.call(map, d[0])) map[d[0]] = d[2]; });
   } else {
     map = {};
     SETTINGS_DEFAULTS.forEach(function (d) { map[d[0]] = d[2]; });
