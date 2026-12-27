@@ -201,6 +201,7 @@ export const DICT = {"rpt.title":["Phiếu kiểm tra thiết bị","设备点�
 "btn.unlock":["Mở khóa","解锁"],
 "btn.use_server":["Dùng bản máy chủ","采用服务器版本"],
 "cancel":["Hủy","取消"],
+"dlg.enter_hint":["Enter: xác nhận, Shift + Enter: xuống dòng","Enter：确认，Shift + Enter：换行"],
 "change_pin":["Đổi PIN","修改PIN"],
 "col.actions":["Thao tác","操作"],
 "col.status":["Trạng thái","状态"],

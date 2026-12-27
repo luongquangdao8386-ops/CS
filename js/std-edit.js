@@ -19,7 +19,7 @@ const numVal = numInput;
 const opt = (v, cur, label) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${label}</option>`;
 const fld = (k, labelKey, inner, cls = '') => `<div class="fld ${cls}" data-field="${k}"><label>${bi(labelKey)}</label>${inner}<div class="ferr"></div></div>`;
 const txt = (k, v, extra = '') => `<input class="inp" type="text" data-k="${k}" value="${esc(v ?? '')}" autocomplete="off" ${extra}>`;
-const area = (k, v, max) => `<textarea class="inp" data-k="${k}" rows="3" maxlength="${max}">${esc(v ?? '')}</textarea>`;
+const area = (k, v, max) => `<textarea class="inp" data-k="${k}" rows="3" maxlength="${max}" data-noenter>${esc(v ?? '')}</textarea>`;
 const num = (k, v) => `<input class="inp" type="text" inputmode="decimal" data-k="${k}" value="${esc(numVal(v))}" autocomplete="off">`;
 
 /** Phần tiêu chuẩn số (dùng cả ở tiêu chuẩn riêng theo máy). needStd: có ô "Mỗi máy phải đặt số" (chỉ ở mẫu, thư viện) */

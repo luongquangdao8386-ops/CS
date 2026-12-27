@@ -372,7 +372,7 @@ async function pickPurge(all) {
     title: bi('tpl.purge'),
     wide: true,
     body: `<p class="muted small">${bi('tpl.purge_pick_hint')}</p>
-      <input class="inp" id="pg-q" placeholder="${esc(biText('tpl.purge_search'))}" autocomplete="off">
+      <input class="inp" id="pg-q" data-noenter placeholder="${esc(biText('tpl.purge_search'))}" autocomplete="off">
       <div class="lib-list" id="pg-list">${list.map((t) => `<label class="check lib-pick" data-q="${esc((t.template_code + ' ' + (t.form_code || '') + ' ' + nameText(t)).toLowerCase())}"><input type="checkbox" value="${esc(t.template_id)}">
         <span><span class="code">${esc(t.template_code)}</span> ${esc(nameText(t))}${t.form_code ? ` <span class="muted small">· ${esc(t.form_code)}</span>` : ''}${t.active ? '' : ` <span class="badge t-grey">${bi('tpl.archived')}</span>`}</span></label>`).join('')}</div>`,
     actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('tpl.purge_next'), kind: 'danger', read: (w) => $$('#pg-list input:checked', w).map((i) => i.value) }],
@@ -479,7 +479,7 @@ async function assignDialog(tpl, asg) {
   if (!list.length) { toast(bi('tpl.assign_none_left')); return false; }
   const ids = await dialog({
     title: `${bi('tpl.assign')} · ${esc(nameText(tpl))}`,
-    body: `<input class="inp" id="as-q" placeholder="${esc(biText('mac.search'))}" autocomplete="off">
+    body: `<input class="inp" id="as-q" data-noenter placeholder="${esc(biText('mac.search'))}" autocomplete="off">
       <div class="lib-list" id="as-list">${list.map((m) => `<label class="check lib-pick" data-q="${esc((m.machine_code + ' ' + nameText(m) + ' ' + nameText(areas.get(m.area_id))).toLowerCase())}"><input type="checkbox" value="${esc(m.machine_id)}"><span><span class="code">${esc(m.machine_code)}</span> ${esc(nameText(m))} <span class="muted small">${esc(nameText(areas.get(m.area_id)))}</span></span></label>`).join('')}</div>`,
     actions: [{ label: bi('btn.cancel'), value: null }, { label: bi('tpl.assign'), kind: 'primary', read: (w) => $$('#as-list input:checked', w).map((i) => i.value) }],
     onOpen: (w) => { const q = $('#as-q', w); q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); $$('[data-q]', w).forEach((l) => { l.hidden = !!t && !l.dataset.q.includes(t); }); }); }

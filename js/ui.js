@@ -201,6 +201,36 @@ export function toast(html, kind = '') {
   toastTimer = setTimeout(() => { el.className = ''; }, 4500);
 }
 
+/* ---------------- Enter = bấm nút xác nhận của hộp thoại (d1.65) ---------------- */
+
+/** Máy có chuột và bàn phím rời: Enter trong ô lý do là xác nhận. iPhone không gõ được Shift + Enter nên Enter vẫn xuống dòng */
+const hasKeyboard = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+/** Nút Enter sẽ bấm: nút xanh; nút đỏ (xóa, hủy, ngừng) chỉ khi đang gõ trong ô của hộp thoại, không thì vẫn phải bấm tay */
+const enterButton = (wrap, typing) => $('.modal-actions .btn.primary:not(.danger)', wrap) || (typing ? $('.modal-actions .btn.danger', wrap) : null);
+
+/**
+ * Nghe ở document vì bấm vào chữ trong hộp thoại là con trỏ rời khỏi hộp; chỉ tính hộp trên cùng (vd hỏi PIN đè lên hộp đang lưu).
+ * data-noenter: ô lọc (Enter không làm gì) và ô chữ dài nhiều dòng (Enter xuống dòng).
+ */
+document.addEventListener('keydown', (e) => {
+  // isComposing / 229: đang chọn chữ của bộ gõ tiếng Trung, tiếng Việt
+  if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey) return;
+  const wrap = $$('.modal').pop();
+  if (!wrap) return;
+  const t = wrap.contains(e.target) ? e.target : wrap;
+  const noEnter = t.hasAttribute('data-noenter');
+  if (t.tagName === 'TEXTAREA' && (e.shiftKey || noEnter || !hasKeyboard())) return;
+  // Nút đang chọn (bằng phím Tab) thì trình duyệt tự bấm nút đó
+  if (!e.repeat && t.closest('button, a, summary')) return;
+  e.preventDefault();
+  // Giữ phím: không bấm luôn nút của hộp thoại vừa hiện ra
+  if (e.repeat || noEnter) return;
+  const b = enterButton(wrap, t.matches('textarea, input:not([type=checkbox]):not([type=radio])'));
+  if (!b || b.disabled) return;
+  b.focus(); // như bấm chuột: ô đang gõ nhận change/blur trước khi đọc giá trị
+  b.click();
+});
+
 /**
  * Hộp thoại. actions: [{label, kind, value | read(wrap)}]. onOpen(wrap): gắn sự kiện sau khi hiện.
  * keepOpen(wrap): với nút có read — trả false thì giữ hộp thoại (vd lỗi khi lưu), true thì đóng.
@@ -226,9 +256,11 @@ export function dialog({ title, body = '', actions = [], onOpen = null, keepOpen
       });
       act.appendChild(b);
     });
+    if (hasKeyboard() && $('textarea:not([data-noenter]):not([readonly])', wrap)) act.before(h(`<p class="muted small enter-hint">${bi('dlg.enter_hint')}</p>`));
     document.body.appendChild(wrap);
     if (onOpen) onOpen(wrap);
-    const first = $('input:not([type=checkbox]):not([type=hidden]), textarea', wrap) || $('.btn', wrap);
+    // Không có ô nhập: đứng sẵn ở nút Enter sẽ bấm (trước d1.65 đứng ở Hủy nên Enter thành hủy)
+    const first = $('input:not([type=checkbox]):not([type=hidden]), textarea', wrap) || enterButton(wrap, false) || $('.btn', wrap);
     if (first) first.focus();
   });
 }
@@ -237,8 +269,16 @@ export function dialog({ title, body = '', actions = [], onOpen = null, keepOpen
 export async function askPin(titleKey = 'current_pin', note = '') {
   const v = await dialog({
     title: bi(titleKey),
-    body: `${note ? `<p class="muted">${note}</p>` : ''}<input class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="PIN">`,
-    actions: [{ label: bi('cancel'), value: null }, { label: 'OK', kind: 'primary', read: (w) => $('input', w).value }]
+    body: `${note ? `<p class="muted">${note}</p>` : ''}<input class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="PIN"><p class="err" role="alert"></p>`,
+    actions: [{ label: bi('cancel'), value: null }, { label: 'OK', kind: 'primary', read: (w) => $('input', w).value }],
+    // Lỡ Enter khi chưa gõ đủ 6 số: báo ngay tại chỗ, không gửi lên máy chủ
+    keepOpen: (w) => {
+      const i = $('input', w);
+      if (/^\d{6}$/.test(i.value)) return true;
+      $('.err', w).innerHTML = bi('pin_format');
+      i.focus();
+      return false;
+    }
   });
   return v;
 }
