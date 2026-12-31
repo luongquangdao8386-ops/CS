@@ -53,6 +53,15 @@ function itemsFromRun(run, tplByKey) {
   });
 }
 
+/**
+ * Phiếu kiểm: hạng mục ghi số (số đo, dòng 3 pha) lên đầu để nhập liền một mạch trên điện thoại, còn lại theo sau (người dùng yêu cầu
+ * 31/12/2026, d1.66). Trong mỗi phần giữ thứ tự của mẫu. Chỉ là thứ tự trên màn: mẫu, kết quả lưu, Bảng tháng, biểu in theo mẫu như cũ.
+ */
+function numbersFirst(items) {
+  const isNum = (it) => it.input_type === 'NUMBER' || it.input_type === 'THREE_PHASE';
+  return [...items.filter(isNum), ...items.filter((it) => !isNum(it))];
+}
+
 /** Giá trị nhập (chuỗi như người dùng gõ) từ một kết quả đã lưu */
 function valFromResult(r) {
   const v = { note: r.note || '' };
@@ -138,7 +147,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   // Bảo dưỡng định kỳ trong biểu (d1.25): mục có chu kỳ chỉ hiện ngày có lịch KH (và các ngày sau khi quá hạn chưa làm), hoặc khi phiếu đã ghi
   const curRunId = run ? run.run_id : queued ? queued.payload.run_id : '';
   const pmDue = new Map(pmDueFor(tpl, asg, per.work_date, await pmDoneIndex(), all.filter(isPmItem), curRunId).map((x) => [x.item.item_key, x]));
-  const daily = all.filter((it) => !isPmItem(it));
+  const daily = numbersFirst(all.filter((it) => !isPmItem(it)));
   const pmList = all.filter((it) => isPmItem(it) && (pmDue.has(it.item_key) || hasVal.has(it.item_key)));
   // Việc bảo dưỡng làm ở M&E trên máy này (d1.32): chỉ để biết — hiện khi phiếu là hôm nay / hôm qua (ca đêm); bản cũ thì hỏi lại nền
   const meShow = per.work_date >= addDaysIso(today(), -1);

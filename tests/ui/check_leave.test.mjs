@@ -45,7 +45,7 @@ const run = async (fn) => {
 const open = async (page, asg) => { await go(page, '#/check/' + asg); await page.waitForSelector('.check-page'); };
 const leave = async (page) => { await go(page, '#/today'); await page.waitForSelector('.shift-card'); };
 /** Ký hiệu / Đạt đang chọn của từng mục ('' = trống), số đo ở cuối */
-const state = (page) => page.evaluate(() => [0, 1, 2, 3].map((i) => { const b = document.querySelector(`#ci-${i} .opt.on`); return b ? b.dataset.choice || 'P' + b.dataset.pass : ''; }).concat(document.querySelector('#v-4').value));
+const state = (page) => page.evaluate(() => [1, 2, 3, 4].map((i) => { const b = document.querySelector(`#ci-${i} .opt.on`); return b ? b.dataset.choice || 'P' + b.dataset.pass : ''; }).concat(document.querySelector('#v-0').value));
 const toastIs = (page, t) => page.waitForFunction((x) => (document.querySelector('#toast')?.textContent || '').includes(x), t, { timeout: 5000 });
 const isOn = async (page, sel) => { const b = page.locator(sel); const on = (await b.getAttribute('class')).split(' ').includes('on'); assert.equal(await b.getAttribute('aria-pressed'), String(on)); return on; };
 const EMPTY = ['', '', '', '', ''];
@@ -72,18 +72,18 @@ test('Tất cả ✓ và Máy dừng (B): lần 1 điền mục trống, lần 2
   await page.click('#ck-all-stop');
   assert.deepEqual(await state(page), EMPTY);
   // Có mục ✗ kèm ghi chú và số đo: bỏ tích chỉ bỏ các ô ✓
-  await page.click('#ci-1 [data-choice="NG"]');
-  await page.fill('#n-1', 'ồn to');
-  await page.fill('#v-4', '6,5');
+  await page.click('#ci-2 [data-choice="NG"]');
+  await page.fill('#n-2', 'ồn to');
+  await page.fill('#v-0', '6,5');
   await page.click('#ck-all-ok');
   assert.deepEqual(await state(page), ['OK', 'NG', 'OK', 'P1', '6,5']);
   await page.click('#ck-all-ok');
   await toastIs(page, 'Đã bỏ tích 3 mục');
   assert.deepEqual(await state(page), ['', 'NG', '', '', '6,5']);
-  assert.equal(await page.inputValue('#n-1'), 'ồn to');
+  assert.equal(await page.inputValue('#n-2'), 'ồn to');
   // Bỏ tay một mục thì nút tắt sáng, bấm lại là điền tiếp mục trống
   await page.click('#ck-all-ok');
-  await page.click('#ci-0 [data-choice="OK"]');
+  await page.click('#ci-1 [data-choice="OK"]');
   assert.equal(await isOn(page, '#ck-all-ok'), false);
   await page.click('#ck-all-ok');
   await toastIs(page, 'Đã điền 1 mục');
@@ -97,18 +97,18 @@ test('Tất cả ✓ và Máy dừng (B): lần 1 điền mục trống, lần 2
 test('Rời phiếu chưa Lưu rồi vào lại: phiếu trống như chưa ghi (tích, số đo vừa gõ, ghi chú, ảnh)', () => run(async (s, page) => {
   await open(page, s.asg);
   await page.click('#ck-all-ok');
-  await page.click('#ci-1 [data-choice="NG"]');
-  await page.fill('#n-1', 'ồn to');
+  await page.click('#ci-2 [data-choice="NG"]');
+  await page.fill('#n-2', 'ồn to');
   const jpg = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 80; c.height = 60; c.getContext('2d').fillRect(0, 0, 40, 40); return c.toDataURL('image/jpeg').split(',')[1]; });
-  await page.locator('input[data-photo="1"]').setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
-  await page.waitForFunction(() => /1/.test(document.querySelector('#pc-1').textContent));
-  await page.fill('#v-4', '6'); // rời ngay, bộ hẹn ghi nháp còn đang chờ
+  await page.locator('input[data-photo="2"]').setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+  await page.waitForFunction(() => /1/.test(document.querySelector('#pc-2').textContent));
+  await page.fill('#v-0', '6'); // rời ngay, bộ hẹn ghi nháp còn đang chờ
   await leave(page);
   await page.waitForTimeout(700);
   await open(page, s.asg);
   assert.deepEqual(await state(page), EMPTY);
-  assert.equal(await page.inputValue('#n-1'), '');
-  assert.equal(await page.textContent('#pc-1'), '');
+  assert.equal(await page.inputValue('#n-2'), '');
+  assert.equal(await page.textContent('#pc-2'), '');
   // Nút ‹ và nút lùi của máy cũng vậy
   await page.click('#ck-all-ok');
   await page.goBack();
@@ -122,7 +122,7 @@ test('Rời phiếu chưa Lưu rồi vào lại: phiếu trống như chưa ghi 
 test('Sửa phiếu đã lưu rồi rời ra không Lưu: vào lại thấy đúng bản đã lưu', () => run(async (s, page) => {
   await open(page, s.asg);
   await page.click('#ck-all-ok');
-  await page.fill('#v-4', '6');
+  await page.fill('#v-0', '6');
   await page.click('#ck-save');
   await page.waitForFunction(() => location.hash.startsWith('#/today'));
   for (let i = 0; i < 40 && !s.runs().length; i++) await page.waitForTimeout(200);
@@ -130,7 +130,7 @@ test('Sửa phiếu đã lưu rồi rời ra không Lưu: vào lại thấy đú
   await open(page, s.asg);
   assert.equal(await isOn(page, '#ck-all-ok'), true);
   await page.click('#ck-all-ok');
-  await page.fill('#v-4', '9');
+  await page.fill('#v-0', '9');
   assert.deepEqual(await state(page), ['', '', '', '', '9']);
   await leave(page);
   await open(page, s.asg);
@@ -156,7 +156,7 @@ test('Chưa rời phiếu thì không mất: xoay máy, app bị tải lại, h�
   assert.deepEqual(await state(page), EMPTY);
   // Xoay máy
   await page.click('#ck-all-ok');
-  await page.fill('#v-4', '7');
+  await page.fill('#v-0', '7');
   await page.waitForTimeout(600);
   await page.evaluate(() => document.activeElement.blur());
   await page.setViewportSize({ width: 1200, height: 800 });

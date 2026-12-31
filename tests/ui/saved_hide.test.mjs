@@ -58,7 +58,7 @@ async function check(page, id, { partial = false } = {}) {
   await page.click(row(id));
   await page.waitForSelector('#v-0');
   await page.fill('#v-0', '60');
-  if (!partial) await page.click('#ci-1 [data-pass="1"]');
+  if (!partial) await page.click('.ci:has-text("Rò rỉ") [data-pass="1"]');
   await page.click('#ck-save');
   await page.waitForSelector('.shift-card');
 }
