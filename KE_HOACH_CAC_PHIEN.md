@@ -41,7 +41,7 @@ Mở phiên mới, gõ đúng **câu mở** trong bảng dưới đây, gửi k�
 | 20 ✅ | Checksheet | `Checksheet – Biểu trống bảng to` | **Xong 19/12/2026 (bản d1.45, sửa theo ý anh).** Biểu mẫu trống mọi biểu: lề trên/dưới 12 pt, bảng giãn kín trang (hàng cao hơn ~25–30 %), khối ký sát cuối trang, vẫn một trang | **Đã phát hành 19/12/2026.** Nếu chưa làm: HUONG_DAN **Phần BA** (Sao lưu → dán Code.gs → Phiên bản mới, không migrate) rồi tải lại app |
 
 Ghi chú:
-- **31/12/2026:** sửa nhỏ d1.66 ✅ (HUONG_DAN **Phần BW**, **chưa phát hành**) — phiếu kiểm đưa mục ghi số lên đầu để nhập ngay trên điện thoại; biểu in, Bảng tháng giữ thứ tự như biểu giấy.
+- **31/12/2026:** sửa nhỏ d1.66 ✅ (HUONG_DAN **Phần BW**, **đã phát hành 31/12/2026**) — phiếu kiểm đưa mục ghi số lên đầu để nhập ngay trên điện thoại; biểu in, Bảng tháng giữ thứ tự như biểu giấy.
 - **27/12/2026:** sửa nhỏ d1.65 ✅ (HUONG_DAN **Phần BV**, **đã phát hành 27/12/2026**) — trên máy tính ấn Enter là xác nhận trong mọi hộp hỏi (PIN, xác nhận, lý do), không phải di chuột bấm OK; nút đỏ vẫn phải bấm tay.
 - **26/12/2026:** sửa lỗi d1.64 ✅ (HUONG_DAN **Phần BU**, **đã phát hành 26/12/2026**) — màn *Bắt buộc quét QR* báo nhầm "Máy chủ chưa lên bản mới" với app mở đúng lúc máy chủ đổi bản.
 - **26/12/2026:** thêm chức năng d1.63 ✅ (HUONG_DAN **Phần BT**, **đã phát hành 26/12/2026**) — Quản trị → *Bắt buộc quét QR*: bật thì phải quét tem trên máy mới kiểm được phiếu, tắt thì như cũ. Cài xong mặc định đang tắt.

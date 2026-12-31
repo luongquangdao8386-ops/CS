@@ -98,7 +98,7 @@ Bản `1.0.0-d1.64` (26/12/2026, nhánh `claude/bold-rubin-lfnv8p`, **phát hàn
 
 Bản `1.0.0-d1.65` (27/12/2026, nhánh `claude/brave-gates-cjh66k`, **phát hành THẬT 27/12/2026**; chỉ app — máy chủ chỉ đổi số bản, không migrate): **Enter = nút xác nhận của hộp thoại** — `js/ui.js` nghe `keydown` ở document, chỉ tính `.modal` trên cùng: bấm nút `.primary`; nút `.danger` chỉ khi đang gõ trong ô của hộp; bỏ qua khi giữ phím và khi bộ gõ đang chọn chữ; textarea: Enter xác nhận, Shift + Enter xuống dòng (chỉ máy có chuột, iPhone như cũ); `data-noenter` cho ô lọc và ô chữ dài; hộp không có ô nhập đứng sẵn ở nút xanh (trước đứng ở Hủy); `askPin` kiểm đủ 6 số trước khi gửi. HUONG_DAN Phần BV.
 
-Bản `1.0.0-d1.66` (31/12/2026, nhánh `claude/gallant-pascal-g6qszx`, **chưa phát hành**; chỉ app — máy chủ chỉ đổi số bản, không migrate): **phiếu kiểm đưa ô nhập số lên đầu** — `js/pages/check.js numbersFirst()` xếp hạng mục NUMBER, THREE_PHASE trước, còn lại sau, trong mỗi phần giữ thứ tự của mẫu; chỉ là thứ tự trên màn, kết quả gửi theo `item_key` nên bản lưu, Bảng tháng, PDF, Excel vẫn theo mẫu. HUONG_DAN Phần BW.
+Bản `1.0.0-d1.66` (31/12/2026, nhánh `claude/gallant-pascal-g6qszx`, **phát hành THẬT 31/12/2026**; chỉ app — máy chủ chỉ đổi số bản, không migrate): **phiếu kiểm đưa ô nhập số lên đầu** — `js/pages/check.js numbersFirst()` xếp hạng mục NUMBER, THREE_PHASE trước, còn lại sau, trong mỗi phần giữ thứ tự của mẫu; chỉ là thứ tự trên màn, kết quả gửi theo `item_key` nên bản lưu, Bảng tháng, PDF, Excel vẫn theo mẫu. HUONG_DAN Phần BW.
 
 **Cài máy chủ tự động** (22/12/2026, không đổi số bản): `main` có `Code.gs` mới thì GitHub Actions tự đưa lên Apps Script THẬT và kiểm lại số bản; cần lưu khóa một lần theo HUONG_DAN Phần BJ.
 
