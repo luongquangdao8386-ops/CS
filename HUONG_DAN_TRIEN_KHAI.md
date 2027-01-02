@@ -1,4 +1,4 @@
-# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.66 (tổng hợp 31/12/2026)
+# Hướng dẫn triển khai Checksheet — bản 1.0.0-d1.67 (tổng hợp 02/01/2027)
 
 Checksheet là app riêng, máy chủ riêng (dự án Apps Script riêng, bảng tính riêng), chỉ **đọc** danh sách thiết bị và khu vực từ M&E.
 Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy trên GitHub Pages.
@@ -7,7 +7,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 
 > Lịch sử: d1.1 THỬ chạy và phát hành THẬT 28/10/2026 · d1.2 bộ mẫu theo biểu ISO · d1.3 bộ mẫu hằng ngày · d1.4 số tiêu chuẩn đề xuất · d1.5 xóa hẳn mẫu · d1.6 rà soát · d1.7–d1.10 điện nước Phiên 1–4 · d1.11 biểu KB · d1.12–d1.19 PDF gọn, bỏ xác nhận ngày · d1.20 Hồ sơ tháng · d1.22 Chốt tháng · d1.23 Ảnh nền · d1.24 Tăng tốc · d1.25 Bảo dưỡng trong biểu · d1.26 Lưu phiếu nhanh · d1.27 Thất thoát điện nước · d1.28–d1.29 Lưu trữ năm · d1.30 nối app ISO + rà soát cuối · d1.31 sửa "Lỗi trên máy" khi quét máy tiếp ngay sau khi lưu · d1.32 đọc lịch bảo dưỡng M&E · d1.33 nhắc chuẩn bị năm mới, tháng đã chốt giữ nguyên bản đã ký · d1.36–d1.38 số ước lượng ngày nghỉ, nhập bảng chỉ số · d1.39–d1.40 báo cáo điện nước năm · d1.41–d1.45 việc M&E trong biểu, biểu mẫu trống, mã biểu tự động · d1.46–d1.54 rà soát lỗi toàn app, 9 phiên (tổng kết ở `LO_TRINH_RA_SOAT.md`). · d1.55 video nền đăng nhập · d1.56 tem đồng hồ bỏ mã và khu vực · d1.57 bấm lần nữa để bỏ tích, rời phiếu chưa Lưu là bỏ
 
-## Tổng hợp — đọc trước (cập nhật d1.66)
+## Tổng hợp — đọc trước (cập nhật d1.67)
 
 **Từ 05/12/2026 chỉ dùng THẬT** (`CS_MayChu_THAT`, trang `…github.io/CS/`). Các phần nói về THỬ (`CS_MayChu_THU`, `/CS-thu/`, Dữ liệu mẫu) giữ lại để tham khảo, không làm nữa.
 
@@ -23,6 +23,7 @@ Máy chủ cài tự động từ GitHub khi phát hành (Phần BJ); app chạy
 | Tệp PDF lưu hồ sơ / ISO: kế hoạch năm một tờ cho cả hệ máy, hồ sơ thực hiện từng máy | Báo cáo → Kế hoạch – Thực hiện → *Tải tệp lưu hồ sơ* | BO |
 | Kiểm tra hằng ngày, lưu khi mất mạng, gửi gộp | Kiểm tra hôm nay, Quét | N, AC, AF, AH, AJ, BN, BR, BS |
 | Phiếu kiểm: ô nhập số lên đầu, mục tích ✓ theo sau | Kiểm tra hôm nay, Quét | BW |
+| Phiếu kiểm: tích Máy dừng (B) thì ô số khóa lại, không báo thiếu | Kiểm tra hôm nay, Quét | BX |
 | Bật/tắt bắt buộc quét QR trên máy mới kiểm được phiếu | Tài khoản → Quản trị → Bắt buộc quét QR | BT |
 | Máy tính: Enter = nút xác nhận trong mọi hộp hỏi (PIN, xác nhận, lý do) | Mọi màn | BV |
 | Chờ xử lý: Không đạt, bỏ sót, xác nhận ngày (bỏ xác nhận), sự kiện đồng hồ, thất thoát | Chờ xử lý | N, AA, Q, AI |
@@ -2034,3 +2035,23 @@ rm -rf ~/.clasprc.json ~/cs; clear
 **Cài (app, không migrate, không bắt buộc Sao lưu):**
 1. Nói **"phát hành Checksheet"**.
 2. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.
+
+## Phần BX — Bản 1.0.0-d1.67: máy dừng thì ô số khóa lại, không báo thiếu
+
+**Vì sao:** anh yêu cầu 02/01/2027: máy dừng thì ô số không phải ghi và không báo lỗi; máy chạy thì mới ghi thông số.
+
+**Đã đổi:**
+- Tích **Máy dừng (B)** ở một mục bất kỳ, hoặc bấm nút *Máy dừng (B)* đầu phiếu: các ô số còn trống (Số đo, Dòng 3 pha) khóa lại, hiện chữ **B**, tính là đã ghi. Lưu xong phiếu là **Xong**, không còn **Kiểm dở**.
+- Bỏ tích Máy dừng (bấm lần nữa): ô số mở ra, ghi như thường.
+- Ô đã gõ số trước khi tích Máy dừng thì giữ nguyên số. Muốn bỏ thì xóa số, rời ô là khóa.
+- Biểu chung nhiều máy (ví dụ một bơm dự phòng dừng, hệ thống vẫn chạy): bấm **Máy chạy, ghi số** ngay dưới ô để mở lại các ô số.
+- Bảng tháng, PDF, Excel: ô số của ngày máy dừng ghi **B** như biểu giấy. Biểu đồ bỏ qua ngày đó.
+
+**Không đổi:** mục tích ký hiệu, Đạt / Không đạt, ghi chữ và phần bảo dưỡng định kỳ; số liệu đã lưu.
+
+**Lưu ý:** phiếu máy dừng đã lưu trước bản này vẫn là Kiểm dở. Mở phiếu đó ra bấm **Lưu** một lần là thành Xong.
+
+**Cài (app + máy chủ, không migrate):**
+1. Tài khoản → Quản trị → Sao lưu → **Sao lưu ngay**.
+2. Nói **"phát hành Checksheet"**.
+3. iPhone: tắt hẳn app rồi mở lại. Máy tính: Ctrl+Shift+R.

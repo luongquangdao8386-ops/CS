@@ -52,6 +52,7 @@ function evaluateRun_(items, overrides, inputs, opts) {
   var errs = [];
   var c = { filled: 0, total: 0, fail: 0, warn: 0, reqTotal: 0, reqFilled: 0, pmFilled: 0 };
   var results = [];
+  var stopC = null, idle = []; // máy dừng (d1.67): lựa chọn Máy dừng của phiếu, các ô số để trống vì máy dừng
   items.forEach(function (ti) {
     var it = effItem_(ti, overrides);
     var pm = isPmItem_(ti);
@@ -76,6 +77,7 @@ function evaluateRun_(items, overrides, inputs, opts) {
     if (it.input_type === 'CHOICE' && inp.choice) {
       var ch = (it.choices_json || []).filter(function (x) { return x.code === inp.choice; })[0];
       if (ch && ch.sym) r.sym = ch.sym;
+      if (ch && ch.code === 'STOP' && !pm) stopC = ch;
     }
     r.value_text = valueText_(it, r);
     if (it.overridden) r.overridden = true;
@@ -87,19 +89,37 @@ function evaluateRun_(items, overrides, inputs, opts) {
       if (j.result !== 'EMPTY') c.filled++;
       // Mục bắt buộc quyết định Xong/Kiểm dở; mục không bắt buộc (giờ có tải, hóa chất châm, "nếu có"…) để trống vẫn là Xong.
       // Ngày nghỉ theo lịch (d1.25): phiếu chỉ ghi việc bảo dưỡng vẫn là Xong (phần hằng ngày không phải kiểm)
-      if (it.required !== false && !opts.offday) { c.reqTotal++; if (j.result !== 'EMPTY') c.reqFilled++; }
+      var req = it.required !== false && !opts.offday;
+      if (req) { c.reqTotal++; if (j.result !== 'EMPTY') c.reqFilled++; }
+      if (j.result === 'EMPTY' && idleAsked_(it, inp, byKey[ti.item_key], was)) idle.push({ r: r, req: req });
     }
     if (j.result === 'FAIL') { c.fail++; if (!r.note) errs.push(fieldError_('results.' + i + '.note', 'FAIL_NOTE_REQUIRED')); }
     if (j.result === 'WARN') c.warn++;
     results.push(r);
   });
+  // Phiếu có mục Máy dừng: ô số để trống ghi ký hiệu B như biểu giấy, tính là đã ghi (không thành Kiểm dở)
+  if (stopC) idle.forEach(function (o) {
+    o.r.result = 'OK'; o.r.stop = true; o.r.sym = stopC.sym || 'B';
+    o.r.value_text = valueText_({ input_type: 'CHOICE', choices_json: [stopC] }, { choice: 'STOP' });
+    c.filled++;
+    if (o.req) c.reqFilled++;
+  });
   return { results: results, counts: c, errs: errs };
+}
+
+/**
+ * Ô số (số đo, dòng 3 pha) để trống vì máy dừng (d1.67)? App gửi stop: true; app bản cũ không biết stop thì giữ như đang lưu
+ * (không thì người bảo dưỡng ghi thêm vào phiếu người khác bị báo sửa mục của người khác).
+ */
+function idleAsked_(it, inp, x, was) {
+  if (it.input_type === 'NUMBER' ? inp.value !== null : it.input_type !== 'THREE_PHASE' || inp.values) return false;
+  return x && x.stop !== undefined ? x.stop === true : !!(was && was.stop);
 }
 
 /** Phần giá trị của một kết quả (so bản cũ – bản mới) */
 function resultSig_(r) {
   if (!r) return '';
-  return JSON.stringify([r.value === undefined ? null : r.value, r.values || null, r.choice || null, r.pass === undefined ? null : r.pass, r.text || '', r.note || '']);
+  return JSON.stringify([r.value === undefined ? null : r.value, r.values || null, r.choice || null, r.pass === undefined ? null : r.pass, r.text || '', r.note || '', !!r.stop]);
 }
 function resultHas_(r) { return !!r && ((r.result && r.result !== 'EMPTY') || !!trimStr_(r.note)); }
 

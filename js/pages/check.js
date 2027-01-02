@@ -53,12 +53,13 @@ function itemsFromRun(run, tplByKey) {
   });
 }
 
+const isNum = (it) => it.input_type === 'NUMBER' || it.input_type === 'THREE_PHASE';
+
 /**
  * Phiếu kiểm: hạng mục ghi số (số đo, dòng 3 pha) lên đầu để nhập liền một mạch trên điện thoại, còn lại theo sau (người dùng yêu cầu
  * 31/12/2026, d1.66). Trong mỗi phần giữ thứ tự của mẫu. Chỉ là thứ tự trên màn: mẫu, kết quả lưu, Bảng tháng, biểu in theo mẫu như cũ.
  */
 function numbersFirst(items) {
-  const isNum = (it) => it.input_type === 'NUMBER' || it.input_type === 'THREE_PHASE';
   return [...items.filter(isNum), ...items.filter((it) => !isNum(it))];
 }
 
@@ -70,6 +71,7 @@ function valFromResult(r) {
   if (r.choice) v.choice = r.choice;
   if (r.pass === true || r.pass === false) v.pass = r.pass;
   if (r.text) v.text = r.text;
+  if (r.stop) v.stop = true;
   return v;
 }
 
@@ -184,6 +186,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   const okChoice = (it) => (it.choices_json || []).find((c) => c.sym === '✓') || (it.choices_json || []).find((c) => c.result === 'OK' && c.code === 'OK') || null;
   const stopChoice = (it) => (it.choices_json || []).find((c) => c.code === 'STOP') || null;
   const free = (it) => !takenBy.has(it.item_key);
+  const itemRo = (it) => ro || !free(it);
   const fillOk = daily.filter((it) => free(it) && (it.input_type === 'PASS_FAIL' || (it.input_type === 'CHOICE' && okChoice(it))));
   const fillStop = daily.filter((it) => free(it) && it.input_type === 'CHOICE' && stopChoice(it));
   const roWhy = !canCheck ? 'check.ro_level' : mLock ? 'check.ro_month' : locked ? 'check.ro_locked' : others ? 'check.ro_others' : tooOld ? 'check.ro_old' : notYet ? 'check.ro_future' : 'check.ro_inactive';
@@ -221,8 +224,20 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   items.forEach((it) => { if (!vals[it.item_key]) vals[it.item_key] = {}; });
   const docs = run ? (await recs('DOCUMENT')).filter((d) => d.parent_run_id === run.run_id) : [];
 
+  // ---- Máy dừng (d1.67, người dùng yêu cầu 02/01/2027): phiếu có mục tích Máy dừng thì ô số còn trống khóa lại, ghi B, không tính thiếu ----
+  // Ô đã có số thì giữ số. Một biểu chung nhiều máy (bơm dự phòng dừng, máy vẫn chạy): bấm "Máy chạy, ghi số" là mở lại các ô số
+  let numOpen = !!(draft && draft.num_open);
+  let typing = null; // ô số đang gõ: xóa hết số để gõ lại thì chưa khóa, rời ô mới khóa
+  const stopped = () => daily.some((it) => it.input_type === 'CHOICE' && vals[it.item_key].choice === 'STOP' && stopChoice(it));
+  const isIdle = (it) => {
+    const v = vals[it.item_key];
+    if (!isNum(it) || isPmItem(it) || [v.value, ...(v.values || [])].some((x) => String(x || '').trim())) return false;
+    return itemRo(it) ? !!v.stop : !numOpen && typing !== it.item_key && stopped();
+  };
+
   // ---- Đánh giá một hạng mục từ chuỗi đang gõ ----
   const evalItem = (it) => {
+    if (isIdle(it)) return { result: 'OK', stop: true, input: {} };
     const v = vals[it.item_key] || {};
     const input = {};
     let bad = false;
@@ -263,7 +278,6 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
     const need = needStd(it) ? `<span class="tag warn ci-need">${bi('chk.need_std')}</span>` : '';
     return [std, w ? `${bi('chk.warn_at')} ${esc(w)}` : '', it.overridden ? `<span class="tag">${bi('chk.own_std')}</span>` : '', need, pv ? `${bi('chk.prev')}: ${esc(pv)}` : ''].filter(Boolean).join(' · ');
   };
-  const itemRo = (it) => ro || takenBy.has(it.item_key);
   const inputHtml = (it, i) => {
     const v = vals[it.item_key];
     const dis = itemRo(it) ? ' disabled' : '';
@@ -307,6 +321,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
       ${stdLine(it) ? `<div class="ci-std small">${stdLine(it)}</div>` : (it.input_type === 'PASS_FAIL' ? '' : `<div class="ci-std small"><span class="muted">${bi('chk.no_std')}</span></div>`)}
       ${inputHtml(it, i)}
       <div class="ci-msg" id="msg-${i}" hidden></div>
+      ${isNum(it) && !pm ? `<div class="ci-stop small" id="stp-${i}" hidden><span>${bi('chk.stopped_hint')}</span>${iro ? '' : `<button type="button" class="btn tiny" data-run="${i}">${bi('chk.stop_run')}</button>`}</div>` : ''}
       ${how}
       <div class="ci-note" id="note-${i}" hidden>
         <label for="n-${i}" id="nl-${i}"></label>
@@ -371,8 +386,13 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
     const j = evalItem(it);
     results[i] = j;
     const card = $('#ci-' + i, R);
-    card.className = 'ci' + (isPmItem(it) ? ' ci-pm' : '') + ' st-' + j.result.toLowerCase();
-    $('#pill-' + i, R).innerHTML = pill(j.result);
+    card.className = 'ci' + (isPmItem(it) ? ' ci-pm' : '') + ' st-' + (j.stop ? 'stop' : j.result.toLowerCase());
+    $('#pill-' + i, R).innerHTML = j.stop ? bi('chk.stopped') : pill(j.result);
+    const sp = $('#stp-' + i, R);
+    if (sp) {
+      sp.hidden = !j.stop;
+      $$('.ci-inp', card).forEach((x) => { x.disabled = itemRo(it) || !!j.stop; x.placeholder = j.stop ? 'B' : ''; });
+    }
     const m = msgOf(it, j);
     const mb = $('#msg-' + i, R);
     mb.hidden = !m; mb.textContent = m;
@@ -429,6 +449,12 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   const isFull = (q) => !q.list.some(blank) && q.list.some((it) => picked(it, q.pick));
   items.forEach((_, i) => paint(i));
   summary();
+  /** Khóa hoặc mở lại các ô số theo Máy dừng (vừa tích / bỏ tích ký hiệu, trước khi lưu) */
+  const paintNums = () => {
+    typing = null;
+    if (!stopped()) numOpen = false;
+    daily.forEach((it, i) => { if (isNum(it)) paint(i); });
+  };
 
   // ---- Nháp trên máy: vẽ lại màn, app bị tắt vẫn còn chữ đang gõ (rời phiếu thì bỏ, xem app.onLeave ở trên) ----
   let draftTimer = null;
@@ -441,7 +467,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   function saveDraftNow() {
     if (ro || liveDraft !== draftKey) return;
     clearTimeout(draftTimer);
-    saveFormDraft(draftKey, { saved: Date.now(), run_id: runId, vals, note: $('#ck-note', R).value, photos, base, base_note: baseNote }).catch((e) => console.warn('draft', e));
+    saveFormDraft(draftKey, { saved: Date.now(), run_id: runId, vals, note: $('#ck-note', R).value, photos, base, base_note: baseNote, num_open: numOpen }).catch((e) => console.warn('draft', e));
   }
 
   // ---- Sự kiện ----
@@ -452,7 +478,14 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
     const i = Number(t.dataset.i), it = items[i];
     const v = vals[it.item_key];
     if (t.dataset.f === 'values') { v.values = v.values || ['', '', '']; v.values[Number(t.dataset.k)] = t.value; } else v[t.dataset.f] = t.value;
+    if (isNum(it) && t.dataset.f !== 'note') typing = it.item_key;
     paint(i); summary(); saveDraftSoon();
+  });
+  R.addEventListener('focusout', (e) => {
+    const t = e.target, to = e.relatedTarget;
+    if (!typing || !t.classList.contains('ci-inp') || (to && to.dataset && to.dataset.i === t.dataset.i)) return; // sang pha khác của cùng ô 3 pha
+    typing = null;
+    paint(Number(t.dataset.i)); summary();
   });
   /** Tô nút đang chọn của một hạng mục */
   const markOpts = (i) => {
@@ -467,10 +500,12 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
       const v = vals[it.item_key];
       if (b.dataset.choice !== undefined) v.choice = v.choice === b.dataset.choice ? null : b.dataset.choice;
       else { const want = b.dataset.pass === '1'; v.pass = v.pass === want ? undefined : want; }
-      markOpts(i); paint(i); summary(); saveDraftNow();
+      markOpts(i); paint(i); paintNums(); summary(); saveDraftNow();
       if (results[i].result === 'FAIL') setTimeout(() => { const n = $('#n-' + i, R); if (n && !n.value) n.focus(); }, 50);
       return;
     }
+    const rb = e.target.closest('[data-run]');
+    if (rb) { numOpen = true; paintNums(); summary(); saveDraftNow(); $('#ci-' + rb.dataset.run + ' .ci-inp', R).focus(); return; }
     const an = e.target.closest('[data-addnote]');
     if (an) { const i = Number(an.dataset.addnote); $('#note-' + i, R).dataset.open = '1'; paint(i); $('#n-' + i, R).focus(); }
   });
@@ -485,7 +520,8 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
       markOpts(i);
       paint(i);
     });
-    summary(); saveDraftNow();
+    if (q.pick === stopChoice) numOpen = false;
+    paintNums(); summary(); saveDraftNow();
     toast(list.length ? bi(off ? 'chk.cleared_quick' : 'chk.filled_quick', { N: list.length }) : bi('chk.filled_none'));
   };
   quick.forEach((q) => q.btn.addEventListener('click', () => fill(q)));
@@ -515,6 +551,7 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
   if (sv) sv.addEventListener('click', async () => {
     // Kiểm trước khi lưu: số sai, Không đạt thiếu ghi chú
     let first = null;
+    paintNums();
     items.forEach((it, i) => {
       const j = results[i];
       const card = $('#ci-' + i, R);
@@ -541,8 +578,9 @@ export async function renderCheck(view, { shell, params, query, app, isCurrent }
         const j = results[i];
         const v = vals[it.item_key];
         const note = (v.note || '').trim();
-        if (j.result === 'EMPTY' && !note) return;
+        if (j.result === 'EMPTY' && !note && !v.stop) return;
         const r = { item_key: it.item_key, note };
+        if (j.stop || v.stop) r.stop = !!j.stop;
         if (it.input_type === 'NUMBER') r.value = j.input.value;
         else if (it.input_type === 'THREE_PHASE') r.values = j.input.values;
         else if (it.input_type === 'CHOICE') r.choice = j.input.choice;

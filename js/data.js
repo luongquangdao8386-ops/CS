@@ -254,7 +254,10 @@ function queuedPartial(q, run, tpl, asg, items, off) {
   if (!q || off) return false;
   const had = run && Number(run.template_revision) !== Number(tpl.revision) ? new Set((run.results_json || []).map((r) => r.item_key)) : null;
   const byKey = new Map((q.payload && q.payload.results || []).map((r) => [r.item_key, r]));
-  return items.some((ti) => ti.required !== false && (!had || had.has(ti.item_key)) && judgeItem(effItem(ti, asg.overrides_json), byKey.get(ti.item_key) || {}).result === 'EMPTY');
+  return items.some((ti) => {
+    const x = byKey.get(ti.item_key) || {};
+    return ti.required !== false && (!had || had.has(ti.item_key)) && !x.stop && judgeItem(effItem(ti, asg.overrides_json), x).result === 'EMPTY';
+  });
 }
 
 /**

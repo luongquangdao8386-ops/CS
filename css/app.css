@@ -1208,6 +1208,10 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .ci.st-ok .ci-inp { border-color: var(--green); }
 .ci.st-warn .ci-inp { border-color: var(--amber); }
 .ci.st-fail .ci-inp, .ci.st-bad .ci-inp { border-color: var(--red); }
+.ci.st-stop { background: #F7F8FA; }
+.ci.st-stop .ci-inp { background: #EEF1F4; border-color: var(--line); }
+.ci-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; color: var(--graphite); }
+.ci-stop[hidden] { display: none; }
 .ci-unit { font-weight: 700; color: var(--graphite); min-width: 32px; }
 .ci-3p { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ci-3p label { display: block; font-size: 0.75rem; color: var(--graphite); margin-bottom: 2px; }

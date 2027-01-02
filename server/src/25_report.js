@@ -686,6 +686,12 @@ function monthGrid_(md, tpl, shift, people, me) {
       if (c && c.sym && !syms.some(function (x) { return x.sym === c.sym; })) syms.push({ sym: String(c.sym), vi: c.vi || '', zh: c.zh || '' });
     });
   });
+  // Ô số máy dừng ghi B (d1.67) ở mẫu mà lựa chọn Máy dừng không có ký hiệu: vẫn có chú giải
+  runs.forEach(function (r) {
+    (r.results_json || []).forEach(function (x) {
+      if (x.stop && x.sym && !syms.some(function (s) { return s.sym === x.sym; })) syms.push({ sym: x.sym, vi: LABELS['chk.stopped'][0], zh: LABELS['chk.stopped'][1] });
+    });
+  });
   return { head: head, rows: rows, colors: colors, meta: meta, counts: counts, nCols: head.length, sun: sun, missed: missed, excused: excused, syms: syms, extra: extra, pm: pmStat,
     me: meRows.length, periods: periods.map(function (p) { return p.label; }) };
 }
